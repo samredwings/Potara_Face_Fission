@@ -217,11 +217,13 @@ object ModelDownload {
         cancelled = false
         error = null; finished = false; running = true
         try {
+            if (cancelled) return fail("Cancelled")
             val (tier, published) = try {
                 manifestFor(chain)
             } catch (e: Exception) {
                 return fail("Could not read the model list: ${e.message}")
             }
+            if (cancelled) return fail("Cancelled")
 
             // ⚠ REQUIRED ONLY. This used to hand the manifest's whole file list straight to
             // missing(), so "Download models" fetched the face enhancer and the lip syncer
