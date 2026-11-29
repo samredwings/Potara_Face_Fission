@@ -14,4 +14,6 @@
   from the native NCNN/QNN interface and initialization code.
 - Retained no-op Kotlin/JNI compatibility interfaces.
 - Added build, source, licensing, and implementation documentation.
+- Hardened model downloads with bounded manifest HTTP timeouts, preserved early Cancel
+  actions, and atomic replacement after checksum verification.
 - Build and device regression verification remain pending.

@@ -134,7 +134,21 @@ object ModelDownload {
     fun manifestFor(chain: String): Pair<String, List<Entry>> {
         val want = chain.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         if (want.isEmpty()) error("no tier requested")
-        val root = JSONObject(URL(base + "manifest.json").readText())
+        // Bound both phases: URL.readText() has no connect/read timeout, so a stalled
+        // mirror could leave the foreground service and its notification running forever.
+        val connection = (URL(base + "manifest.json").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 30_000
+            readTimeout = 60_000
+            requestMethod = "GET"
+        }
+        val root = try {
+            val code = connection.responseCode
+            if (code != HttpURLConnection.HTTP_OK)
+                error("HTTP $code for manifest.json")
+            JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+        } finally {
+            connection.disconnect()
+        }
         val tiers = root.optJSONObject("tiers") ?: JSONObject()
         val tier = want.firstOrNull { tiers.has(it) || root.has(legacyKey(it)) }
             ?: error("no models published for any of " + want.joinToString(", "))
@@ -214,7 +228,8 @@ object ModelDownload {
      */
     fun run(dir: File, chain: String, only: Set<String>? = null,
             onTick: () -> Unit): String? {
-        cancelled = false
+        // reset() runs before DownloadService starts. Do not clear cancellation here:
+        // ACTION_CANCEL can arrive before this worker gets scheduled.
         error = null; finished = false; running = true
         try {
             if (cancelled) return fail("Cancelled")
@@ -386,7 +401,18 @@ object ModelDownload {
             part.delete()
             return "${e.name}: checksum mismatch"
         }
-        dest.delete()
-        return if (part.renameTo(dest)) null else "${e.name}: could not be saved"
+        // Replace the old model only after the new one is verified. Both files live in
+        // the same private models directory, so an atomic rename preserves the old
+        // usable binary if replacement cannot be completed.
+        return try {
+            java.nio.file.Files.move(
+                part.toPath(), dest.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            )
+            null
+        } catch (t: Exception) {
+            "${e.name}: could not be saved (${t.message ?: t.javaClass.simpleName})"
+        }
     }
 }
