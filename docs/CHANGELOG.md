@@ -16,4 +16,6 @@
 - Added build, source, licensing, and implementation documentation.
 - Hardened model downloads with bounded manifest HTTP timeouts, preserved early Cancel
   actions, and atomic replacement after checksum verification.
+- Recorded the exact local build-environment failure: JDK 17, Android SDK/NDK, QNN SDK,
+  and the uncached Gradle 8.13 distribution are unavailable; wrapper bootstrap fails on DNS.
 - Build and device regression verification remain pending.
