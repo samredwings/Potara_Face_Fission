@@ -125,8 +125,9 @@ Do not merely lower a threshold. Do not delete files blindly before tracing refe
 
 ### Current verified phase status
 - **Phase 0, source recovery:** complete in the current source tree.
-- **Phase 1, baseline build:** pending. No Gradle build has been run in this session; the QNN SDK and Android build environment have not been verified.
-- **Phase 2, classifier removal:** implementation pass applied to Kotlin, model inventory/downloads, JNI compatibility, and native C++; compile and device regression checks remain pending.
+- **Phase 1, baseline build:** blocked by the current container. JDK 17, Android SDK/NDK, and QAIRT/QNN are absent; Gradle 8.13 wrapper bootstrap fails with `UnknownHostException: services.gradle.org`. Exact environment and command output are recorded in `BUILD_INSTRUCTIONS.md`.
+- **Phase 2, classifier removal:** source implementation is applied. Static review confirms the native pipeline retains detector/landmark/recogniser/swapper models and has no active NSFW load path; inert Kotlin/JNI compatibility shims remain. Compilation and device regression checks are pending.
+- **Phase 3, model management:** first reliability hardening is committed: manifest connection/read timeouts, early-cancel preservation, and atomic replacement after checksum verification. Integration tests and device validation remain open.
 
 
 ### Phase 0: Source recovery
