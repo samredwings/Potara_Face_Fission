@@ -53,6 +53,9 @@ The first implementation pass modifies:
 
 - `work/android/app/src/main/cpp/ffpipe.cpp`
 - `work/android/app/src/main/cpp/ffpipe.h`
+- `work/android/app/src/main/cpp/ffnn.h`
+- `work/android/app/src/main/cpp/ffnn_ncnn.cpp`
+- `work/android/app/src/main/cpp/ffnn_qnn.cpp`
 - `work/android/app/src/main/cpp/ffjni.cpp`
 - `work/android/app/src/main/java/com/facefusion/mobile/ContentGate.kt`
 - `work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt`

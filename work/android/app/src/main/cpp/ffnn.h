@@ -25,16 +25,12 @@
 // ---------------------------------------------------------------------------
 // Measured 2026-08-30, and this is not a preference:
 //
-//   * The CONTENT GATE must not run on the GPU. ncnn's Vulkan moves its decision statistic
-//     by -0.106 mean / -0.175 max, AWAY from flagging, against a 0.25 threshold -- it errs
-//     toward allowing, which is the one direction a gate must not err. On MNN's GPU paths it
-//     is also the slowest model measured. It runs ~11 times per video, so CPU costs nothing.
 //   * The ENHANCER cannot run on the GPU at all. gpen fails on ncnn Vulkan (10.86 dB, wrong
 //     even with every fp16 path disabled), MNN OpenCL (segfault) and MNN Vulkan (segfault).
 //     Three independent implementations, one StyleGAN generator.
 //
-// So a single global "use the GPU" switch would be wrong for two of six graphs. Placement
-// belongs to the model, not to the session.
+// Placement belongs to the model, not to the session: the enhancer is pinned to CPU while
+// other graphs may use the backend's verified default placement.
 //
 // ---------------------------------------------------------------------------
 // And whether the GPU is RIGHT is a per-DEVICE question, not a per-model one
@@ -47,8 +43,8 @@
 //
 // So `Default` no longer means "the GPU" unconditionally. It means "the GPU if this GPU
 // agrees with this device's own CPU", checked once, on the first open that asks for it --
-// see `verifyGpu` in ffnn_ncnn.cpp. `Placement::Cpu` is untouched by any of this: the gate
-// and the enhancer are correctness pins and nothing may move them.
+// see `verifyGpu` in ffnn_ncnn.cpp. `Placement::Cpu` is untouched by any of this: the
+// enhancer is a correctness pin and nothing may move it.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -67,7 +63,7 @@ enum class Backend {
 // asking for Cpu on the NPU path wants "the safe placement", and on QNN that IS the HTP.
 enum class Placement {
   Default,  // the backend's preferred unit
-  Cpu,      // pin to CPU -- the gate and the enhancer, for the reasons above
+  Cpu,      // pin to CPU -- used by the enhancer, for the measured reason above
   Gpu,      // prefer the GPU
 };
 
@@ -113,7 +109,7 @@ Backend active();
 using Handle = void*;
 
 // Open a model BY LOGICAL NAME -- "yoloface", "fan2d", "arcface", "hyperswap",
-// "inswapper", "gpen", "nsfw". The backend resolves the filename, including the arch tier
+// "inswapper", "gpen". The backend resolves the filename, including the arch tier
 // where that concept exists. Returns nullptr and sets lastError() when it cannot.
 Handle open(const std::string& logicalName, Placement p = Placement::Default);
 void release(Handle h);

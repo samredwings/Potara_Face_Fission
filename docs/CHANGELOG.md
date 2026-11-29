@@ -10,6 +10,8 @@
   pipeline.
 - Removed NSFW model requirements from model-path resolution, model downloads, app
   preflight, and Settings inventory.
+- Removed dormant NSFW aliases and stale classifier-specific placement/probe comments
+  from the native NCNN/QNN interface and initialization code.
 - Retained no-op Kotlin/JNI compatibility interfaces.
 - Added build, source, licensing, and implementation documentation.
 - Build and device regression verification remain pending.

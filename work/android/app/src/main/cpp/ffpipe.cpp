@@ -90,11 +90,10 @@ constexpr int kEnhSize = 256;
  * with an input that can produce a legitimate NaN would make the prober's own verdict
  * indistinguishable from the fault it is looking for.
  *
- * ⚠ Only `execute` returning false is a failure. A non-finite output is REPORTED and
- * tolerated, because this runs on every device at every init and a probe that is stricter
- * than the pipeline could reject a tier that works -- turning a diagnostic into an outage
- * on hardware that was fine. The gate is the one exception, and ffpipe checks it
- * separately, because there a wrong number is the whole failure mode.
+ * ⚠ Execution failure and missing output are fatal. Non-finite output is reported but
+ * tolerated: this probe checks that the runtime can execute the graph, not whether synthetic
+ * input produces application-quality values. Applying output thresholds here could reject
+ * a tier that works on real input.
  */
 bool probeExecutes(ffnn::Handle h, std::string* why) {
   std::vector<std::string> names = ffnn::inputNames(h);
@@ -133,9 +132,8 @@ bool probeExecutes(ffnn::Handle h, std::string* why) {
  * "This face keeps its own." Not a slot index and never indexes anything -- every reader
  * tests for it before it reaches sourceSlots.
  *
- * ⚠ Negative, and that is safe HERE precisely because it is not a threshold: the gate's
- * sentinel rule (NaN, never a negative number) exists because scores are legitimately
- * negative, and a source INDEX never is.
+ * ⚠ Negative, and safe here precisely because it is not a score or threshold: a source
+ * index is either non-negative or this explicit sentinel.
  */
 static constexpr int kNoSource = -1;
 
@@ -424,22 +422,9 @@ bool Pipeline::init(const std::string& libDir, const std::string& skelDir,
       // a set without its MLPs cannot edit; the graphs go too
     }
 
-    // ⚠ LOADING IS NOT RUNNING. A context can load and then fail to execute -- reported
-    // from an 8 Elite Gen 5 on 0.2.1, where every model loaded and the first execution
-    // returned NaN, which surfaced to the user as "the content check could not run" with
-    // no way back. Tier selection was by file presence alone, so there was no fallback
-    // from a tier the chip would not run.
-    //
-    // So prove it, by running EVERY model once on synthetic input -- about 50 ms for the
-    // whole set, once per init.
-    //
-    // ⚠ It used to prove only the gate, and that was not enough to act on. The gate is
-    // mandatory and executes first, so it is where a broken tier surfaces -- but bf633ac
-    // had already written down that this makes it the CANARY and not the culprit, and two
-    // releases later nobody could still say whether a v81 part fails at the gate
-    // specifically or at everything. Those have different answers: one is a 6.6 MB gate
-    // from a lower tier, the other is a 310 MB tier download. The probe that cannot tell
-    // them apart is the reason the question stayed open, so it now names every model.
+    // LOADING IS NOT RUNNING. A context can load and then fail to execute. Probe every
+    // loaded graph on synthetic input before accepting this tier; missing optional models
+    // are skipped, while any loaded graph that fails the runtime probe rejects this tier.
     struct Probe { std::string name; ffnn::Handle h; };
     const Probe probes[] = {
         {"yoloface", p_->n.det},   {"fan2d", p_->n.fan},  {"arcface", p_->n.arc},
@@ -600,7 +585,7 @@ void Pipeline::updateConfig(const Config& c) {
   for (int i = 0; i < 14; ++i) live.faceEditor[i] = c.faceEditor[i];
 }
 
-// ------------------------------------------------------------ content gate
+// ------------------------------------------------ legacy content-check compatibility
 
 ContentVerdict Pipeline::checkContent(const ffcv::Image& frame) {
   // Kept as a compatibility seam for existing JNI callers. No classifier model is loaded

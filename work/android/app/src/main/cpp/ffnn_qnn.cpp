@@ -21,15 +21,9 @@ std::vector<std::string> g_chain;
 // that can fail clears it first, and the invariant is: this string describes the call that
 // just returned false, or it is empty and the runner's error is the live one.
 //
-// Without that clear, the pipeline could not report why a tier failed to EXECUTE, because
-// loading always poisoned it first. `ffpipe::init` tries `nsfw` before `nsfwq2`, and on
-// every tier except v79 the fp32 gate does not exist -- by design, it does not build there
-// -- so the miss is expected, unavoidable and happens on the way to a SUCCESSFUL open.
-// It left "load .../nsfw_v81.bin: open .../nsfw_v81.bin" here for the rest of the process.
-// When the gate then failed `graphExecute`, ffpipe printed that stale line instead, and an
-// 8 Elite Gen 5 owner was told a file was missing while looking at it in the inventory.
-// Two releases went to a device nobody here owns without the error code that would have
-// explained them.
+// Without that clear, a failed optional graph open can leave a stale diagnostic here and
+// mask a later execution failure from a required graph. Keep the message scoped to the
+// operation that just failed so ffpipe can report the actual model and stage.
 std::string g_err;
 }  // namespace
 
@@ -46,9 +40,8 @@ bool qnnInit(const InitSpec& spec) {
   return !g_tier.empty();
 }
 
-// The tier a caller has settled on. `ffpipe` walks the chain itself -- it is the only place
-// that knows a tier is good, because only it can execute the gate to find out -- so the
-// seam takes the answer rather than guessing at it.
+// The tier a caller has settled on. `ffpipe` walks the chain itself and probes each loaded
+// graph, so it is the only place that can confirm a candidate tier actually executes.
 void qnnUseTier(const std::string& t) { g_tier = t; }
 const std::string& qnnTier() { return g_tier; }
 const std::vector<std::string>& qnnChain() { return g_chain; }

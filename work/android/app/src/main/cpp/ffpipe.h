@@ -141,7 +141,7 @@ class Pipeline {
   /**
    * Change the per-frame tunables on a pipeline that is ALREADY LOADED.
    *
-   * ⚠ Every field this copies is read inside `analyse`/`swapAll`/`checkContent`, once per
+   * ⚠ Every field this copies is read inside `analyse`/`swapAll`, once per
    * frame — none of them is consumed at init. So a weight, a mask blur, a detector
    * threshold, a pixel boost, and the face enhancer's on/off are all just numbers the next
    * frame will read, and changing one never needed a model reloaded. `gpen` in particular
