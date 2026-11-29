@@ -11,7 +11,7 @@ source-specific build notes are in [`work/android/BUILDING.md`](../work/android/
 - Android NDK 27.2.12479018
 - CMake 3.22.1
 - Qualcomm QAIRT/QNN SDK headers and Android/Hexagon runtime libraries
-- Optional staged ncnn libraries for the non-Qualcomm backend
+- Staged ncnn Android libraries (`work/android/ncnn/lib/libncnn.a`) for CPU-only/non-Qualcomm devices
 
 Set `ANDROID_HOME` or create the ignored `work/android/local.properties` with the
 local SDK path. Set `QNN_SDK_ROOT` or `QAIRT_SDK_ROOT` to the installed Qualcomm SDK.
@@ -31,6 +31,16 @@ python3 -m unittest discover -s tests -p 'test_*.py' -v
 Gradle checks/stages QNN dependencies during `preBuild`. The QNN headers and runtime
 libraries are proprietary SDK inputs and must remain outside Git. Use
 `stage_qnn.sh` and `stage_ncnn.sh` according to the installed SDK/backend.
+
+**CPU-only devices require the ncnn backend to be linked into the APK.** The source seam
+`ffnn_ncnn.cpp` is not enough by itself: Gradle enables it only when the staged
+`work/android/ncnn/lib/libncnn.a` and its companion archives/headers exist. Without that
+staged build, this checkout produces a QNN-only native library and a phone without an NPU
+has no inference backend. Stage the Android arm64 ncnn build before treating a CPU-only APK
+as ready. The ncnn CPU path uses a bounded worker count (up to two in low-memory mode),
+turns off Winograd in that mode, and skips Vulkan initialization when CPU is explicitly
+pinned. Automatic low-memory mode now covers Android low-RAM devices and devices reporting
+under 6 GiB total RAM.
 
 A prebuilt native library directory is suitable only for Kotlin/UI-only work where the
 native source and JNI interface are unchanged. This fork modifies the native pipeline;
@@ -109,8 +119,10 @@ No APK installation, emulator session, or on-device image/video/live test has pa
 
 ## Current result
 
-The content-classifier call-site cleanup is applied. Python source regression checks and
-Kotlin Debug/Release compilation are verified. Full native/APK assembly still requires the
-matching QAIRT/QNN SDK and Android CMake 3.22.1; device workflow verification remains open.
-The local container described above is still missing its build toolchain, but the remote host
-now provides a working Gradle/JDK/Android SDK environment for the remaining native work.
+The content-classifier call-site cleanup and adaptive CPU low-memory profile are applied.
+Python source regression checks and Kotlin Debug compilation are verified. The current
+checkout has no staged ncnn archives, so its native build does not include the CPU backend;
+full native/APK assembly also still requires the matching QAIRT/QNN SDK and Android CMake
+3.22.1. Device workflow and CPU performance/memory measurements remain open. The local
+container described above is still missing its build toolchain, but the remote host now
+provides a working Gradle/JDK/Android SDK environment for the remaining native work.

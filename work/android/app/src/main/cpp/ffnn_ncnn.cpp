@@ -7,6 +7,7 @@
 
 #ifdef FFNN_HAVE_NCNN
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -14,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "net.h"
@@ -110,6 +112,17 @@ void logLine(const char* s) {
   fprintf(stderr, "%s\n", s);
 }
 
+// Bound CPU inference parallelism to the device rather than assuming every phone has
+// four useful cores. The low-memory profile deliberately uses at most two workers: the
+// ncnn CPU path already holds large model weights, and extra simultaneous workspaces can
+// push a small-RAM device into Android's process killer. Normal devices retain up to four.
+int cpuThreadCount(bool lowMemory) {
+  unsigned int cores = std::thread::hardware_concurrency();
+  if (cores == 0) cores = 2;
+  const unsigned int cap = lowMemory ? 2u : 4u;
+  return static_cast<int>(std::max(1u, std::min(cores, cap)));
+}
+
 // One place that turns a Spec into a loaded net, because the GPU check below has to open
 // the detector the SAME way the pipeline does. Two copies of the option block is how a
 // check ends up validating a configuration nothing actually runs.
@@ -120,7 +133,7 @@ bool openNet(ncnn::Net& net, const Spec& sp, bool gpu, std::string& err) {
   (void)gpu;
 #endif
   net.opt.lightmode = true;
-  net.opt.num_threads = 4;
+  net.opt.num_threads = gpu ? 4 : cpuThreadCount(g_lowMem);
   net.opt.use_packing_layout = true;
   net.opt.use_fp16_packed = true;
   net.opt.use_fp16_storage = true;
@@ -243,9 +256,9 @@ bool ncnnInit(const InitSpec& spec) {
     else g_policy = GpuPolicy::Auto;
   }
 #if NCNN_VULKAN
-  // Counted once. ncnn creates the instance lazily otherwise, and a device with no usable
-  // Vulkan must be discovered here rather than at the first GPU model open.
-  g_vulkan = ncnn::get_gpu_count() > 0;
+  // A deliberate CPU pin must not initialize or enumerate Vulkan at all. Auto still
+  // discovers whether a GPU exists; on a CPU-only phone it simply stays on this path.
+  g_vulkan = g_policy != GpuPolicy::Off && ncnn::get_gpu_count() > 0;
 #endif
   return true;
 }

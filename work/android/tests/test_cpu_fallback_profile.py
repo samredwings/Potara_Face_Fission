@@ -1,0 +1,30 @@
+"""Regression checks for adaptive CPU-only inference on low-memory phones."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CPP = ROOT / "app/src/main/cpp/ffnn_ncnn.cpp"
+MODEL_PATHS = ROOT / "app/src/main/java/com/facefusion/mobile/ModelPaths.kt"
+
+
+class CpuFallbackProfileTests(unittest.TestCase):
+    def test_cpu_inference_uses_a_bounded_adaptive_thread_count(self):
+        source = CPP.read_text(encoding="utf-8")
+        self.assertIn("cpuThreadCount(g_lowMem)", source)
+        self.assertIn("std::thread::hardware_concurrency()", source)
+        self.assertIn("lowMemory ? 2u : 4u", source)
+
+    def test_low_memory_auto_profile_covers_six_gib_class_devices(self):
+        source = MODEL_PATHS.read_text(encoding="utf-8")
+        self.assertIn("am.isLowRamDevice", source)
+        self.assertIn("6L * 1024 * 1024 * 1024", source)
+
+    def test_cpu_without_vulkan_stays_on_cpu_without_gpu_probe(self):
+        source = CPP.read_text(encoding="utf-8")
+        self.assertIn("m->gpu = wantGpu && g_vulkan", source)
+        self.assertIn("if (wantGpu && g_vulkan", source)
+        self.assertIn("g_policy != GpuPolicy::Off && ncnn::get_gpu_count() > 0", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

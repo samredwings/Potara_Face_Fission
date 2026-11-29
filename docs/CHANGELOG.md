@@ -2,6 +2,12 @@
 
 ## 2026-11-29
 
+- Added adaptive ncnn CPU inference threading: up to two workers in low-memory mode and up to four otherwise.
+- Explicit CPU selection now skips Vulkan device enumeration; automatic mode still discovers an available GPU and falls back to CPU when none is present.
+- Expanded automatic low-memory activation to Android low-RAM devices and devices reporting under 6 GiB total RAM; updated Settings descriptions in English, Russian, and Chinese.
+- Added three CPU fallback regression checks. Python regression suite passes 7/7 and Kotlin Debug compilation passes.
+- CPU APK verification remains blocked: this checkout has no staged ncnn Android archives, and QNN SDK/CMake prerequisites are still absent. No native build or CPU-only device test has passed.
+
 - Imported the 109-file Android application project from upstream commit
   `afe1467e4c50c05c401283caedd3795d9d2d88d1` under `work/android/`.
 - Compared the Dropbox `/faceswap` snapshot with upstream and documented file/version

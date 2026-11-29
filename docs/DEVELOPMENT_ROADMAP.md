@@ -175,7 +175,7 @@ Audit camera permissions, initialization, frame delivery, native integration, pr
 **Exit:** stable operation on supported devices or documented unsupported cases.
 
 ### Phase 7: Performance and stability
-Profile model load time, RAM, native allocations, bitmap/frame buffers, threading, JNI lifetimes, CPU/GPU paths, thermal throttling, and long-running sessions. Measure before optimizing. Do not assume all models can remain resident in memory.
+Profile model load time, RAM, native allocations, bitmap/frame buffers, threading, JNI lifetimes, CPU/GPU paths, thermal throttling, and long-running sessions. Measure before optimizing. Do not assume all models can remain resident in memory. The ncnn CPU path now caps inference at two workers in low-memory mode (otherwise up to four), skips Vulkan initialization when CPU is explicitly pinned, and automatically enables the low-memory model configuration on Android low-RAM devices or devices reporting under 6 GiB total RAM. Remaining: stage/link ncnn in the APK, measure on CPU-only phones, and verify full image/video/live workflows and sustained thermal behavior.
 
 ### Phase 8: UI/UX
 After core workflows work, consider progress, cancellation, model status, useful errors, preview, save/share, and processing history. Preserve existing behavior unless a change is justified.

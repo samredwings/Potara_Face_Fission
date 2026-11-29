@@ -120,8 +120,9 @@ object ModelPaths {
     }
 
     /**
-     * What "auto" means: under 5 GB of RAM. A "4 GB" phone reports ~3.6 GB here and a
-     * "6 GB" one ~5.5, so the line sits between the class that was killed and the next.
+     * What "auto" means: Android classifies the device as low-RAM, or it reports under
+     * 6 GiB total. The cutoff catches the marketed "6 GB" class (reported as about
+     * 5.5 GiB), which otherwise leaves too little headroom for the ncnn CPU model set.
      */
     fun lowMemoryOn(ctx: Context): Boolean = when (lowMemory(ctx)) {
         "on" -> true
@@ -130,7 +131,7 @@ object ModelPaths {
             val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
             val mi = android.app.ActivityManager.MemoryInfo()
             am.getMemoryInfo(mi)
-            mi.totalMem < 5L * 1024 * 1024 * 1024
+            am.isLowRamDevice || mi.totalMem < 6L * 1024 * 1024 * 1024
         }.getOrDefault(false)
     }
 
