@@ -5,7 +5,7 @@
 **Upstream reference:** https://github.com/AbrahamPaulJ/facefusion-mobile  
 **Additional source snapshot:** Dropbox `/faceswap`  
 **Platform:** Android | **Stack:** Kotlin, JNI, C++, Gradle, Android NDK  
-**Status:** Planning and partial source audit only. This document does not claim that the upstream project has been imported or that code changes have been made.
+**Status:** The Android project source has been imported under `work/android/`. The first content-classification dependency-removal pass is implemented in source. Baseline build and device regression verification remain pending.
 
 ## 1. Project objective
 
@@ -21,48 +21,40 @@ Build a complete, reproducible Android face-swapping application based on the or
 
 ## 2. Verified starting point and cautions
 
-The destination repository was checked during preparation and was empty, with default branch `main`. The connected GitHub account had push/admin permissions. No upstream clone, source import, or code modification has been confirmed.
+The destination repository originally contained planning documents only. The complete
+109-file Android project tree is now imported under `work/android/` from upstream commit
+`afe1467e4c50c05c401283caedd3795d9d2d88d1`. The import and source provenance are
+documented in `docs/SOURCE_INVENTORY.md` and `docs/UPSTREAM_SOURCE.md`.
 
-The Dropbox `/faceswap` snapshot was previously reported to contain these files: `MainActivity.kt`, `ffjni.cpp`, `ffpipe.h`, `ffpipe.cpp`, `ApiServer.kt`, `NativePipe.kt`, `PreviewEngine.kt`, `LiveEngine.kt`, `ModelPaths.kt`, `ModelDownload.kt`, `ModelDownload_1.kt`, two `ContentGate` variants, and multiple `strings*.xml` files. It is a partial collection, not a verified complete Android project. Compare it against upstream before copying anything.
+The Dropbox `/faceswap` folder contains a 17-file partial snapshot, not a complete Android
+project. The principal Kotlin/JNI/C++ files were compared with upstream; the model downloader
+variants and disabled ContentGate stub differed and are documented in the source inventory.
+The imported project uses the current upstream tier downloader as its base and retains this
+fork's no-classifier behavior.
 
-Previous source inspection suggested:
-- Kotlin content-gate code may be disabled or inconsistent.
-- Native C++ initialization still appears to require an NSFW-related model.
-- A native content-verdict check may still gate swapping.
-- Duplicate ContentGate implementations and unresolved/missing constants may exist.
-- Model download and inventory code may still reference classification models.
+The first implementation pass removes the classifier model from native initialization,
+required-model checks, model downloads, Settings inventory, and processing preflight.
+The native and Kotlin compatibility seams remain in place. **No Android build or device
+regression test has yet been run**, so compile/runtime acceptance remains open.
 
-These are audit leads, not a substitute for rechecking the complete current source.
+
 
 ## 3. Repository recovery and source control
 
-First inspect the repository and upstream default branch. Then clone upstream locally and configure remotes:
+The complete upstream Android project is now imported under `work/android/`. The pinned
+source commit is recorded in `docs/UPSTREAM_SOURCE.md`; the Dropbox comparison is in
+`docs/SOURCE_INVENTORY.md`.
 
-```bash
-git clone https://github.com/AbrahamPaulJ/facefusion-mobile.git
-cd facefusion-mobile
-git remote rename origin upstream
-git remote add origin https://github.com/samredwings/Potara_Face_Fission.git
-git remote show upstream
-git branch -a
-```
+**Source-control rule: all work stays directly on `main`. Do not create branches and do not
+force-push.** Before every commit, inspect the current `main` head and build the next tree
+on that exact head. Update the branch only with an expected-SHA check so concurrent work
+cannot be overwritten. Keep upstream attribution and licensing notices intact.
 
-Push the upstream default branch to the destination's `main` only after confirming the branch name and that the destination is still empty. If the upstream branch is `main`:
+The original upstream repository remains the reference source:
+`https://github.com/AbrahamPaulJ/facefusion-mobile`.
+Do not replace the imported project wholesale with a newer upstream snapshot. Compare
+specific files and preserve this fork's working changes first.
 
-```bash
-git push -u origin main
-```
-
-Do not force-push. If either repository has acquired commits, inspect and reconcile history first. Record the upstream commit SHA and create a baseline tag. Keep `upstream` as the original reference and `origin` as the user's project.
-
-Suggested branches:
-- `main`: stable verified code.
-- `develop`: integration branch.
-- `feature/remove-content-gate`
-- `feature/model-management`
-- `feature/image-pipeline`
-- `feature/video-pipeline`
-- `feature/performance`
 
 ## 4. Target architecture
 
@@ -124,19 +116,25 @@ Do not merely lower a threshold. Do not delete files blindly before tracing refe
 
 - Startup and core processing do not require an NSFW model.
 - No content-classification inference is required before swapping.
-- No stale or duplicate ContentGate references remain.
+- No active content-classification inference or required classifier-model dependency remains; compatibility shims may remain.
 - Face detection and swapping still work.
 - Native initialization reports missing *required* models accurately.
 - Kotlin compilation, native compilation, and regression tests pass.
 
 ## 6. Phased roadmap
 
+### Current verified phase status
+- **Phase 0, source recovery:** complete in the current source tree.
+- **Phase 1, baseline build:** pending. No Gradle build has been run in this session; the QNN SDK and Android build environment have not been verified.
+- **Phase 2, classifier removal:** implementation pass applied to Kotlin, model inventory/downloads, JNI compatibility, and native C++; compile and device regression checks remain pending.
+
+
 ### Phase 0: Source recovery
-- Import the complete upstream repository.
-- Preserve upstream remote and record commit SHA.
-- Compare Dropbox snapshot with upstream.
-- Inventory modules, native code, resources, models, and licenses.
-**Exit:** clean checkout of destination contains complete upstream project.
+- [x] Import the complete Android project under `work/android/`.
+- [x] Record the pinned upstream commit SHA in `docs/UPSTREAM_SOURCE.md`.
+- [x] Compare the Dropbox snapshot with upstream and record differences.
+- [x] Inventory Kotlin, JNI, C++, Gradle, resources, and licensing.
+**Exit:** complete Android source tree is present in the destination repository. Build verification is Phase 1.
 
 ### Phase 1: Baseline build
 - Inspect Gradle wrapper/plugin, JDK, SDK, NDK, CMake, dependencies, manifest, and ABI settings.
@@ -233,15 +231,7 @@ Mandatory rules:
 
 ### First assignment for the next AI
 
-Before coding, deliver:
-- Project/module inventory.
-- Build/toolchain report.
-- Kotlin-to-JNI-to-C++ dependency map.
-- Dropbox-vs-upstream file comparison.
-- Complete content-classification reference audit.
-- License/model inventory.
-
-Then follow Phases 0–9 in order. Do not begin broad refactoring until the baseline is understood.
+Continue from the current `main` head. First run the baseline Android build using `docs/BUILD_INSTRUCTIONS.md`, record the exact environment and logs, and fix compile/link issues caused by the source import or classifier-removal pass. Then run the Kotlin/JNI/native and image/video/live regression checks in the QA matrix. Do not begin unrelated refactoring until the current changes compile and the baseline behavior is measured.
 
 ### Required phase report
 
@@ -265,40 +255,29 @@ GIT COMMIT:
 NEXT PHASE:
 ```
 
-## 11. Required documentation in the repository
+## 11. Documentation status
 
-Create and maintain:
+### Present
 
-```text
-docs/
-  PROJECT_OVERVIEW.md
-  DEVELOPMENT_ROADMAP.md
-  ARCHITECTURE.md
-  SOURCE_INVENTORY.md
-  BUILD_INSTRUCTIONS.md
-  MODEL_MANAGEMENT.md
-  CONTENT_GATE_REMOVAL.md
-  TESTING_STRATEGY.md
-  PERFORMANCE_REPORT.md
-  LICENSE_AUDIT.md
-  CHANGELOG.md
-  TROUBLESHOOTING.md
-```
+- `README.md`
+- `docs/DEVELOPMENT_ROADMAP.md`
+- `docs/SOURCE_INVENTORY.md`
+- `docs/UPSTREAM_SOURCE.md`
+- `docs/BUILD_INSTRUCTIONS.md`
+- `docs/CONTENT_GATE_REMOVAL.md`
+- `docs/LICENSE_AUDIT.md`
+- `docs/CHANGELOG.md`
+- `docs/ESCALATION_PROTOCOL.md`
+- `work/android/BUILDING.md`
 
-The root README should link to these documents and explain project purpose, features, Android requirements, build steps, model setup, installation, limitations, license, and attribution.
+### Planned after baseline build
 
-## 12. Definition of done
+- `docs/PROJECT_OVERVIEW.md`
+- `docs/ARCHITECTURE.md`
+- `docs/MODEL_MANAGEMENT.md`
+- `docs/TESTING_STRATEGY.md`
+- `docs/PERFORMANCE_REPORT.md`
+- `docs/TROUBLESHOOTING.md`
 
-The project is complete when:
-1. Destination repository contains a complete, reproducible Android source project.
-2. Original upstream is retained as a remote/reference.
-3. Clean build succeeds.
-4. Face detection and face swapping work.
-5. Core processing does not require content-classification models.
-6. Model downloads and initialization are reliable.
-7. Image and video workflows are tested; live processing is tested where supported.
-8. Performance limits and supported devices are documented.
-9. Source and model licensing is reviewed.
-10. Another developer/AI can clone, build, test, and continue using repository documentation alone.
-
-**Final instruction:** This roadmap describes the intended destination, not completed implementation. Verify every assumption against the actual repository before changing code.
+Do not fill these with assumed results. Architecture, testing, and performance documentation
+must be grounded in the actual source and measured build/device runs.

@@ -1,30 +1,63 @@
 # Potara Face Fission
 
-Android face-swapping project based on the original [FaceFusion Mobile](https://github.com/AbrahamPaulJ/facefusion-mobile) project.
+Potara Face Fission is an Android on-device face-swapping application based on
+[FaceFusion Mobile](https://github.com/AbrahamPaulJ/facefusion-mobile).
 
-## Project status
+## Current project state
 
-The development plan and AI handover are documented in [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+- Complete Android project source is under [`work/android/`](work/android/).
+- Imported from upstream commit `afe1467e4c50c05c401283caedd3795d9d2d88d1`
+  (2026-10-21). See [source inventory](docs/SOURCE_INVENTORY.md).
+- The obsolete NSFW/content-classification model is no longer a required dependency
+  of the core face-processing pipeline. See
+  [content-classification removal](docs/CONTENT_GATE_REMOVAL.md).
+- Kotlin/JNI compatibility seams remain so existing app paths keep their interfaces.
+- A baseline Android build and device regression run have **not yet been verified**.
 
-**Important:** The roadmap commit does not import the upstream application source or implement code changes. The repository's source-import and baseline-build phases remain to be completed.
+## Build
 
-## Intended goals
+See [Android build instructions](docs/BUILD_INSTRUCTIONS.md) and
+[`work/android/BUILDING.md](work/android/BUILDING.md).
 
-- Import and preserve the complete upstream Android project.
-- Retain face detection and face-swapping functionality.
-- Remove obsolete content-classification dependencies from the core processing pipeline.
-- Improve model management, reliability, testing, and documentation.
-- Keep the project reproducible for future developers and AI coding agents.
+Basic commands:
 
-## References
+```sh
+cd work/android
+./gradlew :app:assembleDebug
+./gradlew :app:test
+```
 
-- [Original upstream repository](https://github.com/AbrahamPaulJ/facefusion-mobile)
-- [Development roadmap and AI handover](docs/DEVELOPMENT_ROADMAP.md)
+The build requires JDK 17, Android SDK platform 35, build tools 34.0.0,
+NDK 27.2.12479018, CMake 3.22.1, and a locally installed Qualcomm QAIRT/QNN SDK
+for the native build. Proprietary QNN headers and runtime libraries are not stored
+in this repository.
 
-## Getting started
+## Development rules
 
-The complete upstream source has not yet been imported into this repository. Follow Phase 0 and Phase 1 in the roadmap before attempting an application build.
+- Keep all changes on `main`. Do not create branches or force-push.
+- Inspect the current source and trace callers before editing.
+- Preserve face detection, alignment, swapping, and the existing app workflows.
+- Do not commit model weights, proprietary SDK files, signing keys, or user media.
+- Record actual build/test output. Do not claim a build or device test passed unless it ran.
 
-## Licensing
+## Consent and licensing
 
-Preserve upstream notices and review the upstream source license and each model's individual license before redistribution. Do not assume model-weight redistribution is permitted merely because source code is available.
+Use this software only with the informed consent of every person whose likeness is
+used. The upstream FaceFusion/OpenRAIL-AS licence carries use restrictions, including
+a prohibition on using real people's likenesses without consent. Review that licence
+and every model's separate terms before use or redistribution.
+
+The upstream README identifies different terms for individual models: GPL-3.0 for
+`yoloface_8n`, Non-Commercial terms for `arcface_w600k_r50` and `inswapper_128`,
+ResearchRAIL for `hyperswap_1a_256`, and MIT for LivePortrait. Model weights are
+not bundled here. See [upstream attribution and licence notes](docs/UPSTREAM_SOURCE.md).
+
+## Project documentation
+
+- [Development roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [Source inventory and Dropbox comparison](docs/SOURCE_INVENTORY.md)
+- [Content-classification removal](docs/CONTENT_GATE_REMOVAL.md)
+- [Build instructions](docs/BUILD_INSTRUCTIONS.md)
+- [Upstream source, attribution, and licensing](docs/UPSTREAM_SOURCE.md)
+- [Changelog](docs/CHANGELOG.md)
+- [Development escalation protocol](docs/ESCALATION_PROTOCOL.md)
