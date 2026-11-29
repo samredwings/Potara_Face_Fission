@@ -18,4 +18,6 @@
   actions, and atomic replacement after checksum verification.
 - Recorded the exact local build-environment failure: JDK 17, Android SDK/NDK, QNN SDK,
   and the uncached Gradle 8.13 distribution are unavailable; wrapper bootstrap fails on DNS.
+- Added a single-flight service-start guard so rapid repeated taps cannot launch
+  concurrent workers that corrupt the same resumable model file.
 - Build and device regression verification remain pending.

@@ -107,6 +107,33 @@ object ModelDownload {
 
     fun cancel() { cancelled = true }
 
+    /**
+     * Claim the single download slot before the service creates its worker thread.
+     *
+     * Service start commands are serialized on the main thread, but the previous code
+     * did not set [running] until the worker entered [run]. Two fast taps could therefore
+     * start two workers writing the same .part file. This claim makes the second request
+     * a no-op without disturbing the first notification or cancellation state.
+     */
+    @Synchronized
+    fun begin(): Boolean {
+        if (running) return false
+        cancelled = false
+        fileIndex = 0; fileCount = 0; currentName = ""
+        doneBytes = 0; totalBytes = 0
+        error = null; finished = false
+        queued = emptySet()
+        running = true
+        return true
+    }
+
+    /** Undo a claimed start if Android refuses to promote the service to foreground. */
+    @Synchronized
+    fun abortStart() {
+        running = false
+        queued = emptySet()
+    }
+
     fun reset() {
         running = false; fileIndex = 0; fileCount = 0; currentName = ""
         doneBytes = 0; totalBytes = 0; error = null; finished = false; cancelled = false

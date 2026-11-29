@@ -32,14 +32,23 @@ class DownloadService : Service() {
             return START_NOT_STICKY
         }
 
+        // Claim before touching the notification. A duplicate start must not replace
+        // the active transfer's progress notification with a second "Preparing" state.
+        if (!ModelDownload.begin()) return START_NOT_STICKY
+
         val chain = intent?.getStringExtra(EXTRA_TIERS).orEmpty()
         // null, not an empty set: "fetch nothing" and "fetch what this device requires"
         // are different requests, and only one of them is ever intended.
         val only = intent?.getStringArrayExtra(EXTRA_ONLY)?.toSet()
         val dir = File(getExternalFilesDir(null), "models").apply { mkdirs() }
 
-        createChannel()
-        startForeground(NOTIF_ID, build(getString(R.string.notif_preparing), 0, 0))
+        try {
+            createChannel()
+            startForeground(NOTIF_ID, build(getString(R.string.notif_preparing), 0, 0))
+        } catch (t: Throwable) {
+            ModelDownload.abortStart()
+            throw t
+        }
 
         thread(name = "model-download") {
             // try/finally around the WHOLE run. Without it, anything `run` fails to catch

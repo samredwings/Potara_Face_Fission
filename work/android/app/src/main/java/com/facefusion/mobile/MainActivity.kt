@@ -2654,7 +2654,6 @@ class MainActivity : ComponentActivity() {
     private var enableAfterDownload: String? = null
 
     private fun beginDownload() {
-        ModelDownload.reset()
         announceDownload = true
         // The whole chain, not one tier: the downloader picks the best tier the manifest
         // actually publishes. Handing it only `tier` would fail outright on a chip whose
