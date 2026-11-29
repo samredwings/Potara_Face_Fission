@@ -5,7 +5,7 @@
 **Upstream reference:** https://github.com/AbrahamPaulJ/facefusion-mobile  
 **Additional source snapshot:** Dropbox `/faceswap`  
 **Platform:** Android | **Stack:** Kotlin, JNI, C++, Gradle, Android NDK  
-**Status:** The Android project source has been imported under `work/android/`. The first content-classification dependency-removal pass is implemented in source. Baseline build and device regression verification remain pending.
+**Status:** The Android project source is imported under `work/android/`. Classifier call-site cleanup is applied; Python regression checks and Kotlin Debug/Release compilation pass on a remote JDK 17 host. Full native/APK and device verification remain blocked by the missing QAIRT/QNN SDK and Android CMake 3.22.1.
 
 ## 1. Project objective
 
@@ -33,9 +33,14 @@ The imported project uses the current upstream tier downloader as its base and r
 fork's no-classifier behavior.
 
 The first implementation pass removes the classifier model from native initialization,
-required-model checks, model downloads, Settings inventory, and processing preflight.
-The native and Kotlin compatibility seams remain in place. **No Android build or device
-regression test has yet been run**, so compile/runtime acceptance remains open.
+required-model checks, model downloads, Settings inventory, and processing preflight. The
+follow-up call-site pass also removes the inert checks from `MainActivity` and `ApiServer`,
+removes the classifier callback from `PreviewEngine`, and retains only the no-op Kotlin/JNI
+compatibility seams required by the stable app identity and older interfaces.
+
+A remote Android host now verifies Gradle configuration, Debug/Release Kotlin compilation,
+and the four source-regression checks. Full native/APK assembly and device regression remain
+open: the host has no Qualcomm QAIRT/QNN SDK (`QnnBackend.h`) and no Android CMake 3.22.1.
 
 
 
@@ -125,9 +130,9 @@ Do not merely lower a threshold. Do not delete files blindly before tracing refe
 
 ### Current verified phase status
 - **Phase 0, source recovery:** complete in the current source tree.
-- **Phase 1, baseline build:** blocked by the current container. JDK 17, Android SDK/NDK, and QAIRT/QNN are absent; Gradle 8.13 wrapper bootstrap fails with `UnknownHostException: services.gradle.org`. Exact environment and command output are recorded in `BUILD_INSTRUCTIONS.md`.
-- **Phase 2, classifier removal:** source implementation is applied. Static review confirms the native pipeline retains detector/landmark/recogniser/swapper models and has no active NSFW load path; inert Kotlin/JNI compatibility shims remain. Compilation and device regression checks are pending.
-- **Phase 3, model management:** first reliability hardening is committed: manifest connection/read timeouts, early-cancel preservation, and atomic replacement after checksum verification. Integration tests and device validation remain open.
+- **Phase 1, baseline build:** a remote Linux build host now has JDK 17.0.21.1, Android SDK platforms 35/36, build tools 34.0.0, NDK 27.2.12479018, and Gradle 8.13. Gradle project configuration, Debug/Release Kotlin compilation, and the Gradle test lifecycle pass when the proprietary QNN staging task is excluded. The full `assembleDebug` attempt stops at `:app:qnnStage`: QAIRT/QNN headers are absent (`QnnBackend.h`); Android CMake 3.22.1 is also absent. The original local container remains unprovisioned. Exact commands and output are in `BUILD_INSTRUCTIONS.md`.
+- **Phase 2, classifier removal:** native/model/download removal is applied; no active `ContentGate` processing calls remain in `MainActivity` or `ApiServer`, and `PreviewEngine` no longer accepts a classifier callback. Four Python source-regression tests pass and Kotlin Debug/Release compilation passes. Native compile, APK assembly, and device workflow tests remain open because of the Phase 1 toolchain blockers.
+- **Phase 3, model management:** download lifecycle hardening is committed: manifest connection/read timeouts, early-cancel preservation, atomic replacement after checksum verification, and a single-flight service-start guard. Integration and device validation remain open.
 
 
 ### Phase 0: Source recovery

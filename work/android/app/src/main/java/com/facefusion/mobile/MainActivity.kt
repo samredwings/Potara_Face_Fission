@@ -776,12 +776,8 @@ class MainActivity : ComponentActivity() {
     /**
      * Put last session's faces back in the row.
      *
-     * ⚠ This does NOT create an unchecked path, and it deliberately does not add a
-     * check of its own. A restored face is an entry in `sources` like any other, and
-     * `screenSourceList` walks the WHOLE list every time a pipeline is built -- so it is
-     * examined before it can be swapped into anything, on every screen, exactly as a face
-     * picked a second ago is. Adding a check here would be a second place that decision
-     * is made, which is how one of them ends up disagreeing with the other.
+     * A restored face is an entry in `sources` like any other. It follows the same decode
+     * and native source-registration path as a face picked during the current session.
      *
      * Routed through [addToSources] rather than assigning `sources`, because that is the
      * one place the list grows and it is where the decode failure is reported.
@@ -835,22 +831,19 @@ class MainActivity : ComponentActivity() {
         previewOptionsChanged()
     }
 
-    /** Every source face, decoded once: the bitmaps to CHECK and the bytes to register. */
-    private class PreparedSources(
-        val bitmaps: List<Bitmap>,
-        val slots: List<PreviewEngine.SourceSlot>,
-    )
+    /** Every source face, decoded and converted once into its native slot representation. */
+    private class PreparedSources(val slots: List<PreviewEngine.SourceSlot>)
 
     /**
      * Decode every source in [sources] and convert it for the pipeline. Null if any of
      * them cannot be read -- a partial list would register faces at the wrong slots.
      *
-     * Decoding is not processing, so this needs no pipeline and carries no check. The
-     * check is [screenSourceList], which runs against the bitmaps this returns.
+     * Decoding is not processing, so this needs no pipeline. Native registration below
+     * reports a missing or unusable face rather than keeping a partial slot list.
      */
     private fun prepareSources(): PreparedSources? {
         // Empty is a valid list only while face_swapper is off (SwapOptions.swapsFace).
-        if (sources.isEmpty()) return if (opts.swapsFace) null else PreparedSources(emptyList(), emptyList())
+        if (sources.isEmpty()) return if (opts.swapsFace) null else PreparedSources(emptyList())
         val bitmaps = sources.map { decodeOriented(it.uri) ?: return null }
         val slots = sources.zip(bitmaps).map { (item, bmp) ->
             val soft = bmp.asArgb8888() ?: return null
@@ -860,31 +853,7 @@ class MainActivity : ComponentActivity() {
                 item.uri, NativePipe.argbToBgr(px, soft.width, soft.height),
                 soft.width, soft.height)
         }
-        return PreparedSources(bitmaps, slots)
-    }
-
-    /**
-     * THE SOURCE CHECK, over the WHOLE list. Null to allow, a finished sentence to refuse.
-     *
-     * ⚠ Every slot, never only the active one. Any face in this list is one tap away from
-     * being the one that gets swapped in -- on either screen, and mid-run on both -- so
-     * checking the first and registering the rest would leave the others processed and
-     * unexamined. That is also why the list is shared: one list is one loop.
-     *
-     * ⚠ `ok` is ALLOW alone. A check that could not run refuses, the same as one that
-     * refused, so a broken graph is never a way through.
-     */
-    private fun screenSourceList(bitmaps: List<Bitmap>, tag: String): String? {
-        for ((i, bmp) in bitmaps.withIndex()) {
-            val v = ContentGate.inspectStill(bmp)
-            // The reason, not only the number. A faulted check reads "NaN" and stops
-            // there, and the detail is then the whole story.
-            appendLog("$tag source ${i + 1} score %+.3f".format(v.score) +
-                      (if (v.detail.isNotBlank()) "  [" + v.detail + "]" else ""))
-            if (!v.permitted) return ContentGate.message(
-                this, R.string.gate_subject_source_image, v)
-        }
-        return null
+        return PreparedSources(slots)
     }
 
     /** Register a prepared list into the pipeline that is loaded now. Null on success. */
@@ -1122,19 +1091,14 @@ class MainActivity : ComponentActivity() {
             val px = IntArray(soft.width * soft.height)
             soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
             val bgr = NativePipe.argbToBgr(px, soft.width, soft.height)
-            val refusal = withContext(Dispatchers.Default) {
-                val v = ContentGate.inspectStill(bmp)
-                appendLog("live added source score %+.3f".format(v.score) +
-                          (if (v.detail.isNotBlank()) "  [" + v.detail + "]" else ""))
-                if (!v.permitted) ContentGate.message(
-                    this@MainActivity, R.string.gate_subject_source_image, v)
+            val sourceError = withContext(Dispatchers.Default) {
                 // The native slots must stay aligned with this list, so the new face is
                 // registered at the index the row will show it at.
-                else if (NativePipe.addSource(bgr, soft.width, soft.height) < 0)
+                if (NativePipe.addSource(bgr, soft.width, soft.height) < 0)
                     getString(R.string.status_no_face)
                 else null
             }
-            if (refusal != null) { liveNote = refusal; return@launch }
+            if (sourceError != null) { liveNote = sourceError; return@launch }
             sources = sources + SourceItem(uri, bmp)
             selectLiveSource(sources.lastIndex)
         }
@@ -3001,10 +2965,6 @@ class MainActivity : ComponentActivity() {
                         slots = prepared.slots,
                         activeSource = swapSourceIndex,
                         assignEnabled = swapAssignMode,
-                        // The same check runSwap makes, over the same list. Without it the
-                        // preview is a complete second processing path with no check on
-                        // it, and the check becomes avoidable by never pressing Swap.
-                        gate = { screenSourceList(prepared.bitmaps, "preview") },
                     )
                     // Before the error branch, because a rejection is worth recording even
                     // when the fallback then succeeded and there is no error to report.
@@ -3029,22 +2989,6 @@ class MainActivity : ComponentActivity() {
                     // exactly (rotation, concurrent re-warm and restores cannot
                     // drift it from what the green boxes show).
                     pushLipSelection()
-                }
-
-                // Every previewed frame, not just the source. The source is checked once,
-                // when the pipeline warms; the target is checked here because the trim
-                // handle can reach any frame in the clip and this pane displays it.
-                ContentGate.inspectStill(frame).let { v ->
-                    if (!v.permitted) {
-                        // Logged with its subject, like every other check: a report that
-                        // shows only the SOURCE score passing cannot say this was the
-                        // refusal on screen (issue #17).
-                        appendLog("preview target frame score %+.3f, refused".format(v.score) +
-                                  (if (v.detail.isNotBlank()) "  [" + v.detail + "]" else ""))
-                        previewNote = ContentGate.message(this@MainActivity, R.string.gate_subject_this_frame, v)
-                        swappedFrame = null
-                        return@launch
-                    }
                 }
 
                 val out = previews.swap(frame, previewAtMs, voiceFile?.absolutePath)
@@ -4017,11 +3961,7 @@ class MainActivity : ComponentActivity() {
     /**
      * Close the recording and say where it went.
      *
-     * ⚠ `discard` is TRUE on a gate refusal, and the file is deleted. A refused run
-     * produces no output anywhere else in this app -- runSwap throws before it writes one
-     * -- and a recording is not an exception just because some of its frames were checked
-     * before the refusal happened. Live samples once a second, so the seconds either side
-     * of the frame that was refused were never checked at all.
+     * The caller can discard an incomplete recording instead of publishing it.
      */
     private fun finishLiveRecording(discard: Boolean) {
         val rec = liveRecorder ?: return
@@ -4102,17 +4042,9 @@ class MainActivity : ComponentActivity() {
                 // aligned with the chips. The first version registered only the ACTIVE
                 // one, which made `setActiveSource(i)` point at the wrong slot -- or at
                 // nowhere at all -- as soon as the list held more than one face.
-                // Each one is gated too: a face the user can switch to mid-run must not
-                // be the one input the gate never saw.
                 for ((i, ls) in sources.withIndex()) {
                     val bmp = decodeOriented(ls.uri)
                         ?: return@withContext "cannot read source ${i + 1}"
-                    val verdict = ContentGate.inspectStill(bmp)
-                    appendLog("live source ${i + 1} score %+.3f".format(verdict.score) +
-                              (if (verdict.detail.isNotBlank()) "  [" + verdict.detail + "]" else ""))
-                    if (!verdict.permitted)
-                        return@withContext ContentGate.message(
-                            this@MainActivity, R.string.gate_subject_source_image, verdict)
                     val soft = bmp.asArgb8888()
                     val px = IntArray(soft.width * soft.height)
                     soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
@@ -4151,18 +4083,6 @@ class MainActivity : ComponentActivity() {
                 // The analyzer thread hands the result straight to Compose state, which is
                 // safe for snapshot state and avoids a per-frame main-thread post.
                 if (shot.error != null) liveNote = shot.error
-                // A refusal, or a check that could not run -- which is also a refusal: `ok`
-                // is ALLOW alone, here as everywhere else. The engine has already stopped
-                // its pump; this releases the pipeline and the camera, and says why.
-                if (shot.gate != LiveEngine.Gate.None) {
-                    liveNote = getString(
-                        if (shot.gate == LiveEngine.Gate.Blocked) R.string.gate_blocked
-                        else R.string.gate_error,
-                        getString(R.string.gate_subject_this_frame))
-                    // The recording goes with it. See finishLiveRecording: a refused
-                    // run leaves no output anywhere else in this app.
-                    runOnUiThread { finishLiveRecording(discard = true); stopLive() }
-                }
                 if (shot.bitmap != null) {
                     liveFrame = shot.bitmap
                     liveFaces = shot.faces
@@ -4323,23 +4243,8 @@ class MainActivity : ComponentActivity() {
                 val prepared = prepareSources()
                     ?: return@withContext "cannot decode source image"
 
-                // THE GATE, before a single frame is decoded or drawn. Init first because
-                // the check is a graph and needs the models; `setSource` after, because it
-                // already detects, aligns and embeds -- the refusal has to land in the gap
-                // between the two. Same ordering, same subjects and same fail-closed `ok`
-                // as runSwap.
-                if (NativePipe.contentGateIsQuantised())
-                    appendLog("content gate: W8A16 build, biased " +
-                              "+${ContentGate.QUANTISED_BIAS} toward refusing")
-                screenSourceList(prepared.bitmaps, "player")?.let { return@withContext it }
-                ContentGate.inspectClip(tgt).let {
-                    // `detail` is an ARGUMENT, never interpolated into the format string:
-                    // it reads "0/11 flagged (0.0%)" and that trailing `%)` parses as a
-                    // conversion. See runSwap -- it cost a whole run once.
-                    appendLog("player target content: %s, worst %+.3f".format(it.detail, it.score))
-                    if (!it.permitted) return@withContext ContentGate.message(
-                        this@MainActivity, R.string.gate_subject_target_video, it)
-                }
+                // Sources are decoded and registered below; the target is processed by
+                // the same preview pipeline used during ordinary playback.
 
                 registerSources(prepared)?.let { return@withContext it }
                 restoreSwapAssignments()
@@ -4453,25 +4358,8 @@ class MainActivity : ComponentActivity() {
                     status = getString(R.string.status_reading_source)
                     val prepared = prepareSources() ?: error("cannot decode source image")
 
-                    // The content gate, BEFORE anything is processed or previewed. It
-                    // blocks, as upstream does, so a refusal ends the run here -- there is
-                    // no partial output and nothing reaches the preview surface.
-                    if (NativePipe.contentGateIsQuantised())
-                        appendLog("content gate: W8A16 build, biased " +
-                                  "+${ContentGate.QUANTISED_BIAS} toward refusing")
-                    screenSourceList(prepared.bitmaps, "run")?.let { throw ContentGate.Refused(it) }
-                    // The target, sampled across the clip.
-                    ContentGate.inspectClip(tgt).let {
-                        // `detail` is an ARGUMENT, never interpolated into the format
-                        // string: it reads "0/11 flagged (0.0%)", and that trailing `%)`
-                        // is parsed as a conversion -- UnknownFormatConversionException,
-                        // which killed the whole swap after the gate had already passed.
-                        appendLog("target content: %s, worst %+.3f".format(it.detail, it.score))
-                        if (!it.permitted)
-                            throw ContentGate.Refused(
-                                ContentGate.message(this@MainActivity,
-                                                    R.string.gate_subject_target_video, it))
-                    }
+                    // Source faces are registered into the newly initialized native
+                    // pipeline below; target validation happens during frame decoding.
 
                     registerSources(prepared)?.let { error(it) }
                     // ⚠ This init built a fresh pipeline, so every per-person choice the
@@ -4565,16 +4453,9 @@ class MainActivity : ComponentActivity() {
                 // so every later seek takes the normal warm path.
                 refreshSwapped(force = true)
             }.onFailure {
-                // A refusal is already a finished sentence aimed at the user, and it is not
-                // a fault: prefixing it with "Failed:" and dumping a stack trace would
-                // present a working safety check as a crash.
                 if (it.message == "cancelled") {
                     // Asked for, not gone wrong: no "Failed:", no stack trace.
                     status = getString(R.string.status_cancelled)
-                } else if (it is ContentGate.Refused) {
-                    // The gate's own finished sentence, already localized. NOT an
-                    // error: nothing malfunctioned, so this offers no bug report.
-                    status = it.message ?: getString(R.string.gate_blocked_generic)
                 } else {
                     failStatus(getString(R.string.status_failed, it.message ?: ""))
                     appendLog(it.stackTraceToString().take(700))
@@ -4627,17 +4508,6 @@ class MainActivity : ComponentActivity() {
                         error("face animator: " + NativePipe.faceEditorError())
                     appendLog(if (animate) "face_animator" + (if (opts.lipSync) " + lip_syncer" else "")
                               else "talking photo (lip_syncer)")
-
-                    ContentGate.inspectStill(photo).let {
-                        appendLog("target photo score %+.3f".format(it.score))
-                        if (!it.permitted) throw ContentGate.Refused(
-                            ContentGate.message(this@MainActivity, R.string.gate_subject_target_image, it))
-                    }
-                    if (driver != null && animate) ContentGate.inspectClip(driver).let {
-                        appendLog("driver content: %s, worst %+.3f".format(it.detail, it.score))
-                        if (!it.permitted) throw ContentGate.Refused(
-                            ContentGate.message(this@MainActivity, R.string.gate_subject_driver_video, it))
-                    }
 
                     val soft = photo.asArgb8888() ?: error("cannot read the photo")
                     val px = IntArray(soft.width * soft.height)
@@ -4695,8 +4565,6 @@ class MainActivity : ComponentActivity() {
                 refreshSwapped(force = true)
             }.onFailure {
                 if (it.message == "cancelled") status = getString(R.string.status_cancelled)
-                else if (it is ContentGate.Refused)
-                    status = it.message ?: getString(R.string.gate_blocked_generic)
                 else {
                     failStatus(getString(R.string.status_failed, it.message ?: ""))
                     appendLog(it.stackTraceToString().take(700))
@@ -4711,8 +4579,7 @@ class MainActivity : ComponentActivity() {
     /**
      * Every queued target, one after another, on one loaded pipeline -- roadmap 14.
      *
-     * Content classification is not performed for queued items. The compatibility
-     * ContentGate methods used by older UI paths return ALLOW without inspecting media.
+     * Content classification is not part of the queued processing workflow.
      *
      * What is hoisted out of the loop is what does not vary: the model check, init, and
      * setSource. That is the entire performance argument for one-source-many-targets -- a
@@ -4786,17 +4653,10 @@ class MainActivity : ComponentActivity() {
                     if (!ok) error("init: " + NativePipe.lastError())
                     NativePipe.setSwapEnabled(opts.swapsFace)
 
-                    // face_swapper off and no source: nothing to read or check here, and
-                    // every clip in the queue is still checked on its own below.
+                    // face_swapper off and no source: there is no source image to register.
                     if (src != null) {
                         status = getString(R.string.status_reading_source)
                         val bmp = decodeOriented(src) ?: error("cannot decode source image")
-                            ContentGate.inspectStill(bmp).let {
-                            appendLog("source content score %+.3f".format(it.score))
-                            if (!it.permitted) throw ContentGate.Refused(
-                                ContentGate.message(this@MainActivity,
-                                                    R.string.gate_subject_source_image, it))
-                        }
                         val soft = bmp.asArgb8888()
                         val px = IntArray(soft.width * soft.height)
                         soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
@@ -4814,14 +4674,11 @@ class MainActivity : ComponentActivity() {
             }
             if (setup.isFailure) {
                 val e = setup.exceptionOrNull()
-                status = if (e is ContentGate.Refused)
-                             e.message ?: getString(R.string.gate_blocked_generic)
-                         else getString(R.string.status_failed, e?.message ?: "")
+                status = getString(R.string.status_failed, e?.message ?: "")
                 return@launch
             }
 
             var done = 0
-            var refused = 0
             var failed = 0
             for ((i, item) in batchQueue.withIndex()) {
                 // ⚠ BOTH cancel sources. The button in the app and the one in the
@@ -4856,15 +4713,6 @@ class MainActivity : ComponentActivity() {
                                 else if (item.uri.scheme == "file") File(item.uri.path!!)
                                 else copyToCache(item.uri, "batch_" + (i + 1) + ".mp4")
                                     ?: error("cannot read " + item.name)
-
-                        // ⚠ THE GATE, PER ITEM. The same call a single run makes.
-                        ContentGate.inspectClip(f).let {
-                            appendLog(item.name + ": " + it.detail +
-                                      ", worst %+.3f".format(it.score))
-                            if (!it.permitted) throw ContentGate.Refused(
-                                ContentGate.message(this@MainActivity,
-                                                    R.string.gate_subject_target_video, it))
-                        }
 
                         val out = File(outputDir(),
                                        "swapped_" + System.currentTimeMillis() +
@@ -4934,10 +4782,6 @@ class MainActivity : ComponentActivity() {
                         { e ->
                             when {
                                 e.message == "cancelled" -> it.copy(state = BatchState.Skipped)
-                                e is ContentGate.Refused -> {
-                                    refused++
-                                    it.copy(state = BatchState.Refused, detail = e.message)
-                                }
                                 else -> {
                                     failed++
                                     it.copy(state = BatchState.Failed, detail = e.message)
@@ -4960,9 +4804,9 @@ class MainActivity : ComponentActivity() {
                     runCatching { File(cacheDir, "batch_" + (i + 1) + ".mp4").delete() }
             }
 
-            status = getString(R.string.status_batch_done, done, refused + failed)
-            appendLog("batch: %d done, %d refused, %d failed, %.1f s total"
-                .format(done, refused, failed, (System.currentTimeMillis() - t0) / 1000.0))
+            status = getString(R.string.status_batch_done, done, failed)
+            appendLog("batch: %d done, %d failed, %.1f s total"
+                .format(done, failed, (System.currentTimeMillis() - t0) / 1000.0))
             outputPartial = cancelRequested
             } finally {
                 NativePipe.release()
@@ -5259,8 +5103,6 @@ class MainActivity : ComponentActivity() {
                 // wants the GPU, so before this line the note still says "Vulkan available"
                 // on a device whose Vulkan is about to be refused.
                 if (backend == ModelPaths.NCNN_TIER) say("runtime: ${NativePipe.runtimeNote()}")
-                say("content gate: " +
-                    (if (NativePipe.contentGateIsQuantised()) "W8A16 (biased)" else "fp32"))
                 // The app's OWN external files dir first. /sdcard/Download is owned by
                 // whichever app adb pushed through, mode 660, so this app cannot read it
                 // and File.exists() answers false with no hint why -- the real app never
@@ -5273,26 +5115,6 @@ class MainActivity : ComponentActivity() {
                 val tgtFile = asset("ff_target.mp4")
                 val voiceFile = voiceName?.let(::asset)?.takeIf { it.canRead() }
                 if (voiceName != null && voiceFile == null) say("voice: cannot read $voiceName")
-                // Gate whatever assets are present, and say so per asset: this is the only
-                // way the JNI path gets exercised over adb, and a gate that is never run
-                // is a gate nobody knows is broken.
-                // ⚠ These BLOCK. They used to print the verdict and carry on, which is
-                // worse than not checking at all: the log said "gate source: BLOCK" and
-                // then a swapped selftest.mp4 appeared next to it. A gate that reports
-                // without refusing is decoration.
-                if (srcFile.exists()) {
-                    val b = decodeOriented(srcFile)
-                    if (b != null) ContentGate.inspectStill(b).let {
-                        say("gate source: %s score %+.4f %s"
-                            .format(it.verdict, it.score, it.detail))
-                        if (!it.permitted) { say("SELFTEST REFUSED: source"); return@launch }
-                    }
-                }
-                if (tgtFile.exists()) ContentGate.inspectClip(tgtFile).let {
-                    say("gate target: %s worst %+.4f %s"
-                        .format(it.verdict, it.score, it.detail))
-                    if (!it.permitted) { say("SELFTEST REFUSED: target"); return@launch }
-                }
                 if (!srcFile.exists() || !tgtFile.exists()) {
                     say("SELFTEST PARTIAL: DSP reachable, no test assets"); return@launch
                 }
@@ -5301,8 +5123,8 @@ class MainActivity : ComponentActivity() {
                 val px = IntArray(soft.width * soft.height)
                 soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
                 if (portrait) {
-                    // The source photo as the PHOTO target, the test clip as the driver --
-                    // both already gated above. The same PortraitVideo runPortrait uses.
+                    // The source photo as the PHOTO target, the test clip as the driver.
+                    // The same PortraitVideo path as runPortrait uses.
                     val w = soft.width and 1.inv(); val h = soft.height and 1.inv()
                     var bgr = NativePipe.argbToBgr(px, soft.width, soft.height)
                     if (w != soft.width || h != soft.height)

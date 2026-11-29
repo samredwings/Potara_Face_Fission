@@ -22,6 +22,7 @@ From the repository root:
 
 ```sh
 cd work/android
+python3 -m unittest discover -s tests -p 'test_*.py' -v
 ./gradlew tasks
 ./gradlew :app:assembleDebug
 ./gradlew :app:test
@@ -35,7 +36,7 @@ A prebuilt native library directory is suitable only for Kotlin/UI-only work whe
 native source and JNI interface are unchanged. This fork modifies the native pipeline;
 rebuild `libffnative.so` from the current source before runtime validation.
 
-## Latest environment check (2026-11-29)
+## Original local environment check (2026-11-29)
 
 The available development container does not currently have the required Android build
 toolchain:
@@ -63,9 +64,53 @@ The wrapper distribution is not cached and outbound DNS/network access is unavai
 This is an environment bootstrap failure, **not** a Kotlin, C++, or application build
 failure. No APK build or Android device test has passed.
 
+## Remote Android build-host verification (2026-11-29)
+
+A remote Linux x86_64 build host was provisioned to continue the build without changing the
+repository's single-`main` workflow. Its verified toolchain is:
+
+- OpenJDK 17.0.21.1.
+- Android SDK at `/opt/android-sdk`, with platforms 35 and 36.
+- Android build tools 34.0.0, 35.0.0, and 36.0.0.
+- Android NDK 27.2.12479018 (installed by Gradle during configuration).
+- Gradle wrapper 8.13 (downloaded and used successfully).
+- Android SDK CMake 3.22.1 is not installed.
+- Qualcomm QAIRT/QNN SDK is not installed; `QNN_SDK_ROOT` is unset and no
+  `QnnBackend.h` is present at the staging script's configured default path.
+
+Commands and results, from `work/android`:
+
+```sh
+./gradlew :app:tasks --no-daemon
+# BUILD SUCCESSFUL
+
+./gradlew :app:compileDebugKotlin -x qnnStage --no-daemon
+# BUILD SUCCESSFUL (after the classifier call-site cleanup)
+
+./gradlew :app:test -x qnnStage --no-daemon
+# BUILD SUCCESSFUL; Debug and Release Kotlin/Java compile tasks pass,
+# but Gradle reports NO-SOURCE for the unit-test source sets.
+
+./gradlew :app:lintDebug -x qnnStage --no-daemon
+# BUILD FAILED: 29 errors, 72 warnings. The errors are in unchanged LiveScreen.kt
+# (UnusedBoxWithConstraintsScope) and strings.xml (missing ru/zh translations).
+# No lint errors are reported in changed Kotlin files; MainActivity has one
+# existing SdCardPath warning.
+
+./gradlew :app:assembleDebug --no-daemon
+# BUILD FAILED at :app:qnnStage:
+# No QNN headers under /workspace/toolchains/qairt/current/include/QNN
+# Set QNN_SDK_ROOT to an extracted QAIRT SDK root.
+```
+
+The project-level Python source regression suite also passes all four checks. The full APK
+build did not reach CMake, C++ compilation, or JNI linking because QNN staging fails first.
+No APK installation, emulator session, or on-device image/video/live test has passed.
+
 ## Current result
 
-Source-level edits are committed, but the Android build remains blocked by the missing
-toolchain and Gradle distribution. Do not treat source import or static inspection as a
-successful build. Re-run the commands above after provisioning JDK 17, Android SDK 35,
-NDK 27.2.12479018, CMake 3.22.1, and the matching QAIRT/QNN SDK.
+The content-classifier call-site cleanup is applied. Python source regression checks and
+Kotlin Debug/Release compilation are verified. Full native/APK assembly still requires the
+matching QAIRT/QNN SDK and Android CMake 3.22.1; device workflow verification remains open.
+The local container described above is still missing its build toolchain, but the remote host
+now provides a working Gradle/JDK/Android SDK environment for the remaining native work.

@@ -20,4 +20,14 @@
   and the uncached Gradle 8.13 distribution are unavailable; wrapper bootstrap fails on DNS.
 - Added a single-flight service-start guard so rapid repeated taps cannot launch
   concurrent workers that corrupt the same resumable model file.
-- Build and device regression verification remain pending.
+- Removed obsolete `ContentGate` calls from source/target registration, preview, player,
+  video, portrait, batch, self-test, and the HTTP API; removed the preview engine's gate
+  callback while retaining no-op Kotlin/JNI compatibility interfaces.
+- Added four Python regression checks for the no-classifier call-site contract and inert
+  compatibility shim.
+- Verified Gradle configuration, Kotlin Debug/Release compilation, and the Gradle test
+  lifecycle on a remote JDK 17 / Android SDK 35 host. The test source sets are `NO-SOURCE`.
+- Full APK/native build remains blocked at `:app:qnnStage` by the missing Qualcomm
+  QAIRT/QNN SDK (`QnnBackend.h`); Android CMake 3.22.1 is also absent. No device test passed.
+- Android lint reports 29 existing project errors and 72 warnings, in unchanged UI and
+  translation resources; none of the changed Kotlin files has a lint error.

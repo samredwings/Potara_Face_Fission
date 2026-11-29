@@ -329,15 +329,9 @@ class PreviewEngine {
      * `setSource` and the rest `addSource`, so native slot N is [slots]`[N]`. It must not
      * be empty. Returns null on success, an error string otherwise.
      *
-     * [gate] runs AFTER the pipeline comes up and BEFORE any source is read, and a non-null
-     * return aborts without reading one. That ordering is forced: a content check needs the
-     * models loaded before it can run at all, but `setSource` is already processing -- it
-     * detects, aligns and embeds the face. Anything that must not be processed has to be
-     * refused in the gap between those two, which is what this hook is.
-     *
-     * ⚠ [gate] must cover EVERY slot, not just the first. Anything in this list is one tap
-     * away from being the face that gets swapped in, so a check that only looked at slot 0
-     * would leave the others processed and unexamined.
+     * Source slots are registered only after the native models are ready. The native
+     * registration functions detect, align, and embed each face, and any failed slot
+     * invalidates the partially prepared pipeline.
      */
     suspend fun ensureReady(
         libDir: String,
@@ -346,14 +340,13 @@ class PreviewEngine {
         slots: List<SourceSlot>,
         activeSource: Int = 0,
         assignEnabled: Boolean = false,
-        gate: (suspend () -> String?)? = null,
     ): String? = withContext(Dispatchers.Default) {
         // No source is a valid state only while nothing is being swapped.
         if (slots.isEmpty() && opts.swapsFace) return@withContext "No source image"
         val tags = slots.map { it.tag }
         // The SMALLEST job that is out of date, of three, in increasing cost:
         //   options  -> push them to the loaded pipeline, no I/O at all
-        //   source   -> one gate check and one setSource
+        //   source   -> one setSource (and any additional source slots)
         //   swapper  -> a genuine reload, because it is a different model file
         val reload = loadedSwapper != opts.swapper
         if (reload) {
@@ -379,17 +372,8 @@ class PreviewEngine {
         // claim about whose face is loaded is worse than no claim.
         appliedSlots = emptyList()
 
-        gate?.invoke()?.let {
-            // Refused, or the check could not run. Either way nothing further happens and
-            // the pipeline does not stay warm, so the next attempt re-checks rather than
-            // inheriting a verdict.
-            invalidate()
-            return@withContext it
-        }
-
         if (slots.isEmpty()) {
-            // face_swapper off and no source: the gate above still ran (over an empty
-            // list) and the target is checked per frame by the caller, as ever.
+            // face_swapper off and no source: there is no source slot to register.
             appliedSlots = tags
             NativePipe.setFaceAssignEnabled(false)
             return@withContext null

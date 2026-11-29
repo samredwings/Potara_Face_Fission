@@ -44,25 +44,50 @@ whose likeness is processed. See [UPSTREAM_SOURCE.md](UPSTREAM_SOURCE.md).
   inventory and run-time preflight.
 - Updated Settings and build comments to describe the current behavior accurately.
 
+### Processing call sites
+
+- `MainActivity` no longer calls `ContentGate.inspectStill`, `inspectClip`, or message helpers.
+  This covers source registration, preview frames, player warm-up, video runs, portrait/photo
+  processing, batch setup/items, and the native self-test path.
+- `PreviewEngine.ensureReady` no longer accepts a classifier callback. Prepared source bitmaps
+  are no longer retained after conversion into native source slots.
+- `ApiServer` no longer runs classifier checks or emits classifier-specific HTTP 403 responses
+  for source, still, or video uploads. Image decoding, native face detection, no-face errors,
+  model checks, and pipeline serialization remain in place.
+- The `ContentGate.kt` file remains intentionally present because `app/build.gradle.kts` uses
+  its presence to retain the stable application ID and release label. It is an inert shim, not
+  a processing dependency.
+
+### Compatibility seams retained
+
+- `NativePipe.contentGateIsQuantised()` remains declared for JNI compatibility and returns
+  false. The `liveFrame` threshold argument remains in the ABI; native `checkContent` returns
+  ALLOW with score 0 and does not load or execute a classifier model.
+- The legacy live-gate result types remain in `LiveEngine` for older callers. The main UI does
+  not configure a gate threshold and no longer interprets classifier verdicts as app workflow
+  decisions.
+
 ## Verification status
 
-**Status:** Implementation applied; build and runtime verification are pending.
+**Status:** Classifier-removal call-site cleanup is applied and Kotlin compilation is verified;
+full native/APK and device verification remain blocked on missing proprietary/build inputs.
 
-Static source inspection of the prepared tree confirms:
+Verified on the remote Android build host on 2026-11-29:
 
-- No NSFW model handle or load call remains in `ffpipe.cpp`.
-- No NSFW required-model mapping remains in `ModelPaths.kt`.
-- MainActivity no longer adds NSFW models to required preflight or Settings rows.
-- ModelDownload filters classifier artifacts from the manifest.
-- Existing Kotlin/JNI compatibility entry points remain present.
+- Four Python source-regression checks pass: no classifier calls in `MainActivity` or
+  `ApiServer`, no preview classifier callback, and the retained `ContentGate` shim returns
+  ALLOW without reading image pixels.
+- `./gradlew :app:compileDebugKotlin -x qnnStage --no-daemon` succeeds.
+- `./gradlew :app:test -x qnnStage --no-daemon` succeeds; Gradle reports no Kotlin/Java unit
+  test sources for either build variant.
 
-Not yet verified:
+Still blocked or not run:
 
-- Kotlin compilation.
-- C++/JNI compilation and symbol linkage.
-- Android debug APK build.
-- Runtime initialization on a QNN device.
-- Image, video, batch, remote API, and live-camera regression tests.
+- Full C++/JNI compilation and APK assembly: `:app:qnnStage` fails because the QAIRT/QNN SDK
+  header `QnnBackend.h` is absent. The build asks for `QNN_SDK_ROOT` pointing at an extracted
+  QAIRT SDK. Android CMake 3.22.1 is also not installed on this host.
+- Installation and runtime tests on a QNN device or emulator.
+- Image, video, batch, remote API, and live-camera end-to-end regression tests.
 
 Run the commands in [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md), then follow the
 acceptance matrix in [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).
