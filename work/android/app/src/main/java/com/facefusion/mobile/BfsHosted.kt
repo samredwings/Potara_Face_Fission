@@ -21,6 +21,7 @@ internal object BfsHosted {
     private const val BASE = "https://hugging-apps-bfs-best-face-swap.hf.space"
     private const val BASE_HOST = "hugging-apps-bfs-best-face-swap.hf.space"
     private const val MAX_RESPONSE_BYTES = 1024L * 1024L
+    private const val MAX_EVENT_STREAM_BYTES = 2L * 1024L * 1024L
     private const val MAX_IMAGE_BYTES = 40L * 1024L * 1024L
 
     suspend fun swap(
@@ -99,7 +100,7 @@ internal object BfsHosted {
                 }
                 output.write("--$boundary--\r\n".toByteArray())
             }
-            val body = connection.readResponse()
+            val body = connection.readResponse(isCancelled)
             val list = JSONArray(body)
             require(list.length() == 2) { "Hugging Face did not accept both photos" }
             return listOf(list.getString(0), list.getString(1))
@@ -133,7 +134,11 @@ internal object BfsHosted {
         }
         val eventId = try {
             submit.outputStream.use { it.write(body) }
-            JSONObject(submit.readResponse()).getString("event_id")
+            JSONObject(submit.readResponse(isCancelled)).getString("event_id").also { eventId ->
+                require(eventId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) {
+                    "Hugging Face returned an invalid event identifier"
+                }
+            }
         } finally {
             submit.disconnect()
         }
@@ -143,7 +148,10 @@ internal object BfsHosted {
         }
         try {
             var event = ""
-            BufferedReader(events.inputStream.reader(Charsets.UTF_8)).useLines { lines ->
+            val boundedEvents = BoundedInputStream(
+                events.inputStream, MAX_EVENT_STREAM_BYTES, isCancelled
+            )
+            BufferedReader(boundedEvents.reader(Charsets.UTF_8)).useLines { lines ->
                 for (line in lines) {
                     checkNotCancelled(isCancelled)
                     if (line.startsWith("event:")) event = line.substringAfter(':').trim()
@@ -180,15 +188,16 @@ internal object BfsHosted {
     private fun open(path: String, method: String): HttpURLConnection =
         (URL(BASE + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
+            instanceFollowRedirects = false
             connectTimeout = 30_000
             readTimeout = 90_000
             setRequestProperty("User-Agent", "Potara-Face-Fission/optional-BFS")
         }
 
-    private fun HttpURLConnection.readResponse(): String {
+    private fun HttpURLConnection.readResponse(isCancelled: () -> Boolean): String {
         val response = if (responseCode in 200..299) inputStream else errorStream
         val text = response?.use { input ->
-            readBounded(input, MAX_RESPONSE_BYTES, { false }, allowEmpty = true).toString(Charsets.UTF_8)
+            readBounded(input, MAX_RESPONSE_BYTES, isCancelled, allowEmpty = true).toString(Charsets.UTF_8)
         }.orEmpty()
         check(responseCode in 200..299) {
             "Hugging Face HTTP $responseCode" +
@@ -242,6 +251,36 @@ internal object BfsHosted {
         val output = ByteArrayOutputStream()
         copyBounded(input, output, maxBytes, isCancelled, requireNonEmpty = !allowEmpty)
         return output.toByteArray()
+    }
+
+    /** Enforces the event-stream limit before BufferedReader can allocate a huge line. */
+    private class BoundedInputStream(
+        private val source: InputStream,
+        private val maxBytes: Long,
+        private val isCancelled: () -> Boolean,
+    ) : InputStream() {
+        private var total = 0L
+
+        override fun read(): Int {
+            checkNotCancelled(isCancelled)
+            val value = source.read()
+            if (value >= 0) account(1)
+            return value
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            checkNotCancelled(isCancelled)
+            val count = source.read(buffer, offset, length)
+            if (count > 0) account(count)
+            return count
+        }
+
+        private fun account(count: Int) {
+            total += count
+            require(total <= maxBytes) { "BFS event stream exceeded the 2 MiB limit" }
+        }
+
+        override fun close() = source.close()
     }
 
     private fun checkNotCancelled(isCancelled: () -> Boolean) {
