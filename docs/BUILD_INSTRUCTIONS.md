@@ -134,6 +134,17 @@ host graph smoke test, not a substitute for ARM64 Android or target-device testi
   image/video/live/batch workflows, target-device peak RAM, and sustained thermal behavior
   remain unverified; the 6 GB target device is still required for that verification.
 
+## Fresh verification (2026-12-01)
+
+On a clean Linux Android build host with JDK 17 and Android SDK/NDK 27.2.12479018:
+
+- `python3 -m unittest discover -s tests -p 'test_*.py' -v`: **29/29 passed**.
+- `./gradlew :app:test -x qnnStage --no-daemon`: **BUILD SUCCESSFUL**; Gradle reports `NO-SOURCE` for Android unit-test source sets.
+- `./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin -x qnnStage --no-daemon`: **BUILD SUCCESSFUL**.
+- Rebuilt the pinned ncnn commit `e8a008917ed6e477b14abf48ccb3a95fe6a778f6` for Android arm64, static/OpenMP, Vulkan off; staged locally and ran a clean CPU-only APK build: `./gradlew clean :app:assembleDebug -PcpuOnly=true --no-daemon --stacktrace` (**BUILD SUCCESSFUL**, 42 tasks).
+- Installed `app/build/outputs/apk/debug/facefusion-mobile-0.9.41-debug.apk` on an Android 15 Pixel 9 emulator and launched `com.facefusion.mobile.debug`. The loader reported `libffnative.so ... ok`; the inspected log window contained no `FATAL EXCEPTION` or `UnsatisfiedLinkError`.
+- This emulator check verifies packaging, native library loading and launch only. It does not verify model initialization, face inference, hosted BFS, video/live/batch processing, or the target realme C71 handset. The staged ncnn archive and generated APK are local build artifacts and are not committed.
+
 ## Original local environment check (2026-11-29)
 
 The available development container does not currently have the required Android build
