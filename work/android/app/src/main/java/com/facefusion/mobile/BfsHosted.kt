@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -18,6 +19,8 @@ import java.util.UUID
 /** Optional hosted BFS route. Existing on-device Hyperswap remains the default. */
 internal object BfsHosted {
     private const val BASE = "https://hugging-apps-bfs-best-face-swap.hf.space"
+    private const val BASE_HOST = "hugging-apps-bfs-best-face-swap.hf.space"
+    private const val MAX_RESPONSE_BYTES = 1024L * 1024L
     private const val MAX_IMAGE_BYTES = 40L * 1024L * 1024L
 
     suspend fun swap(
@@ -36,7 +39,9 @@ internal object BfsHosted {
         try {
             val source = contentResolver.openInputStream(referenceUri)
                 ?: error("cannot read the selected source photo")
-            source.use { input -> FileOutputStream(reference).use { input.copyTo(it) } }
+            source.use { input ->
+                FileOutputStream(reference).use { copyBounded(input, it, MAX_IMAGE_BYTES, isCancelled) }
+            }
             FileOutputStream(targetFile).use { output ->
                 check(target.compress(Bitmap.CompressFormat.JPEG, 94, output)) {
                     "cannot encode the target photo"
@@ -48,16 +53,24 @@ internal object BfsHosted {
             }
             checkActive()
             onStatus("Uploading photos to Hugging Face…")
-            val paths = upload(reference, targetFile)
+            val paths = upload(reference, targetFile, isCancelled)
             checkActive()
             onStatus("Running BFS on Hugging Face GPU…")
             val resultUrl = runJob(paths[0], paths[1], isCancelled)
             checkActive()
             onStatus("Downloading BFS result…")
-            val result = URL(resultUrl).openConnection().apply {
-                connectTimeout = 30_000
-                readTimeout = 90_000
-            }.getInputStream().use { decodeBounded(it) }
+            val resultConnection = URL(resultUrl).openConnection() as HttpURLConnection
+            val result = try {
+                resultConnection.instanceFollowRedirects = false
+                resultConnection.connectTimeout = 30_000
+                resultConnection.readTimeout = 90_000
+                require(resultConnection.responseCode in 200..299) {
+                    "BFS result download failed: HTTP ${resultConnection.responseCode}"
+                }
+                resultConnection.inputStream.use { decodeBounded(it, isCancelled) }
+            } finally {
+                resultConnection.disconnect()
+            }
             result ?: error("BFS returned an unreadable image")
         } finally {
             reference.delete()
@@ -65,27 +78,34 @@ internal object BfsHosted {
         }
     }
 
-    private fun upload(reference: File, target: File): List<String> {
+    private fun upload(reference: File, target: File, isCancelled: () -> Boolean): List<String> {
         val boundary = "----PotaraBfs${UUID.randomUUID()}"
         val connection = open("/gradio_api/upload", "POST").apply {
             doOutput = true
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             setRequestProperty("Accept", "application/json")
         }
-        connection.outputStream.buffered().use { output ->
-            for (file in listOf(reference, target)) {
-                output.write("--$boundary\r\n".toByteArray())
-                output.write("Content-Disposition: form-data; name=\"files\"; filename=\"${file.name}\"\r\n".toByteArray())
-                output.write("Content-Type: image/jpeg\r\n\r\n".toByteArray())
-                file.inputStream().use { it.copyTo(output) }
-                output.write("\r\n".toByteArray())
+        try {
+            connection.outputStream.buffered().use { output ->
+                for (file in listOf(reference, target)) {
+                    checkNotCancelled(isCancelled)
+                    output.write("--$boundary\r\n".toByteArray())
+                    output.write("Content-Disposition: form-data; name=\"files\"; filename=\"${file.name}\"\r\n".toByteArray())
+                    output.write("Content-Type: image/jpeg\r\n\r\n".toByteArray())
+                    file.inputStream().use { input ->
+                        copyBounded(input, output, MAX_IMAGE_BYTES, isCancelled)
+                    }
+                    output.write("\r\n".toByteArray())
+                }
+                output.write("--$boundary--\r\n".toByteArray())
             }
-            output.write("--$boundary--\r\n".toByteArray())
+            val body = connection.readResponse()
+            val list = JSONArray(body)
+            require(list.length() == 2) { "Hugging Face did not accept both photos" }
+            return listOf(list.getString(0), list.getString(1))
+        } finally {
+            connection.disconnect()
         }
-        val body = connection.readResponse()
-        val list = JSONArray(body)
-        require(list.length() == 2) { "Hugging Face did not accept both photos" }
-        return listOf(list.getString(0), list.getString(1))
     }
 
     private fun runJob(
@@ -111,31 +131,39 @@ internal object BfsHosted {
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
         }
-        submit.outputStream.use { it.write(body) }
-        val eventId = JSONObject(submit.readResponse()).getString("event_id")
+        val eventId = try {
+            submit.outputStream.use { it.write(body) }
+            JSONObject(submit.readResponse()).getString("event_id")
+        } finally {
+            submit.disconnect()
+        }
         val events = open("/gradio_api/call/face_swap/$eventId", "GET").apply {
             setRequestProperty("Accept", "text/event-stream")
             readTimeout = 300_000
         }
-        var event = ""
-        BufferedReader(events.inputStream.reader(Charsets.UTF_8)).useLines { lines ->
-            for (line in lines) {
-                if (isCancelled()) throw IllegalStateException("cancelled")
-                if (line.startsWith("event:")) event = line.substringAfter(':').trim()
-                if (line.startsWith("data:")) {
-                    val payload = line.substringAfter(':').trim()
-                    when (event) {
-                        "error" -> error("BFS service failed: $payload")
-                        "complete" -> {
-                            require(payload != "null") { "BFS returned no result" }
-                            val images = JSONArray(payload).getJSONArray(0)
-                            val result = images.getJSONObject(1)
-                            val url = result.getString("url")
-                            return if (url.startsWith("http")) url else BASE + url
+        try {
+            var event = ""
+            BufferedReader(events.inputStream.reader(Charsets.UTF_8)).useLines { lines ->
+                for (line in lines) {
+                    checkNotCancelled(isCancelled)
+                    if (line.startsWith("event:")) event = line.substringAfter(':').trim()
+                    if (line.startsWith("data:")) {
+                        val payload = line.substringAfter(':').trim()
+                        when (event) {
+                            "error" -> error("BFS service failed: $payload")
+                            "complete" -> {
+                                require(payload != "null") { "BFS returned no result" }
+                                val images = JSONArray(payload).getJSONArray(0)
+                                val result = images.getJSONObject(1)
+                                val url = resolveResultUrl(result.getString("url"))
+                                return url
+                            }
                         }
                     }
                 }
             }
+        } finally {
+            events.disconnect()
         }
         error("BFS job ended without a result")
     }
@@ -159,7 +187,9 @@ internal object BfsHosted {
 
     private fun HttpURLConnection.readResponse(): String {
         val response = if (responseCode in 200..299) inputStream else errorStream
-        val text = response?.bufferedReader()?.use { it.readText() }.orEmpty()
+        val text = response?.use { input ->
+            readBounded(input, MAX_RESPONSE_BYTES, { false }, allowEmpty = true).toString(Charsets.UTF_8)
+        }.orEmpty()
         check(responseCode in 200..299) {
             "Hugging Face HTTP $responseCode" +
                 if (text.isBlank()) "" else ": ${text.take(300)}"
@@ -167,9 +197,54 @@ internal object BfsHosted {
         return text
     }
 
-    private fun decodeBounded(input: InputStream): Bitmap? {
-        val bytes = input.readBytes()
-        require(bytes.size.toLong() <= MAX_IMAGE_BYTES) { "BFS result is too large" }
+    private fun decodeBounded(input: InputStream, isCancelled: () -> Boolean): Bitmap? {
+        val bytes = readBounded(input, MAX_IMAGE_BYTES, isCancelled)
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }
+
+    private fun resolveResultUrl(value: String): String {
+        val resolved = if (value.contains("://")) URL(value)
+                       else URL(BASE + "/" + value.trimStart('/'))
+        require(resolved.protocol == "https" &&
+                resolved.host.equals(BASE_HOST, ignoreCase = true) &&
+                (resolved.port == -1 || resolved.port == 443)) {
+            "BFS returned an untrusted result URL"
+        }
+        return resolved.toString()
+    }
+
+    private fun copyBounded(
+        input: InputStream,
+        output: java.io.OutputStream,
+        maxBytes: Long,
+        isCancelled: () -> Boolean,
+        requireNonEmpty: Boolean = true,
+    ) {
+        val buffer = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            checkNotCancelled(isCancelled)
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= maxBytes) { "BFS image exceeds the 40 MB limit" }
+            output.write(buffer, 0, count)
+        }
+        if (requireNonEmpty) require(total > 0) { "BFS received an empty image" }
+    }
+
+    private fun readBounded(
+        input: InputStream,
+        maxBytes: Long,
+        isCancelled: () -> Boolean,
+        allowEmpty: Boolean = false,
+    ): ByteArray {
+        val output = ByteArrayOutputStream()
+        copyBounded(input, output, maxBytes, isCancelled, requireNonEmpty = !allowEmpty)
+        return output.toByteArray()
+    }
+
+    private fun checkNotCancelled(isCancelled: () -> Boolean) {
+        if (isCancelled()) throw IllegalStateException("cancelled")
     }
 }

@@ -2,6 +2,9 @@
 
 ## 2026-11-30
 
+- Hardened the optional hosted BFS image route: source and multipart uploads now stream with a 40 MB per-image ceiling and cancellation checks; downloaded result images and JSON responses are bounded while streaming; returned result URLs must use HTTPS and the exact configured Hugging Face Space host; all upload, submit, event-stream, and result HTTP connections are disconnected in `finally` blocks.
+- Added five BFS transport safety regression checks. Full Python regression suite passes 21/21; Gradle Debug and Release Kotlin compilation passes through `:app:test -x qnnStage` (unit-test source sets remain `NO-SOURCE`). Full APK/device validation remains blocked in this clean checkout because the ignored staged ncnn Android archive is not present.
+
 - Added BFS as a separate optional hosted still-image route. Hyperswap and the existing local ncnn model inventory remain intact and unchanged; the app warns and asks before uploading images to Hugging Face.
 - Built a fresh CPU-only debug APK with the pinned ncnn arm64 CPU library, installed it on an Android 15 emulator, and completed actual BFS inference. Verified the generated still image displays and saves to the gallery. Local/offline BFS and video/batch/live BFS remain open.
 - Corrected the roadmap to record the user-requested BFS Best Face Swap integration as a

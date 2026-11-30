@@ -316,6 +316,11 @@ available and unchanged.
   independently, has its own availability and quotas, and processes uploaded photos on
   Hugging Face. The app warns that the Qwen base model has non-commercial terms before
   upload; users must have permission to use selected images.
+- The client streams source and upload files with a 40 MB per-image bound and cancellation
+  checks, caps result-image and JSON response reads, restricts returned result URLs to HTTPS
+  on the configured Space host, and disconnects HTTP connections on every exit path. Five
+  focused source-regression checks cover these safeguards; Kotlin Debug/Release compilation
+  passes. These checks do not replace a live Space contract test or Android device test.
 - Existing FaceFusion Mobile ncnn models remain intact and are not relabeled: local
   Hyperswap stays the default on-device path. No existing weights were removed or replaced.
 - Local/offline BFS, video, batch, and live BFS remain open.
@@ -333,5 +338,6 @@ available and unchanged.
    and memory behavior are measured.
 
 **Hosted image milestone:** implemented and exercised on Android 15 with a successful BFS
-request, result review, and gallery save. Release hardening, revision pinning, repeatable
-regression coverage, and local/offline BFS remain OPEN.
+request, result review, and gallery save. Transport safety hardening and repeatable source
+regression coverage are now implemented. Stable revision pinning, a live Space contract test,
+Android regression after this hardening, and local/offline BFS remain OPEN.
