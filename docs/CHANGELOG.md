@@ -2,6 +2,10 @@
 
 ## 2026-11-30
 
+- Corrected the roadmap to record the user-requested BFS Best Face Swap integration as a
+  separate, currently unimplemented requirement. Explicitly distinguished BFS LoRA adapters
+  from the existing FaceFusion/Hyperswap model pack and ncnn CPU backend. Added the required
+  base-model/runtime compatibility and 6 GB CPU-only device feasibility gates.
 - Added an explicit `-PcpuOnly=true` Android build mode. It skips QNN SDK staging, compiles QNN compatibility stubs, links the staged static ncnn CPU archive, and excludes QNN runtime libraries from the APK.
 - Added a CMake `FF_NCNN_VULKAN` switch and conditional glslang linking so a Vulkan-free ncnn build has no Vulkan/glslang link dependency.
 - Added a JNI capability query so Settings hides GPU unit controls when the APK was built without Vulkan.
