@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01
+
+- Hardened the hosted BFS Gradio event flow: event-stream consumption is capped at 2 MiB of raw bytes before line buffering, returned event IDs must match a restricted 1-128 character token before URL path construction, cancellation is checked while reading upload/submit JSON responses, and redirects are disabled on every Gradio connection.
+- Added three focused BFS regression checks. Full Python suite passes 29/29; Gradle Debug/Release Kotlin compilation and `:app:test -x qnnStage` pass (Android unit-test source sets remain `NO-SOURCE`).
+- Rebuilt the pinned ncnn Android arm64 CPU archive from upstream commit `e8a008917ed6e477b14abf48ccb3a95fe6a778f6`, staged it locally, and completed a clean `./gradlew clean :app:assembleDebug -PcpuOnly=true --no-daemon --stacktrace` build. The 39 MB APK packages `arm64-v8a/libffnative.so` and no QNN/Vulkan runtime libraries.
+- Installed and launched the fresh APK on an Android 15 Pixel 9 emulator. Android loaded `libffnative.so` successfully; no `FATAL EXCEPTION` or `UnsatisfiedLinkError` appeared in the inspected log window. Model inference and actual-device workflows remain unverified.
+
 ## 2026-11-30
 
 - Hardened model-manifest parsing: response bodies are capped at 4 MiB, file sizes must be positive, SHA-256 values must be 64 hexadecimal characters, repository-relative paths reject traversal/absolute paths, and duplicate local filenames are rejected before download.
