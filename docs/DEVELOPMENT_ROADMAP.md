@@ -175,7 +175,7 @@ Audit camera permissions, initialization, frame delivery, native integration, pr
 **Exit:** stable operation on supported devices or documented unsupported cases.
 
 ### Phase 7: Performance and stability
-Profile model load time, RAM, native allocations, bitmap/frame buffers, threading, JNI lifetimes, CPU/GPU paths, thermal throttling, and long-running sessions. Measure before optimizing. Do not assume all models can remain resident in memory. The ncnn CPU path now caps inference at two workers in low-memory mode (otherwise up to four), skips Vulkan initialization when CPU is explicitly pinned, and automatically enables the low-memory model configuration on Android low-RAM devices or devices reporting under 6 GiB total RAM. Remaining: stage/link ncnn in the APK, measure on CPU-only phones, and verify full image/video/live workflows and sustained thermal behavior.
+Profile model load time, RAM, native allocations, bitmap/frame buffers, threading, JNI lifetimes, CPU/GPU paths, thermal throttling, and long-running sessions. Measure before optimizing. Do not assume all models can remain resident in memory. The ncnn CPU path now caps inference at two workers in low-memory mode (otherwise up to four), skips Vulkan initialization when CPU is explicitly pinned, and automatically enables the low-memory model configuration on Android low-RAM devices or devices reporting under 6 GiB total RAM. The ncnn CPU archive is now linked into a reproducible QNN-free, Vulkan-free Android APK build. The host x86 CPU graph smoke test passes for the required detector, landmark, recognizer, hyperswap 1a, and optional gpen models. The arm64 APK installs and launches on an Android emulator, and its runtime probe selects ncnn with Vulkan disabled. A device-side model-load self-test on the 2.5 GB emulator was killed by the low-memory killer; even with optional GPEN removed, the core model set reached about 754 MB RSS / 1.25 GB PSS and breached the emulator memory watermark, so Android inference is not yet verified. Remaining: run the same test on the realme C71 6 GB CPU-only target and verify model loading, image/video/live/batch workflows, peak RAM, and sustained thermal behavior. LivePortrait and EDTalk also remain unsupported in the published ncnn model set.
 
 ### Phase 8: UI/UX
 After core workflows work, consider progress, cancellation, model status, useful errors, preview, save/share, and processing history. Preserve existing behavior unless a change is justified.
@@ -205,7 +205,7 @@ Use a small, permission-cleared, appropriately licensed regression dataset: sing
 
 ## 8. Device and performance target
 
-Include the user's Redmi Note 14 C 5G with 4 GB RAM as an initial target device, but do not assume it is the only supported device. Record Android version, ABI, available RAM, model sizes, peak memory, processing time, thermal behavior, and failure conditions. Set realistic device requirements based on measurements.
+Include the user's realme C71 (RMX5303, 6 GB RAM class, CPU-only) as the first target device, but do not assume it is the only supported device. Record Android version, ABI, available RAM, model sizes, peak memory, processing time, thermal behavior, and failure conditions. Set realistic device requirements based on measurements.
 
 ## 9. Licensing and security
 

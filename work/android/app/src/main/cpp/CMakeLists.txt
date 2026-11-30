@@ -1,61 +1,71 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(ffnative)
 
-# The same four objects the headless CLI links (work/native/ffswap_main.cpp), plus the JNI
-# bridge.  Keeping them identical is what makes the CLI a valid harness for the app.
-add_library(ffnative SHARED ffjni.cpp ffpipe.cpp ffcv.cpp ffqnn.cpp
-                            ffnn.cpp ffnn_qnn.cpp ffaudio.cpp ffportrait.cpp)
+option(FF_QNN "Build the Qualcomm QAIRT/QNN backend" ON)
+option(FF_NCNN "Link the ncnn backend for CPU/GPU devices" OFF)
+option(FF_NCNN_VULKAN "Enable ncnn Vulkan support in the staged library" OFF)
+set(NCNN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../ncnn" CACHE PATH "staged ncnn tree")
 
-# Both roots are needed: ffqnn.cpp includes "QNN/QnnBackend.h", while the SDK's own
-# sub-headers include their siblings unqualified.
-target_include_directories(ffnative PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/QNN)
+if(NOT FF_QNN AND NOT FF_NCNN)
+    message(FATAL_ERROR "At least one inference backend must be enabled (FF_QNN or FF_NCNN)")
+endif()
+if(FF_NCNN_VULKAN AND NOT FF_NCNN)
+    message(FATAL_ERROR "FF_NCNN_VULKAN=ON requires FF_NCNN=ON")
+endif()
 
-# The QNN backend is dlopen'd at runtime from the app's nativeLibraryDir, never linked, so
-# no QNN .so is needed at build time and the build is independent of the HTP variant.
-# jnigraphics is for AndroidBitmap_lockPixels: the live pump writes its ARGB output
-# straight into the Bitmap the compositor draws, rather than through an IntArray and
-# setPixels. See liveFrame in ffjni.cpp.
+# The CPU-only variant deliberately excludes the proprietary QNN translation units. The
+# same JNI and pipeline sources remain in the binary; small, explicit stubs preserve the
+# old QNN probe ABI and let backend auto-selection fall through to ncnn.
+set(FFNATIVE_SOURCES
+    ffjni.cpp ffpipe.cpp ffcv.cpp ffnn.cpp ffaudio.cpp ffportrait.cpp)
+if(FF_QNN)
+    list(APPEND FFNATIVE_SOURCES ffqnn.cpp ffnn_qnn.cpp)
+else()
+    list(APPEND FFNATIVE_SOURCES ffqnn_stub.cpp ffnn_qnn_stub.cpp)
+endif()
+
+add_library(ffnative SHARED ${FFNATIVE_SOURCES})
+
 target_link_libraries(ffnative android log dl jnigraphics)
 target_compile_options(ffnative PRIVATE -O3 -fvisibility=hidden -Wall)
 
-# ---------------------------------------------------------------------------
-# Optional ncnn backend (roadmap 6): CPU (NEON) or GPU (Vulkan), for parts with no Hexagon.
-# ---------------------------------------------------------------------------
-# Turned on by build.gradle.kts when `work/android/ncnn/` exists, which is a STAGED copy of
-# the WSL build -- see work/android/stage_ncnn.sh for why it is copied rather than
-# referenced in place. Delete that directory and the app builds QNN-only, unchanged.
-#
-# `NCNN_DIR` holds the flattened staging: lib/*.a and one include/ carrying BOTH ncnn header
-# roots (the source tree's net.h and the build tree's generated platform.h / layer
-# registries, which ncnn's own headers include unqualified).
-option(FF_NCNN "Link the ncnn backend for non-Qualcomm parts" OFF)
-set(NCNN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../ncnn" CACHE PATH "staged ncnn tree")
+if(FF_QNN)
+    # ffqnn.cpp includes QNN/QnnBackend.h; the SDK's own sub-headers also include siblings
+    # unqualified, so both roots are needed. The proprietary SDK stays outside Git.
+    target_include_directories(ffnative PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/QNN)
+endif()
+
 if(FF_NCNN)
     if(NOT EXISTS "${NCNN_DIR}/lib/libncnn.a")
-        message(FATAL_ERROR "FF_NCNN=ON but no ${NCNN_DIR}/lib/libncnn.a -- run work/android/stage_ncnn.sh from WSL")
+        message(FATAL_ERROR "FF_NCNN=ON but no ${NCNN_DIR}/lib/libncnn.a -- run work/android/stage_ncnn.sh")
+    endif()
+    if(NOT EXISTS "${NCNN_DIR}/include/net.h")
+        message(FATAL_ERROR "FF_NCNN=ON but ${NCNN_DIR}/include/net.h is missing -- stage ncnn headers")
     endif()
     target_sources(ffnative PRIVATE ffnn_ncnn.cpp)
     target_compile_definitions(ffnative PRIVATE FFNN_HAVE_NCNN)
     target_include_directories(ffnative PRIVATE "${NCNN_DIR}/include")
-    # ORDER MATTERS: libncnn.a references glslang, so glslang follows it. A static link
-    # resolves left to right and reversing these produces undefined glslang symbols.
-    target_link_libraries(ffnative
-        "${NCNN_DIR}/lib/libncnn.a"
-        "${NCNN_DIR}/lib/libglslang.a"
-        "${NCNN_DIR}/lib/libMachineIndependent.a"
-        "${NCNN_DIR}/lib/libGenericCodeGen.a"
-        "${NCNN_DIR}/lib/libOSDependent.a"
-        "${NCNN_DIR}/lib/libSPIRV.a")
-    # ncnn is built NCNN_OPENMP=ON, so its archive carries unresolved `__kmpc_*` symbols;
-    # -static-openmp links libomp into this .so rather than expecting one on the device,
-    # where there is none. The same two flags the headless CLI uses (work/native/build_cli.sh).
-    # -landroid is for ncnn's DataReaderFromAndroidAsset, which libncnn.a always contains
-    # even though nothing here calls it.
-    #
-    # NCNN_SIMPLEVK=ON, so ncnn dlopen's the Vulkan loader itself: no -lvulkan, and a device
-    # with no Vulkan fails at get_gpu_count() rather than at load.
+    target_link_libraries(ffnative "${NCNN_DIR}/lib/libncnn.a")
+
+    if(FF_NCNN_VULKAN)
+        foreach(archive IN ITEMS libglslang.a libMachineIndependent.a libGenericCodeGen.a
+                                 libOSDependent.a libSPIRV.a)
+            if(NOT EXISTS "${NCNN_DIR}/lib/${archive}")
+                message(FATAL_ERROR "Vulkan ncnn build is missing ${NCNN_DIR}/lib/${archive}")
+            endif()
+        endforeach()
+        # ncnn's static archive references glslang; keep the dependent libraries after it.
+        target_link_libraries(ffnative
+            "${NCNN_DIR}/lib/libglslang.a"
+            "${NCNN_DIR}/lib/libMachineIndependent.a"
+            "${NCNN_DIR}/lib/libGenericCodeGen.a"
+            "${NCNN_DIR}/lib/libOSDependent.a"
+            "${NCNN_DIR}/lib/libSPIRV.a")
+        target_compile_definitions(ffnative PRIVATE FFNN_NCNN_HAVE_VULKAN)
+    endif()
+
+    # ncnn is built with OpenMP; statically include NDK libomp so Android need not provide it.
     target_link_options(ffnative PRIVATE -fopenmp -static-openmp)
-    target_link_libraries(ffnative android)
 endif()

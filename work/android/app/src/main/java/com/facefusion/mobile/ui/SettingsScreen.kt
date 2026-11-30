@@ -425,7 +425,7 @@ fun SettingsScreen(
                     // stopwatch or file a report, and say them here rather than in a
                     // release note nobody has open.
                     Text(
-                        stringResource(R.string.set_ncnn_note),
+                        stringResource(if (device.gpu) R.string.set_ncnn_note else R.string.set_ncnn_note_cpu),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

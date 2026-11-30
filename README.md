@@ -27,10 +27,12 @@ cd work/android
 ./gradlew :app:test
 ```
 
-The build requires JDK 17, Android SDK platform 35, build tools 34.0.0,
-NDK 27.2.12479018, CMake 3.22.1, and a locally installed Qualcomm QAIRT/QNN SDK
-for the native build. Proprietary QNN headers and runtime libraries are not stored
-in this repository.
+The standard native build requires JDK 17, Android SDK platform 35, build tools 34.0.0,
+NDK 27.2.12479018, CMake 3.22.1, and a locally installed Qualcomm QAIRT/QNN SDK.
+Proprietary QNN headers and runtime libraries are not stored in this repository. A separate
+CPU-only APK can be built without the Qualcomm SDK or Vulkan by staging an Android arm64
+ncnn CPU archive and running `./gradlew :app:assembleDebug -PcpuOnly=true`; see
+[CPU-only build instructions](docs/BUILD_INSTRUCTIONS.md#cpu-only-android-build-no-qualcomm-sdk-no-vulkan).
 
 ## Development rules
 

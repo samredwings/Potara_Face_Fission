@@ -22,6 +22,7 @@ Model weights and proprietary QNN SDK headers/runtime libraries are not included
 ## Dropbox `/faceswap` snapshot
 
 The Dropbox folder contains a partial source snapshot, not a complete Android project.
+The 17-file snapshot contains Kotlin/C++ source and translated strings only; it has no staged ncnn archive, converted ncnn model pairs, model weights, or Qualcomm SDK payloads. The CPU build therefore uses the public `ncnn_preview` model manifest and a locally built ncnn library rather than expecting those binary dependencies in Dropbox.
 It contains 17 files, including `MainActivity.kt`, `ffjni.cpp`, `ffpipe.cpp`,
 `ffpipe.h`, `ApiServer.kt`, `NativePipe.kt`, `PreviewEngine.kt`, `LiveEngine.kt`,
 `ModelPaths.kt`, two `ModelDownload` variants, two `ContentGate` variants, and

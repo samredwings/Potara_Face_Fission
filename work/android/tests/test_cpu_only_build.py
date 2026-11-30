@@ -1,0 +1,82 @@
+from pathlib import Path
+import unittest
+
+ANDROID = Path(__file__).resolve().parents[1]
+CPP = ANDROID / "app/src/main/cpp"
+JAVA = ANDROID / "app/src/main/java/com/facefusion/mobile"
+
+
+class CpuOnlyBuildTests(unittest.TestCase):
+    def test_gradle_cpu_only_mode_skips_qnn_and_requires_cpu_ncnn(self):
+        gradle = (ANDROID / "app/build.gradle.kts").read_text()
+        self.assertIn('gradleProperty("cpuOnly")', gradle)
+        self.assertIn('onlyIf { !cpuOnlyBuild }', gradle)
+        self.assertIn('NCNN_VULKAN:BOOL=OFF', gradle)
+        self.assertIn('NCNN_OPENMP:BOOL=ON', gradle)
+        self.assertIn('"-DFF_QNN=" + if (cpuOnlyBuild) "OFF" else "ON"', gradle)
+        self.assertIn('"-DFF_NCNN=" + if (hasNcnn) "ON" else "OFF"', gradle)
+
+    def test_cmake_cpu_only_build_uses_compatibility_stubs(self):
+        cmake = (CPP / "CMakeLists.txt").read_text()
+        self.assertIn('option(FF_QNN "Build the Qualcomm QAIRT/QNN backend" ON)', cmake)
+        self.assertIn('option(FF_NCNN_VULKAN "Enable ncnn Vulkan support in the staged library" OFF)', cmake)
+        self.assertIn('list(APPEND FFNATIVE_SOURCES ffqnn_stub.cpp ffnn_qnn_stub.cpp)', cmake)
+        self.assertIn('target_sources(ffnative PRIVATE ffnn_ncnn.cpp)', cmake)
+        self.assertIn('At least one inference backend must be enabled', cmake)
+
+    def test_cpu_only_qnn_stubs_do_not_include_proprietary_sdk_headers(self):
+        for name in ("ffqnn_stub.cpp", "ffnn_qnn_stub.cpp"):
+            source = (CPP / name).read_text()
+            self.assertNotIn('#include "QNN/', source)
+            self.assertIn('CPU-only build', source)
+
+    def test_qnn_stub_does_not_advertise_a_fake_arch_tier(self):
+        source = (CPP / "ffqnn_stub.cpp").read_text()
+        self.assertIn('tierChain(const DeviceInfo&) { return {}; }', source)
+        self.assertIn('pickTier(const DeviceInfo&) { return {}; }', source)
+
+    def test_gpu_controls_are_only_exposed_when_vulkan_is_compiled(self):
+        native = (CPP / "ffjni.cpp").read_text()
+        pipe = (JAVA / "NativePipe.kt").read_text()
+        activity = (JAVA / "MainActivity.kt").read_text()
+        self.assertIn('FFNN_NCNN_HAVE_VULKAN', native)
+        self.assertIn('hasNcnnVulkanBackend(): Boolean', pipe)
+        self.assertIn('if (NativePipe.hasNcnnVulkanBackend()) ::onNcnnGpu', activity)
+
+    def test_host_smoke_harness_checks_required_graphs_and_finite_outputs(self):
+        source = (ANDROID / "tests/ncnn_cpu_smoke.cpp").read_text()
+        script = (ANDROID / "tests/run_ncnn_cpu_smoke.sh").read_text()
+        for model in ("yoloface", "fan2d", "arcface", "hyperswap"):
+            self.assertIn('"' + model + '"', source)
+        self.assertIn('std::isfinite(value)', source)
+        self.assertIn('NCNN_VULKAN=OFF', script)
+        self.assertIn('MODEL_DIR', script)
+
+    def test_published_cpu_core_models_match_the_native_and_kotlin_maps(self):
+        native = (CPP / "ffnn_ncnn.cpp").read_text()
+        paths = (JAVA / "ModelPaths.kt").read_text()
+        for model in ("yoloface", "fan2d", "arcface", "hyperswap"):
+            self.assertIn('{"' + model + '"', native)
+            self.assertIn('"' + model + '" to', paths)
+
+    def test_settings_never_describe_a_cpu_only_ncnn_build_as_gpu_accelerated(self):
+        activity = (JAVA / "MainActivity.kt").read_text()
+        settings = (JAVA / "ui/SettingsScreen.kt").read_text()
+        strings = (ANDROID / "app/src/main/res/values/strings.xml").read_text()
+        self.assertIn('deviceUi.gpu) R.string.set_models_gpu else R.string.set_models_cpu', activity)
+        self.assertIn('device.gpu) R.string.set_ncnn_note else R.string.set_ncnn_note_cpu', settings)
+        self.assertIn('R.string.set_runtime_pinned_note', settings)
+        self.assertIn('name="set_models_cpu"', strings)
+        self.assertIn('name="set_ncnn_note_cpu"', strings)
+
+    def test_unconverted_optional_processors_are_not_advertised_as_ncnn_models(self):
+        paths = (JAVA / "ModelPaths.kt").read_text()
+        screen = (JAVA / "ui/SwapScreen.kt").read_text()
+        for unsupported in ('"edtalk" to', '"fan685" to', '"liveportrait" to'):
+            self.assertNotIn(unsupported, paths)
+        self.assertIn('installed = hasLipSyncer', screen)
+        self.assertIn('installed = hasFaceEditor', screen)
+
+
+if __name__ == "__main__":
+    unittest.main()

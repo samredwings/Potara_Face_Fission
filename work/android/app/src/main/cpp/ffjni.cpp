@@ -824,6 +824,15 @@ Java_com_facefusion_mobile_NativePipe_hasNcnnBackend(JNIEnv*, jclass) {
 #endif
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_facefusion_mobile_NativePipe_hasNcnnVulkanBackend(JNIEnv*, jclass) {
+#ifdef FFNN_NCNN_HAVE_VULKAN
+  return JNI_TRUE;
+#else
+  return JNI_FALSE;
+#endif
+}
+
 // Force a backend for the rest of the process, or "" to go back to Auto.
 //
 // The non-Qualcomm path is otherwise UNTESTABLE on any bench that has a Hexagon: Auto tries

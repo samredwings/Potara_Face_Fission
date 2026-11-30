@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # Stage the ncnn Android build for the APK's CMake, which runs under WINDOWS Gradle.
 #
-# ncnn is built in WSL with the Linux NDK (`~/ncnn/build-android-vulkan`, arm64-v8a,
-# NCNN_VULKAN=ON NCNN_SIMPLEVK=ON) because that is where the converter and the bench live.
+# ncnn is built with the Android NDK for arm64-v8a. For a CPU-only APK, use:
+#   cmake -S "$NCNN_ROOT" -B "$NCNN_ROOT/build-android-cpu" \
+#     -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+#     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-23 \
+#     -DNCNN_VULKAN=OFF -DNCNN_OPENMP=ON -DNCNN_SHARED_LIB=OFF \
+#     -DNCNN_BUILD_TOOLS=OFF -DNCNN_BUILD_EXAMPLES=OFF -DNCNN_BUILD_TESTS=OFF
+#   cmake --build "$NCNN_ROOT/build-android-cpu" --parallel
+# Set NCNN_BUILD explicitly to use another build directory.
 # Gradle, the Android SDK and the CMake that compiles `libffnative.so` all run on Windows.
 # A Windows CMake cannot reliably reach `\\wsl$\...` -- ninja hands UNC paths to the
 # compiler and the build fails in ways that read as missing headers -- so the archives and
@@ -15,11 +21,11 @@
 set -euo pipefail
 
 NCNN_ROOT=${NCNN_ROOT:-$HOME/ncnn}
-NCNN_BUILD=${NCNN_BUILD:-$NCNN_ROOT/build-android-vulkan}
+NCNN_BUILD=${NCNN_BUILD:-$NCNN_ROOT/build-android-cpu}
 DEST=${DEST:-$(cd "$(dirname "$0")" && pwd)/ncnn}
 
 [ -f "$NCNN_BUILD/src/libncnn.a" ] || {
-    echo "no libncnn.a under $NCNN_BUILD -- build ncnn for android-vulkan first" >&2
+    echo "no libncnn.a under $NCNN_BUILD -- build ncnn for Android arm64 first" >&2
     exit 1
 }
 

@@ -36,3 +36,22 @@ option is only suitable when the native sources and Kotlin/JNI interface are unc
 
 The debug APK is generated under `app/build/outputs/apk/debug/`. Keep signing keys and
 `keystore.properties` local and out of Git.
+
+## CPU-only build
+
+A CPU-only APK does not require the Qualcomm QAIRT SDK. Build and stage the Android arm64
+ncnn static archive with `NCNN_VULKAN=OFF` and `NCNN_OPENMP=ON` using
+[CPU-only build instructions](../../docs/BUILD_INSTRUCTIONS.md), then run:
+
+```sh
+./gradlew :app:assembleDebug -PcpuOnly=true
+```
+
+This mode excludes the QNN implementation, keeps its JNI compatibility probes as explicit
+stubs, and omits QNN runtime libraries. It uses the ncnn core model set (yoloface, fan2d,
+arcface, hyperswap 1a; optional gpen). LivePortrait and edtalk are not part of the current
+ncnn model set. Device-level tests are still required before calling the CPU-only workflow
+complete. For a host-side model graph smoke test, set `MODEL_DIR` to the downloaded ncnn
+model folder and run `bash tests/run_ncnn_cpu_smoke.sh` with `NCNN_ROOT` pointing to the ncnn
+source checkout. This checks graph loading and finite CPU outputs, but does not replace
+Android ARM64 device testing.

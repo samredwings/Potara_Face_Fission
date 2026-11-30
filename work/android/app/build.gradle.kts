@@ -42,6 +42,22 @@ val appLabel = if (hasCompatibilityApi) "FaceFusion" else "FaceFusion Dev"
 // Delete work/android/ncnn/ and this builds exactly the QNN-only app 0.3.0 shipped.
 val ncnnDir = file("../ncnn")
 val hasNcnn = File(ncnnDir, "lib/libncnn.a").exists()
+val cpuOnlyBuild = providers.gradleProperty("cpuOnly").orNull?.equals("true", ignoreCase = true) == true
+val ncnnStageInfo = File(ncnnDir, "STAGED.txt").takeIf { it.isFile }?.readText().orEmpty()
+val ncnnVulkanEnabled = ncnnStageInfo.lineSequence().any { it.trim() == "NCNN_VULKAN:BOOL=ON" }
+val ncnnOpenmpEnabled = ncnnStageInfo.lineSequence().any { it.trim() == "NCNN_OPENMP:BOOL=ON" }
+
+if (cpuOnlyBuild) {
+    require(hasNcnn) {
+        "-PcpuOnly=true requires work/android/ncnn/lib/libncnn.a; build and stage the Android arm64 ncnn CPU library first."
+    }
+    require(ncnnStageInfo.lineSequence().any { it.trim() == "NCNN_VULKAN:BOOL=OFF" }) {
+        "-PcpuOnly=true requires an ncnn archive staged from a build with NCNN_VULKAN=OFF (see work/android/stage_ncnn.sh)."
+    }
+    require(ncnnOpenmpEnabled) {
+        "-PcpuOnly=true requires ncnn built with NCNN_OPENMP=ON so the Android native link can include its worker runtime."
+    }
+}
 
 // QNN headers and Android/Hexagon runtimes are generated locally from the Qualcomm SDK
 // and intentionally ignored by Git.  Make a fresh clone self-healing: every Android
@@ -59,6 +75,8 @@ val qnnStageScript = rootProject.file("stage_qnn.sh")
 val qnnTiers = (System.getenv("QNN_HTP_TIERS") ?: "68 69 73 75 79 81")
     .trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
 val qnnStage by tasks.registering {
+    // CPU-only builds use explicit no-QNN stubs and must not try to stage the proprietary SDK.
+    onlyIf { !cpuOnlyBuild }
     doLast {
         val required = mutableListOf(
             file("src/main/cpp/include/QNN/QnnBackend.h"),
@@ -110,6 +128,12 @@ val prebuiltNativeDir = providers.gradleProperty("prebuiltNativeDir").orNull?.le
 if (prebuiltNativeDir != null) {
     require(File(prebuiltNativeDir, "arm64-v8a/libffnative.so").isFile) {
         "prebuiltNativeDir must contain arm64-v8a/libffnative.so"
+    }
+}
+
+if (cpuOnlyBuild) {
+    require(prebuiltNativeDir == null) {
+        "-PcpuOnly=true rebuilds libffnative.so from the CPU-only CMake configuration; do not combine it with prebuiltNativeDir."
     }
 }
 
@@ -484,15 +508,17 @@ android {
         ndk { abiFilters += "arm64-v8a" }
         if (prebuiltNativeDir == null) externalNativeBuild {
             cmake {
-                arguments += listOf("-DANDROID_STL=c++_shared")
+                arguments += listOf(
+                    "-DANDROID_STL=c++_shared",
+                    "-DFF_QNN=" + if (cpuOnlyBuild) "OFF" else "ON",
+                    "-DFF_NCNN=" + if (hasNcnn) "ON" else "OFF",
+                    "-DFF_NCNN_VULKAN=" + if (hasNcnn && ncnnVulkanEnabled && !cpuOnlyBuild) "ON" else "OFF",
+                )
                 if (hasNcnn) {
                     // invariantSeparatorsPath, not absolutePath: CMake reads a Windows
                     // backslash as an escape, so the path arrives mangled and then simply
                     // does not exist -- which surfaces as a missing header, not a bad path.
-                    arguments += listOf(
-                        "-DFF_NCNN=ON",
-                        "-DNCNN_DIR=" + ncnnDir.invariantSeparatorsPath,
-                    )
+                    arguments += "-DNCNN_DIR=" + ncnnDir.invariantSeparatorsPath
                 }
             }
         }
@@ -527,6 +553,7 @@ android {
         jniLibs {
             useLegacyPackaging = true
             keepDebugSymbols += "**/*.so"
+            if (cpuOnlyBuild) excludes += "libQnn*.so"
         }
     }
 

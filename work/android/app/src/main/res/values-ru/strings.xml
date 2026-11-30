@@ -184,6 +184,7 @@
 
     <string name="set_models_npu">Модели NPU (%1$s)</string>
     <string name="set_models_gpu">Модели GPU + CPU</string>
+    <string name="set_models_cpu">Модели CPU</string>
     <string name="set_models_inactive_note">Сейчас на этом телефоне не используются. Оставлены, чтобы их можно было удалить или снова задействовать при смене среды выполнения.</string>
     <string name="set_models_rejected_note">NPU этого телефона не смог запустить этот набор, поэтому приложение перешло на другой. Его можно удалить. Что не сработало: %1$s</string>
     <string name="set_models_rejected_unknown">не записано</string>
@@ -196,6 +197,7 @@
     <string name="set_runtime_none">ничего не запустилось</string>
     <string name="set_unknown_dash">-</string>
     <string name="set_ncnn_note">На этом устройстве нет NPU Qualcomm, поэтому замена выполняется на GPU и CPU: ожидайте примерно в 13 раз больше времени на кадр. Улучшение лица и проверка контента здесь всегда идут на CPU; на GPU они дают измеримо неверный результат, а не просто работают медленнее.</string>
+    <string name="set_ncnn_note_cpu">В этом запуске используется только CPU: Vulkan недоступен, отключён или не прошёл проверку совпадения с CPU. Обнаружение, разметка, распознавание и замена лиц выполняются на CPU; улучшение лица также работает только на CPU. Обработка будет медленнее, чем на исправном GPU или Qualcomm NPU.</string>
     <string name="set_htp_unmeasured">HTP не удалось измерить. Приложение откатывается к самой нетребовательной сборке, так что это не обязательно означает, что запуск не удастся.</string>
     <string name="set_hexagon_arch">Архитектура Hexagon</string>
     <string name="set_vtcm">VTCM</string>
@@ -207,11 +209,11 @@
     <string name="set_context_binaries">Контекстные бинарники</string>
     <string name="set_supported_devices">Поддерживаемые устройства</string>
     <string name="set_in_use">используется</string>
-    <string name="set_runtime_override_note">В этом телефоне есть Hexagon NPU, и он используется. Принудительный путь GPU/CPU показывает, как работает устройство не на Qualcomm; ему нужен собственный набор моделей, и он значительно медленнее.</string>
-    <string name="set_runtime_pinned_note">Среда выполнения закреплена вручную, а не выбрана для этого телефона. «Автоматически» вернёт всё как было: NPU там, где он есть, GPU и CPU там, где его нет.</string>
+    <string name="set_runtime_override_note">Сейчас телефон использует Qualcomm Hexagon NPU. Можно принудительно выбрать ncnn, чтобы сравнить путь без NPU; для него нужен отдельный набор моделей, и он может работать медленнее.</string>
+    <string name="set_runtime_pinned_note">Среда выполнения закреплена вручную, а не выбрана автоматически. Режим «Автоматически» восстанавливает выбор среды выполнения для этого устройства.</string>
     <string name="set_runtime_auto">Автоматически</string>
     <string name="set_runtime_force_npu">NPU</string>
-    <string name="set_runtime_force_gpu">GPU + CPU</string>
+    <string name="set_runtime_force_gpu">ncnn</string>
     <string name="set_runtime_forced">Принудительно: %1$s. Это средство для тестирования: оно перезапускает конвейер, а модели другой среды выполнения загружаются отдельно.</string>
 
     <string name="set_remote_api">Удалённый API</string>

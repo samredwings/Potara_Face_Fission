@@ -270,6 +270,7 @@
     <!-- Model set headings. %1$s is the tier or runtime name, never translated. -->
     <string name="set_models_npu">NPU models (%1$s)</string>
     <string name="set_models_gpu">GPU + CPU models</string>
+    <string name="set_models_cpu">CPU models</string>
     <string name="set_models_inactive_note">Not in use on this phone right now. Kept so it can be deleted, or used again if you switch the runtime.</string>
     <string name="set_models_rejected_note">This phone\'s NPU would not run this set, so the app moved to another one. It is safe to delete. What failed: %1$s</string>
     <string name="set_models_rejected_unknown">not recorded</string>
@@ -283,6 +284,7 @@
     <string name="set_runtime_none">none started</string>
     <string name="set_unknown_dash">-</string>
     <string name="set_ncnn_note">This device has no Qualcomm NPU, so the swap runs on the GPU and CPU: expect roughly 13x the time per frame. The face enhancer and the content checker always run on the CPU here; on the GPU they are measurably wrong, not merely slower.</string>
+    <string name="set_ncnn_note_cpu">This run is CPU-only: Vulkan is unavailable, disabled, or failed the CPU agreement check. Face detection, landmarking, recognition and swapping therefore run on the CPU; the face enhancer is also CPU-only. Expect slower processing than with a working GPU or Qualcomm NPU.</string>
     <string name="set_htp_unmeasured">The HTP could not be measured. The app falls back to the most permissive build, so this is not necessarily a failure to run.</string>
     <string name="set_hexagon_arch">Hexagon arch</string>
     <string name="set_vtcm">VTCM</string>
@@ -296,13 +298,13 @@
     <string name="set_in_use">in use</string>
 
     <!-- ==================================================== settings: runtime override -->
-    <string name="set_runtime_override_note">This phone has a Hexagon NPU and uses it. Forcing the GPU/CPU path shows what a non-Qualcomm device does; it needs its own model set and is far slower.</string>
+    <string name="set_runtime_override_note">This phone is using its Qualcomm Hexagon NPU. You can force ncnn to compare the non-NPU path; it uses a separate model set and may be slower.</string>
     <!-- Shown when a runtime is pinned, in place of set_runtime_override_note. It has to
          name the way back, because this card is the only way back. -->
-    <string name="set_runtime_pinned_note">The runtime is pinned by hand rather than chosen for this phone. Automatic puts it back: the NPU where there is one, GPU and CPU where there is not.</string>
+    <string name="set_runtime_pinned_note">The runtime is pinned manually rather than selected automatically. Automatic restores backend selection for this device.</string>
     <string name="set_runtime_auto">Automatic</string>
     <string name="set_runtime_force_npu">NPU</string>
-    <string name="set_runtime_force_gpu">GPU + CPU</string>
+    <string name="set_runtime_force_gpu">ncnn</string>
     <!-- %1$s is "qnn" or "ncnn", which are not translated -->
     <string name="set_runtime_forced">Forced to %1$s. A testing control: it restarts the pipeline, and the other runtime\'s models are a separate download.</string>
 

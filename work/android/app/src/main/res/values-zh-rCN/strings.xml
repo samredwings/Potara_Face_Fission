@@ -176,6 +176,7 @@
 
     <string name="set_models_npu">NPU 模型 (%1$s)</string>
     <string name="set_models_gpu">GPU + CPU 模型</string>
+    <string name="set_models_cpu">CPU 模型</string>
     <string name="set_models_inactive_note">这台手机当前没有使用它们。保留在此以便删除，或在切换运行方式后重新使用。</string>
     <string name="set_models_rejected_note">此手机的 NPU 无法运行这套模型，应用已改用另一套。可以放心删除。失败原因：%1$s</string>
     <string name="set_models_rejected_unknown">未记录</string>
@@ -189,6 +190,7 @@
     <string name="set_runtime_none">未启动</string>
     <string name="set_unknown_dash">-</string>
     <string name="set_ncnn_note">此设备没有高通 NPU，因此换脸在 GPU 和 CPU 上运行：每帧耗时约为原来的 13 倍。人脸增强和内容检查在这里始终使用 CPU ， 在 GPU 上它们的结果是错误的，而不只是更慢。</string>
+    <string name="set_ncnn_note_cpu">本次运行仅使用 CPU：Vulkan 不可用、已关闭，或未通过与 CPU 的一致性检查。人脸检测、关键点定位、人脸识别和换脸均在 CPU 上运行；人脸增强也始终使用 CPU。速度会慢于可正常工作的 GPU 或高通 NPU。</string>
     <string name="set_htp_unmeasured">无法测量 HTP。应用会回退到兼容性最好的版本，因此这不一定意味着无法运行。</string>
     <string name="set_hexagon_arch">Hexagon 架构</string>
     <string name="set_vtcm">VTCM</string>
@@ -201,11 +203,11 @@
     <string name="set_supported_devices">支持的设备</string>
     <string name="set_in_use">使用中</string>
 
-    <string name="set_runtime_override_note">本机有 Hexagon NPU 并正在使用它。强制走 GPU/CPU 路径可以看到没有高通 NPU 的设备是什么表现 ， 它需要另一套模型，而且慢得多。</string>
-    <string name="set_runtime_pinned_note">运行方式是手动固定的，而不是根据本机自动选择的。选择“自动”即可恢复：有 NPU 时使用 NPU，没有时使用 GPU 和 CPU。</string>
+    <string name="set_runtime_override_note">此设备当前正在使用高通 Hexagon NPU。可以强制选择 ncnn 来比较非 NPU 路径；它需要单独的模型集，而且可能更慢。</string>
+    <string name="set_runtime_pinned_note">运行后端已手动固定，而非自动选择。选择“自动”可恢复此设备的正常后端选择。</string>
     <string name="set_runtime_auto">自动</string>
     <string name="set_runtime_force_npu">NPU</string>
-    <string name="set_runtime_force_gpu">GPU + CPU</string>
+    <string name="set_runtime_force_gpu">ncnn</string>
     <string name="set_runtime_forced">已强制为 %1$s。这是测试用的开关：它会重启处理流程，另一套运行方式的模型需要单独下载。</string>
 
     <string name="set_remote_api">远程 API</string>

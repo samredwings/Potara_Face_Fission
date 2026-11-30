@@ -232,6 +232,9 @@ object NativePipe {
      */
     @JvmStatic external fun hasNcnnBackend(): Boolean
 
+    /** Whether this APK's ncnn library was built with Vulkan support. */
+    @JvmStatic external fun hasNcnnVulkanBackend(): Boolean
+
     /**
      * Whether the ncnn backend may use the GPU: `"auto"`, `"gpu"` or `"cpu"`.
      *

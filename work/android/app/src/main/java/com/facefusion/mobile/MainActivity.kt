@@ -2097,7 +2097,7 @@ class MainActivity : ComponentActivity() {
                                     else null,
                                 ncnnGpu = ncnnGpu,
                                 onNcnnGpu =
-                                    if (NativePipe.hasNcnnBackend()) ::onNcnnGpu
+                                    if (NativePipe.hasNcnnVulkanBackend()) ::onNcnnGpu
                                     else null,
                                 lowMemory = lowMemory,
                                 downloadSource = downloadSource,
@@ -2652,7 +2652,8 @@ class MainActivity : ComponentActivity() {
         val active = tier
         val others = ModelPaths.variantsOnDisk(this).filter { it != active }
         fun title(v: String) =
-            if (v == ModelPaths.NCNN_TIER) getString(R.string.set_models_gpu)
+            if (v == ModelPaths.NCNN_TIER)
+                getString(if (deviceUi.gpu) R.string.set_models_gpu else R.string.set_models_cpu)
             else getString(R.string.set_models_npu, v)
         return listOf(ModelSection(title(active), "", modelRows(active), active = true)) +
             others.map {

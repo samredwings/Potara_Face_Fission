@@ -46,6 +46,94 @@ A prebuilt native library directory is suitable only for Kotlin/UI-only work whe
 native source and JNI interface are unchanged. This fork modifies the native pipeline;
 rebuild `libffnative.so` from the current source before runtime validation.
 
+## CPU-only Android build (no Qualcomm SDK, no Vulkan)
+
+The repository now has a separate CPU-only build mode. It compiles the native face pipeline
+with ncnn, excludes the proprietary QNN runner, skips QNN staging, and removes any QNN runtime
+libraries from the APK. The staged ncnn archive must be built for Android `arm64-v8a` with
+`NCNN_VULKAN=OFF` and `NCNN_OPENMP=ON`.
+
+```sh
+export ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018"
+export NCNN_ROOT="$HOME/ncnn"
+
+git clone https://github.com/Tencent/ncnn.git "$NCNN_ROOT"
+git -C "$NCNN_ROOT" checkout e8a008917ed6e477b14abf48ccb3a95fe6a778f6
+cmake -S "$NCNN_ROOT" -B "$NCNN_ROOT/build-android-cpu" \
+  -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-23 \
+  -DNCNN_VULKAN=OFF -DNCNN_OPENMP=ON -DNCNN_SHARED_LIB=OFF \
+  -DNCNN_BUILD_TOOLS=OFF -DNCNN_BUILD_EXAMPLES=OFF -DNCNN_BUILD_TESTS=OFF
+cmake --build "$NCNN_ROOT/build-android-cpu" --parallel
+NCNN_ROOT="$NCNN_ROOT" NCNN_BUILD="$NCNN_ROOT/build-android-cpu" \
+  bash work/android/stage_ncnn.sh
+
+cd work/android
+./gradlew :app:assembleDebug -PcpuOnly=true --no-daemon
+```
+
+`stage_ncnn.sh` copies the static archive and both ncnn header roots to the ignored
+`work/android/ncnn/` staging directory. Gradle checks the staged metadata before accepting
+`-PcpuOnly=true`; it rejects Vulkan-enabled or non-OpenMP archives. The generated APK is
+`app/build/outputs/apk/debug/facefusion-mobile-0.9.41-debug.apk`.
+
+The CPU-only build keeps the same JNI and face-processing pipeline. QNN probe functions
+remain ABI-compatible but report that QNN is disabled; automatic backend selection then
+chooses ncnn. `NativePipe.hasNcnnVulkanBackend()` lets the UI hide GPU-only controls when
+Vulkan was not compiled. The CPU-only `libffnative.so` should depend only on Android system
+libraries and `libc++_shared.so`, not QNN or Vulkan runtime libraries.
+
+The published `ncnn_preview` model set currently supplies the required core graphs:
+`yoloface`, `fan2d`, `arcface`, and `hyperswap` 1a. `gpen` is an optional CPU enhancer.
+The app downloads these model files on demand; weights are not embedded in the APK. The
+current ncnn graph map does not include `edtalk`, LivePortrait (`lp_feature`, `lp_motion`,
+`lp_gencut`, `lp_mlp`), or `fan685`; those optional processors are therefore not available
+in this CPU-only model set. Do not report them as CPU-supported until converted model pairs
+are published and tested. The core still-image, video, camera/live-swap, and batch entry
+points use the shared native face pipeline, but target-phone end-to-end behavior still needs
+device verification.
+
+To execute the published model graphs on a host CPU before installing the APK, download the
+required ncnn model pairs into a flat directory and run:
+
+```sh
+MODEL_DIR=/path/to/ncnn-models NCNN_ROOT="$HOME/ncnn" \
+  bash work/android/tests/run_ncnn_cpu_smoke.sh
+```
+
+The runner builds a host ncnn CPU library, forces the ffnn seam onto CPU, and checks that the
+required detector, landmark, recognizer, and hyperswap graphs execute with finite outputs;
+it also tests the optional `gpen` enhancer when its pair is present. This is a
+host graph smoke test, not a substitute for ARM64 Android or target-device testing.
+
+## CPU-only build verification (2026-11-30)
+
+- Built ncnn from upstream source commit `e8a008917ed6e477b14abf48ccb3a95fe6a778f6`
+  for Android `arm64-v8a`, static, OpenMP on, Vulkan off.
+- Staged `libncnn.a` (76,275,606 bytes) and headers locally; staging is derived and ignored
+  by Git, so a clean checkout must repeat the build/stage steps above.
+- `./gradlew :app:assembleDebug -PcpuOnly=true --no-daemon --stacktrace` completed with
+  `BUILD SUCCESSFUL`; `:app:qnnStage` was `SKIPPED` as intended.
+- APK inspection found an AArch64 `libffnative.so` and no QNN or Vulkan runtime libraries.
+- A separate host x86 CPU smoke test loaded and executed `yoloface`, `fan2d`, `arcface`,
+  `hyperswap` 1a, and optional `gpen`; all returned finite output tensors with 168,000,
+  278,528, 512, 196,608, and 196,608 floats respectively. This verifies graph loading and
+  ffnn input mapping on a host CPU, not on Android ARM64.
+- Installed and launched the debug APK on the Android emulator (API 35). The emulator
+  advertises `x86_64,arm64-v8a`; Android loaded the APK's arm64 `libffnative.so` through its
+  arm64 translation layer and MainActivity appeared without an app fatal exception or
+  `UnsatisfiedLinkError`. This is not native arm64 handset execution.
+- Pushed the published ncnn model files to the app's model directory. The device-side
+  self-test confirmed the files were readable and reported `backend: ncnn` plus
+  `vulkan: NO, everything on the CPU`. A retry with only the four required core model pairs
+  (optional GPEN removed) was killed during native model initialization by the emulator
+  low-memory killer at about 754 MB RSS / 1.25 GB PSS. The emulator reports 2,531,956 kB RAM;
+  system swap was low and the minimum memory watermark was breached. This is an emulator
+  memory-limit failure, not a completed inference test.
+- The realme C71 handset was not attached. Android end-to-end model loading/inference and
+  image/video/live/batch workflows, target-device peak RAM, and sustained thermal behavior
+  remain unverified; the 6 GB target device is still required for that verification.
+
 ## Original local environment check (2026-11-29)
 
 The available development container does not currently have the required Android build
@@ -117,12 +205,45 @@ The project-level Python source regression suite also passes all four checks. Th
 build did not reach CMake, C++ compilation, or JNI linking because QNN staging fails first.
 No APK installation, emulator session, or on-device image/video/live test has passed.
 
-## Current result
+## Current result (2026-11-30)
 
-The content-classifier call-site cleanup and adaptive CPU low-memory profile are applied.
-Python source regression checks and Kotlin Debug compilation are verified. The current
-checkout has no staged ncnn archives, so its native build does not include the CPU backend;
-full native/APK assembly also still requires the matching QAIRT/QNN SDK and Android CMake
-3.22.1. Device workflow and CPU performance/memory measurements remain open. The local
-container described above is still missing its build toolchain, but the remote host now
-provides a working Gradle/JDK/Android SDK environment for the remaining native work.
+- The CPU-only build path is implemented on `main`: Gradle skips QNN staging, CMake excludes
+  the proprietary QNN sources and links the staged static ncnn archive, and the APK excludes
+  QNN runtime libraries. The verified CMake configuration is `FF_QNN=OFF`, `FF_NCNN=ON`,
+  `FF_NCNN_VULKAN=OFF` for Android `arm64-v8a`.
+- `python3 -m unittest discover -s tests -p 'test_*.py' -v`: **16/16 passed**.
+- A clean, forced build completed successfully:
+  `./gradlew clean :app:assembleDebug -PcpuOnly=true --no-daemon --rerun-tasks`.
+  All 42 Gradle tasks executed; the native CMake configure/build, Kotlin compilation, JNI
+  packaging and APK assembly succeeded. `:app:qnnStage` was skipped as intended.
+- The 39 MB APK contains an AArch64 `libffnative.so` and no packaged QNN/Vulkan runtime
+  libraries. `readelf -d` shows only Android system libraries and `libc++_shared.so` as
+  dynamic dependencies.
+- The published ncnn model pairs for `yoloface`, `fan2d`, `arcface`, `hyperswap` 1a, and
+  optional `gpen` were downloaded from the model repository and SHA-256 verified against
+  `manifest.json`. The host x86 CPU smoke harness executed all five graphs and checked finite
+  output tensors (168,000; 278,528; 512; 196,608; and 196,608 floats). One initial invocation
+  exited 139; it was not reproduced in nine subsequent full runs. Keep that transient in
+  mind rather than treating the host smoke test as a substitute for sustained device tests.
+- The current APK installed and launched on the available API 35 x86_64 emulator, whose ABI
+  list includes `arm64-v8a`; Android loaded the APK's arm64 `libffnative.so` through its
+  arm64 translation layer. A forced runtime self-test reported `backend: ncnn`, `vulkan: NO,
+  everything on the CPU`, and `ncnn unit pin: cpu`. With no model files installed for this
+  package, it then returned the expected missing-`yoloface` error. No fatal exception or
+  `UnsatisfiedLinkError` occurred. This is not native arm64 handset execution.
+- A separate earlier emulator self-test (the `.debug` package) had the four required model
+  pairs present and reported ncnn/CPU, but the process was killed during native model
+  initialization by the emulator low-memory killer at about 754 MB RSS / 1.14 GB swap; the
+  emulator has about 2.5 GB RAM and its minimum memory watermark was breached. It did not
+  complete inference.
+- Dropbox `/faceswap` was listed and contains 17 Kotlin/C++/string-resource files only; it
+  has no ncnn archive, converted model pairs, model weights, or QNN SDK payload. The CPU
+  build therefore uses the published `ncnn_preview` model manifest and a locally staged
+  ncnn library.
+- The core still-image, video, camera/live-swap and batch entry points share the same native
+  face pipeline, so they select the same CPU backend. Their Android end-to-end workflows
+  have **not** been verified on a target handset. The realme C71 was not attached. Peak RAM,
+  sustained thermal behavior and real-device model loading/inference remain open.
+- LivePortrait, edtalk and fan685 do not have ncnn model pairs in the published set, so those
+  optional processors are not available in this CPU-only model set. Do not claim full feature
+  parity until their models are converted, published and tested.
