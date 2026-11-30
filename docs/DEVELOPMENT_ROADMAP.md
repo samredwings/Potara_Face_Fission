@@ -317,6 +317,7 @@ available and unchanged.
   independently, has its own availability and quotas, and processes uploaded photos on
   Hugging Face. The app warns that the Qwen base model has non-commercial terms before
   upload; users must have permission to use selected images.
+- The Gradio event stream is capped at 2 MiB of raw bytes before line buffering; returned event IDs are validated before being appended to the endpoint path; JSON response reads observe cancellation; and redirects are disabled on all Gradio HTTP connections. Three focused regression checks cover these guards. On 2026-12-01, all 29 Python checks passed, Debug/Release Kotlin compilation passed, a fresh CPU-only APK was assembled, and the APK launched on an Android 15 Pixel 9 emulator with the arm64 native library loading successfully. This does not verify inference or target-handset behavior.
 - The client streams source and upload files with a 40 MB per-image bound and cancellation
   checks, caps result-image and JSON response reads, restricts returned result URLs to HTTPS
   on the configured Space host, and disconnects HTTP connections on every exit path. Five
