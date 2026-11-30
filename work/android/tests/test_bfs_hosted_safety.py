@@ -29,6 +29,21 @@ class HostedBfsSafetyTests(unittest.TestCase):
         self.assertIn("resolved.port == -1 || resolved.port == 443", self.code)
         self.assertIn("instanceFollowRedirects = false", self.code)
 
+    def test_gradio_event_stream_has_a_hard_size_limit(self):
+        self.assertIn("MAX_EVENT_STREAM_BYTES", self.code)
+        self.assertIn("BoundedInputStream(", self.code)
+        self.assertIn("events.inputStream, MAX_EVENT_STREAM_BYTES, isCancelled", self.code)
+        self.assertIn("total <= maxBytes", self.code)
+
+    def test_gradio_event_id_is_validated_before_path_construction(self):
+        self.assertIn('Regex("[A-Za-z0-9_-]{1,128}")', self.code)
+
+    def test_all_gradio_connections_disable_redirects(self):
+        self.assertIn("instanceFollowRedirects = false", self.code)
+        self.assertIn("private fun open(path: String, method: String)", self.code)
+        open_body = self.code.split("private fun open(path: String, method: String)", 1)[1].split("private fun HttpURLConnection.readResponse", 1)[0]
+        self.assertIn("instanceFollowRedirects = false", open_body)
+
     def test_http_connections_are_disconnected(self):
         self.assertGreaterEqual(self.code.count("disconnect()"), 4)
 
