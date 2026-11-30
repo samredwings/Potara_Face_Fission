@@ -2,6 +2,9 @@
 
 ## 2026-11-30
 
+- Hardened model-manifest parsing: response bodies are capped at 4 MiB, file sizes must be positive, SHA-256 values must be 64 hexadecimal characters, repository-relative paths reject traversal/absolute paths, and duplicate local filenames are rejected before download.
+- Added five model-manifest safety regression checks. Full Python regression suite passes 26/26; Kotlin Debug and Release compilation passes. Android unit-test source sets remain `NO-SOURCE`; full APK/device validation still requires the ignored staged ncnn Android archive.
+
 - Hardened the optional hosted BFS image route: source and multipart uploads now stream with a 40 MB per-image ceiling and cancellation checks; downloaded result images and JSON responses are bounded while streaming; returned result URLs must use HTTPS and the exact configured Hugging Face Space host; all upload, submit, event-stream, and result HTTP connections are disconnected in `finally` blocks.
 - Added five BFS transport safety regression checks. Full Python regression suite passes 21/21; Gradle Debug and Release Kotlin compilation passes through `:app:test -x qnnStage` (unit-test source sets remain `NO-SOURCE`). Full APK/device validation remains blocked in this clean checkout because the ignored staged ncnn Android archive is not present.
 

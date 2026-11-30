@@ -7,7 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -46,6 +48,7 @@ object ModelDownload {
      * ⚠ Never create a new repo at the old name; the redirect is the compatibility story.
      */
     const val REPO = "AbrahamPJ/facefusion-mobile-models"
+    private const val MAX_MANIFEST_BYTES = 4L * 1024L * 1024L
 
     /**
      * WHERE the files come from: Hugging Face itself, or hf-mirror.com (issue #18), an
@@ -172,7 +175,7 @@ object ModelDownload {
             val code = connection.responseCode
             if (code != HttpURLConnection.HTTP_OK)
                 error("HTTP $code for manifest.json")
-            JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            JSONObject(readManifest(connection.inputStream))
         } finally {
             connection.disconnect()
         }
@@ -181,15 +184,46 @@ object ModelDownload {
             ?: error("no models published for any of " + want.joinToString(", "))
         val arr = (tiers.optJSONObject(tier) ?: root.getJSONObject(legacyKey(tier)))
             .getJSONArray("files")
-        return tier to (0 until arr.length()).map {
+        val entries = (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             val remote = o.getString("name")
-            // The LOCAL name is the basename. A hosted `ncnn/yoloface_8n_b1.ncnn.param`
-            // has to land as `yoloface_8n_b1.ncnn.param` in a flat models dir, because that
-            // is where ffnn_ncnn.cpp looks for it.
-            Entry(remote.substringAfterLast('/'), o.getLong("bytes"), o.getString("sha256"),
-                  remote)
+            // Manifest paths are repository-relative, never URLs or filesystem paths. The
+            // local model directory is flat, so validate the basename and reject collisions
+            // before any download can overwrite another manifest entry.
+            require(remote.matches(Regex("[A-Za-z0-9._/-]+")) &&
+                    !remote.startsWith("/") &&
+                    remote.split('/').all { segment ->
+                        segment.isNotBlank() && segment != "." && segment != ".."
+                    }) { "invalid model path in manifest" }
+            val bytes = o.getLong("bytes")
+            require(bytes > 0) { "invalid model size in manifest for $remote" }
+            val sha256 = o.getString("sha256")
+            require(sha256.matches(Regex("[0-9a-fA-F]{64}"))) {
+                "invalid SHA-256 in manifest for $remote"
+            }
+            Entry(remote.substringAfterLast('/'), bytes, sha256, remote)
         }
+        require(entries.map { it.name }.distinct().size == entries.size) {
+            "duplicate local model filename in manifest"
+        }
+        return tier to entries
+    }
+
+    /** Read a bounded manifest body so a bad mirror cannot exhaust app memory. */
+    private fun readManifest(input: InputStream): String {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0L
+        input.use { stream ->
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= MAX_MANIFEST_BYTES) { "manifest.json is too large" }
+                output.write(buffer, 0, count)
+            }
+        }
+        return String(output.toByteArray(), Charsets.UTF_8)
     }
 
     /**

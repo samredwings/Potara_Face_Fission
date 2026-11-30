@@ -160,6 +160,7 @@ Do not merely lower a threshold. Do not delete files blindly before tracing refe
 - Document each model's purpose, format, version/source, checksum, destination, and license.
 - Handle interrupted downloads, duplicate downloads, missing/corrupt files, and storage errors.
 - Verify Kotlin and native paths match.
+- The hosted manifest parser caps JSON at 4 MiB and validates positive byte sizes, 64-character SHA-256 digests, repository-relative non-traversing paths, and unique flattened local filenames before any download starts. Five focused regression checks cover these guards; Debug/Release Kotlin compilation passes. Existing `.part` resume, post-transfer SHA-256 verification, and atomic replacement behavior remain unchanged.
 **Exit:** required models download, validate, locate, and initialize reliably.
 
 ### Phase 4: Image workflow
