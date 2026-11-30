@@ -2,6 +2,8 @@
 
 ## 2026-11-30
 
+- Added BFS as a separate optional hosted still-image route. Hyperswap and the existing local ncnn model inventory remain intact and unchanged; the app warns and asks before uploading images to Hugging Face.
+- Built a fresh CPU-only debug APK with the pinned ncnn arm64 CPU library, installed it on an Android 15 emulator, and completed actual BFS inference. Verified the generated still image displays and saves to the gallery. Local/offline BFS and video/batch/live BFS remain open.
 - Corrected the roadmap to record the user-requested BFS Best Face Swap integration as a
   separate, currently unimplemented requirement. Explicitly distinguished BFS LoRA adapters
   from the existing FaceFusion/Hyperswap model pack and ncnn CPU backend. Added the required

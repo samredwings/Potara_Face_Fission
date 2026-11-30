@@ -640,4 +640,10 @@ Turning it off runs your own Swap settings instead. This is experimental: the en
     <string name="status_cannot_read_driver">Cannot read the driver: %1$s</string>
     <string name="status_running">Running…</string>
     <string name="gate_subject_driver_video">the driver video</string>
+    <string name="bfs_online_action">BFS online (optional)</string>
+    <string name="bfs_online_title">Run BFS on Hugging Face?</string>
+    <string name="bfs_online_consent">Your selected face and target photos will be uploaded to Hugging Face and processed by its BFS demo. The demo uses a Qwen base model with non-commercial terms. Only continue with images you have permission to use. If you cancel, the hosted GPU job may continue. This is separate from the on-device Hyperswap model.</string>
+    <string name="bfs_online_continue">Upload and run</string>
+    <string name="bfs_online_cancel">Cancel</string>
+    <string name="bfs_download_local_models">Download on-device models</string>
 </resources>

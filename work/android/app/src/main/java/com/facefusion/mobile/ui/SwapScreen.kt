@@ -80,6 +80,8 @@ data class PreviewUi(
     /** Whether the pipeline is loaded. Until it is, the swapped pane cannot draw anything. */
     val warm: Boolean = false,
     val busy: Boolean = false,
+    /** Result came from hosted BFS; this does not imply local models are present. */
+    val hostedResult: Boolean = false,
     /** "No face detected", or an error. Shown in place of the image. */
     val note: String? = null,
     /**
@@ -321,6 +323,8 @@ fun SwapScreen(
     /** Delete the rendered file. Confirms first -- see the dialog at the end of this file. */
     onDeleteOutput: () -> Unit,
     onSwap: () -> Unit,
+    /** Run one still image through the explicitly hosted BFS route. */
+    onBfsSwap: () -> Unit = {},
     onCancel: () -> Unit,
     modelsMissing: Boolean,
     /** Why the models are missing when it is not simply "never downloaded". */
@@ -357,6 +361,7 @@ fun SwapScreen(
     // does not close it mid-adjustment.
     var settingsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDeleteOutput by rememberSaveable { mutableStateOf(false) }
+    var confirmBfsUpload by rememberSaveable { mutableStateOf(false) }
     // The primary action follows you down the page. It is the bottom of a long scroll,
     // and on a tall phone the top of that scroll is nowhere near it -- so when it is out
     // of view a copy sits above the tab bar instead. Only a copy: the real one keeps its
@@ -1043,7 +1048,7 @@ fun SwapScreen(
                 height = paneHeight,
                 bitmap = preview.swapped,
                 placeholder = when {
-                    modelsMissing -> ""
+                    modelsMissing && !preview.hostedResult -> ""
                     // Already a finished, localized sentence from the Activity -- notably
                     // the content gate's refusal, which must not be rebuilt here.
                     preview.note != null -> preview.note
@@ -1059,7 +1064,9 @@ fun SwapScreen(
                 // The download lives here rather than in a bar of its own: this is the pane
                 // that cannot draw anything without the models, so it is where their absence
                 // is already visible.
-                overlay = if (modelsMissing) { { DownloadOverlay(onDownload, modelsMissingNote) } } else null,
+                overlay = if (modelsMissing && !preview.hostedResult) {
+                    { DownloadOverlay(onDownload, modelsMissingNote) }
+                } else null,
                 zoom = zoom,
             ) {
                 // Spinner WHILE working, save button when there is something to save. Never
@@ -1260,6 +1267,37 @@ fun SwapScreen(
             stringResource(R.string.swap_photo_video_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (imageTarget && !photoMakesVideo && hasSource && (idle || run.busy)) {
+            FilledTonalButton(
+                onClick = if (run.busy) onCancel else ({ confirmBfsUpload = true }),
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(stringResource(if (run.busy) R.string.swap_cancel
+                                    else R.string.bfs_online_action))
+            }
+        }
+        if (imageTarget && preview.hostedResult && modelsMissing && idle) TextButton(
+            onClick = onDownload,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.bfs_download_local_models)) }
+        if (confirmBfsUpload) AlertDialog(
+            onDismissRequest = { confirmBfsUpload = false },
+            title = { Text(stringResource(R.string.bfs_online_title)) },
+            text = { Text(stringResource(R.string.bfs_online_consent)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBfsUpload = false
+                    onBfsSwap()
+                }) { Text(stringResource(R.string.bfs_online_continue)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmBfsUpload = false }) {
+                    Text(stringResource(R.string.bfs_online_cancel))
+                }
+            },
         )
 
         // THE LIVE PLAYER: the target clip through the pipeline at whatever rate the phone

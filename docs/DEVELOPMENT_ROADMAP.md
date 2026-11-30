@@ -289,76 +289,49 @@ Do not fill these with assumed results. Architecture, testing, and performance d
 must be grounded in the actual source and measured build/device runs.
 
 
-## 12. Required BFS Best Face Swap integration — NOT IMPLEMENTED
+## 12. Required BFS Best Face Swap integration — optional hosted image route implemented; offline path open
 
-This is a user-requested product requirement and a separate model-integration track. It was
-missing from the earlier roadmap and must not be treated as satisfied by the existing
-Hugging Face downloader or by the Hyperswap CPU backend.
+BFS is an optional additional face-swap route. The current on-device Hyperswap path remains
+available and unchanged.
 
 ### Candidate source and model contract
 
-- Candidate Hugging Face collection identified during the current audit:
-  `Alissonerdx/BFS-Best-Face-Swap`. Confirm the exact repository and variant against the
-  user's original reference before pinning a production dependency. Do not silently use a
-  mirror, clone, or a different BFS variant.
-- BFS is a family of LoRA adapters, not a standalone `.onnx` or ncnn face-swap graph. The
-  collection includes variants for Qwen Image 2.1, Qwen Image Edit 2509/2511, and Flux 2
-  Klein. Each adapter must be paired with its matching base model and its documented image
-  order, prompt, and workflow.
-- The selected adapter, base model, tokenizer/text encoder, VAE, inference runtime,
-  quantization, and licensing terms must be inventoried as one deployable pipeline.
+- Candidate adapter source: `Alissonerdx/BFS-Best-Face-Swap`. The hosted demo's workflow is
+  `bfs_head_v1_qwen_2.1`, paired with Qwen Image 2.1 and optionally the Viggle turbo LoRA.
+  The adapter, matching base model, and license terms must be considered together.
+- BFS is a Diffusers LoRA adapter, not a standalone ncnn graph. The hosted Space documents
+  image 1 as target/body and image 2 as reference face; reversing these inputs breaks the
+  intended operation.
 
-### Current integration gap
+### Current integration status
 
-- `ModelDownload.kt` currently downloads from
-  `AbrahamPJ/facefusion-mobile-models`, which is the FaceFusion Mobile converted-model pack.
-  It is not the BFS repository.
-- The current native ncnn resolver accepts named model graphs as `.ncnn.param` and
-  `.ncnn.bin` pairs (YOLOFace, FAN2D, ArcFace, Hyperswap, and optional GPEN). It contains no
-  BFS, Qwen, Diffusers, or Safetensors execution path.
-- Therefore BFS is NOT present in the app's model inventory, downloader, native backend,
-  model picker, or tested APK. The current Hyperswap CPU build is a different model and
-  does not meet this requirement.
+- The Swap screen offers **BFS online (optional)** for still photos. It uploads the chosen
+  source face and target only after explicit confirmation, runs the public
+  `hugging-apps/bfs-best-face-swap` Gradio `/face_swap` endpoint, downloads the result,
+  displays it, and reuses the existing Save action.
+- The Space's live revision was checked at SHA
+  `eae055aaafa6f4f0c0bea9b1e02975c3f2882092`. Its upload, inference job, and result flow
+  completed against the published example photos and in the Android 15 emulator.
+- The hosted path is image-only and requires network access. The public Space can change
+  independently, has its own availability and quotas, and processes uploaded photos on
+  Hugging Face. The app warns that the Qwen base model has non-commercial terms before
+  upload; users must have permission to use selected images.
+- Existing FaceFusion Mobile ncnn models remain intact and are not relabeled: local
+  Hyperswap stays the default on-device path. No existing weights were removed or replaced.
+- Local/offline BFS, video, batch, and live BFS remain open.
 
-### Feasibility gate — do not promise local support before measurement
+### Remaining work
 
-The target device is a 6 GB RAM-class, CPU-only Android phone. The BFS collection's Qwen
-Image 2.1 route uses a 7B-parameter image-generation component; the Qwen Image Edit 2511
-base is listed as 20B parameters. These are generative image-editing pipelines, not the
-small feed-forward swapper graphs used by the existing app. A LoRA file alone is not enough
-to run them. Local support requires a compatible Android inference runtime, quantized
-weights, memory planning for every pipeline component and intermediate tensor, and a real
-target-device load/inference benchmark. The 20B route must not be represented as suitable
-for this device class.
+1. Pin or proxy a stable hosted-service revision and validate its API contract before
+   release.
+2. Add a repeatable image regression test using consented inputs, checking image decode,
+   dimensions, and saved output.
+3. Prove a specific BFS adapter/base/runtime on the 6 GB CPU-only target. Measure model
+   bytes, peak memory, load and inference time, CPU use, and thermal behavior. Do not call
+   hosted inference offline support.
+4. Consider video, batch, or live extensions only after cost, privacy, latency, frame-time,
+   and memory behavior are measured.
 
-Evaluate two paths without silently changing the product requirement:
-1. **On-device path:** prove that a specific BFS variant and matching base pipeline can
-   load and produce a result on the target CPU-only handset within measured RAM, storage,
-   latency, and thermal limits. If it cannot, record the measured blocker rather than
-   downgrading to Hyperswap and calling it BFS.
-2. **Hosted inference path:** evaluate a separate authenticated GPU inference service only
-   as an explicit alternative. Document network dependency, image upload/privacy handling,
-   operating cost, retention, and failure behavior. This is not equivalent to offline
-   on-device processing and must not replace that requirement without approval.
-
-### Implementation sequence and acceptance criteria
-
-1. Pin the intended BFS repository, adapter revision, variant, matching base model, and
-   licenses.
-2. Build a minimal reference inference proof using the exact adapter and documented
-   workflow; verify source/target image order and output quality.
-3. Run the on-device feasibility spike first against the 6 GB CPU-only target. Record
-   model bytes, peak resident memory, load time, inference time, CPU thread use, and thermal
-   behavior. Separately estimate and document any hosted alternative.
-4. Select and implement the runtime only after the feasibility result. Keep the existing
-   Hyperswap path intact as a separate backend.
-5. Add explicit BFS model status/download or hosted-service status, version/checksum
-   validation, progress, cancellation, and actionable errors. Never label an adapter as
-   ready when its base model or required pipeline components are missing.
-6. Add a BFS-specific image regression test with consented inputs. Extend to video, batch,
-   and live workflows only after frame-time and memory measurements support them.
-
-**Exit:** the app can select BFS as a distinct model path and successfully produce a
-verified face-swap result through the chosen runtime on the supported deployment target;
-model and base-model licensing, resource limits, and online/offline behavior are documented.
-Until then this phase remains OPEN and BFS remains NOT INTEGRATED.
+**Hosted image milestone:** implemented and exercised on Android 15 with a successful BFS
+request, result review, and gallery save. Release hardening, revision pinning, repeatable
+regression coverage, and local/offline BFS remain OPEN.

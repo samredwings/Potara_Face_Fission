@@ -225,6 +225,7 @@ class MainActivity : ComponentActivity() {
     private var framesTotal by mutableStateOf(0)
     private var elapsedS by mutableStateOf(0.0)
     private var preview by mutableStateOf<Bitmap?>(null)
+    private var bfsResultReady by mutableStateOf(false)
     private var outputFile by mutableStateOf<File?>(null)
 
     /**
@@ -646,6 +647,7 @@ class MainActivity : ComponentActivity() {
             return null
         }
         sources = sources + SourceItem(kept, thumb)
+        bfsResultReady = false
         return sources.lastIndex
     }
 
@@ -812,6 +814,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         sources = sources.filterIndexed { i, _ -> i != index }
+        bfsResultReady = false
         swapPersonAssignments = swapPersonAssignments.mapNotNull { (person, slot) ->
             when {
                 slot == index -> null
@@ -1083,6 +1086,7 @@ class MainActivity : ComponentActivity() {
         }
         if (!liveRunning) {
             sources = sources + SourceItem(uri, bmp)
+            bfsResultReady = false
             liveSourceIndex = sources.lastIndex
             return
         }
@@ -1856,9 +1860,10 @@ class MainActivity : ComponentActivity() {
                                     // meant the pane emptied itself the instant the swap
                                     // finished and sat on "Preparing preview..." for good --
                                     // nothing re-warms a pipeline the finished run released.
-                                    swapped = if (busy) preview else (swappedFrame ?: preview),
+                                    swapped = if (busy || bfsResultReady) preview else (swappedFrame ?: preview),
                                     timeLabel = if (durationMs > 0) fmt(previewAtMs) else "",
                                     warm = previewWarm,
+                                    hostedResult = bfsResultReady,
                                     busy = previewBusy,
                                     note = previewNote,
                                     faceBoxes = if (showFaceBoxes) faceBoxes else null,
@@ -1939,6 +1944,7 @@ class MainActivity : ComponentActivity() {
                                 // ONE button. A queue of one is a single run, and the
                                 // batch runner would only add a loop around it -- and its
                                 // own trim rule, which the single case must keep.
+                                onBfsSwap = ::runBfsHosted,
                                 onSwap = {
                                     // ⚠ size > 1, not isEmpty. A queue of exactly one is
                                     // the ordinary single-clip run and must keep its TRIM:
@@ -3149,6 +3155,8 @@ class MainActivity : ComponentActivity() {
                 // the pane went on offering to save and share the PREVIOUS video.
                 discardOutput()
                 targetImage = null
+        bfsResultReady = false
+                bfsResultReady = false
                 // face_animator moves a STILL's face; it has nothing to do on a clip.
                 if (opts.faceAnimate) applyOpts(opts.copy(faceAnimate = false))
                 targetFile = l.file; durationMs = l.durationMs
@@ -3201,6 +3209,7 @@ class MainActivity : ComponentActivity() {
             previews.closeTarget()
             targetFile = null
             targetImage = bmp
+            bfsResultReady = false
             durationMs = 0L
             trimStartMs = 0f; trimEndMs = 0f
             targetAspect = if (bmp.height > 0) bmp.width.toFloat() / bmp.height else 1f
@@ -4304,6 +4313,47 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Explicit still-image hosted BFS route. Native Hyperswap remains untouched. */
+    private fun runBfsHosted() {
+        val faceUri = sourceUri ?: return
+        val photo = targetImage ?: return
+        cancelRequested = false
+        busy = true
+        progress = 0f
+        log = "BFS hosted mode; photos upload only after confirmation"
+        preview = null
+        previewWarm = false
+        bfsResultReady = false
+        lifecycleScope.launch {
+            val result = runCatching {
+                BfsHosted.swap(
+                    contentResolver = contentResolver,
+                    referenceUri = faceUri,
+                    target = photo,
+                    workDir = cacheDir,
+                    onStatus = { status = it },
+                    isCancelled = { cancelRequested },
+                )
+            }
+            result.onSuccess { image ->
+                preview = image
+                previewWarm = true
+                bfsResultReady = true
+                progress = 1f
+                status = "BFS complete. Review the result, then Save."
+                appendLog("BFS hosted inference completed (${image.width}x${image.height})")
+            }.onFailure { error ->
+                if (error.message == "cancelled")
+                    status = "Stopped waiting on this device. The hosted GPU job may continue."
+                else {
+                    failStatus("BFS failed: ${error.message ?: "unknown error"}")
+                    appendLog(error.stackTraceToString().take(700))
+                }
+            }
+            busy = false
+        }
+    }
+
     private fun runSwap() {
         if (opts.swapsFace && sourceUri == null) return
         val tgt = targetFile ?: return
@@ -4318,7 +4368,7 @@ class MainActivity : ComponentActivity() {
         busy = true; progress = 0f; log = ""
         // Deletes the PREVIOUS run's file, not merely the reference to it.
         discardOutput()
-        preview = null; framesDone = 0; framesTotal = 0; elapsedS = 0.0
+        preview = null; bfsResultReady = false; framesDone = 0; framesTotal = 0; elapsedS = 0.0
 
         lifecycleScope.launch {
             // The run owns the pipeline for its whole length, minutes on a long clip. The
@@ -4483,6 +4533,7 @@ class MainActivity : ComponentActivity() {
         if (animate && driver == null) return
         if (opts.lipSync && voiceFile == null) return
         if (!animate && !opts.lipSync) return
+        bfsResultReady = false
         invalidatePreview()
         cancelRequested = false
         busy = true; progress = 0f; log = ""
