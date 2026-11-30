@@ -313,6 +313,7 @@ available and unchanged.
 - The Space's live revision was checked at SHA
   `eae055aaafa6f4f0c0bea9b1e02975c3f2882092`. Its upload, inference job, and result flow
   completed against the published example photos and in the Android 15 emulator.
+- Rechecked the live Space on 2026-12-01: the public Space API reports revision `eae055aaafa6f4f0c0bea9b1e02975c3f2882092`, and Gradio `/config` still exposes the nine `face_swap` inputs in the order used by the Android client. The live `app.py` contract confirms argument 1 is `reference_face` (mapped to `<image2>`) and argument 2 is `target_image` (mapped to `<image1>`); the Android payload order is correct. This was a schema/source check only, with no user image uploaded.
 - The hosted path is image-only and requires network access. The public Space can change
   independently, has its own availability and quotas, and processes uploaded photos on
   Hugging Face. The app warns that the Qwen base model has non-commercial terms before
