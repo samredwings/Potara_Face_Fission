@@ -130,7 +130,6 @@ if (prebuiltNativeDir != null) {
         "prebuiltNativeDir must contain arm64-v8a/libffnative.so"
     }
 }
-
 if (cpuOnlyBuild) {
     require(prebuiltNativeDir == null) {
         "-PcpuOnly=true rebuilds libffnative.so from the CPU-only CMake configuration; do not combine it with prebuiltNativeDir."
