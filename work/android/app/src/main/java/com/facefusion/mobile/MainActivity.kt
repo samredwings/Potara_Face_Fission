@@ -1104,6 +1104,7 @@ class MainActivity : ComponentActivity() {
             }
             if (sourceError != null) { liveNote = sourceError; return@launch }
             sources = sources + SourceItem(uri, bmp)
+            bfsResultReady = false
             selectLiveSource(sources.lastIndex)
         }
     }
@@ -3155,7 +3156,6 @@ class MainActivity : ComponentActivity() {
                 // the pane went on offering to save and share the PREVIOUS video.
                 discardOutput()
                 targetImage = null
-        bfsResultReady = false
                 bfsResultReady = false
                 // face_animator moves a STILL's face; it has nothing to do on a clip.
                 if (opts.faceAnimate) applyOpts(opts.copy(faceAnimate = false))
@@ -3581,6 +3581,7 @@ class MainActivity : ComponentActivity() {
         previews.closeTarget()
         targetFile = null
         targetImage = null
+        bfsResultReady = false
         targetName = null
         durationMs = 0L
         trimStartMs = 0f; trimEndMs = 0f
