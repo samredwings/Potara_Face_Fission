@@ -2,6 +2,12 @@
 
 ## 2026-12-01
 
+- Added a fail-closed hosted BFS compatibility preflight before the app creates temporary upload copies or transmits either photo. The client fetches the bounded Gradio `/config` and verifies the expected Space ID, `/gradio_api` prefix, exactly one `face_swap` dependency, all nine ordered input types and labels, both output types, and the selected base-model/resolution values. A mismatch stops the operation with an explicit message that no photos were uploaded.
+- Added four BFS regression checks. Verified the public Space `/config` live on 2026-12-01 (Gradio 6.28.0; expected nine inputs and two output types); this was a metadata/schema check only and uploaded no user images.
+- Full Python suite passes **34/34**; `:app:test -x qnnStage` and Debug/Release Kotlin compilation succeed (Android unit-test source sets remain `NO-SOURCE`).
+- Rebuilt the CPU-only arm64 debug APK with `./gradlew :app:assembleDebug -PcpuOnly=true --no-daemon --stacktrace` (**BUILD SUCCESSFUL**, 39 actionable tasks). Fresh APK is 41 MB with SHA-256 `d32c8cf9caa614ca480ac0600c79d8ba8c3f45843b151c281e58136ce0549a40`.
+- Installed and launched the updated APK on an Android 15 Pixel 9 emulator. The app process remained alive and Android loaded `arm64/libffnative.so`; no `FATAL EXCEPTION` or `UnsatisfiedLinkError` appeared in the inspected log window. This is packaging/launch validation, not face inference or realme C71 validation.
+
 - Hardened the hosted BFS Gradio event flow: event-stream consumption is capped at 2 MiB of raw bytes before line buffering, returned event IDs must match a restricted 1-128 character token before URL path construction, cancellation is checked while reading upload/submit JSON responses, and redirects are disabled on every Gradio connection.
 - Added three focused BFS regression checks. Full Python suite passes 29/29; Gradle Debug/Release Kotlin compilation and `:app:test -x qnnStage` pass (Android unit-test source sets remain `NO-SOURCE`).
 - Rebuilt the pinned ncnn Android arm64 CPU archive from upstream commit `e8a008917ed6e477b14abf48ccb3a95fe6a778f6`, staged it locally, and completed a clean `./gradlew clean :app:assembleDebug -PcpuOnly=true --no-daemon --stacktrace` build. The 39 MB APK packages `arm64-v8a/libffnative.so` and no QNN/Vulkan runtime libraries.

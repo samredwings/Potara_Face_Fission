@@ -20,9 +20,18 @@ import java.util.UUID
 internal object BfsHosted {
     private const val BASE = "https://hugging-apps-bfs-best-face-swap.hf.space"
     private const val BASE_HOST = "hugging-apps-bfs-best-face-swap.hf.space"
+    private const val SPACE_ID = "hugging-apps/bfs-best-face-swap"
     private const val MAX_RESPONSE_BYTES = 1024L * 1024L
     private const val MAX_EVENT_STREAM_BYTES = 2L * 1024L * 1024L
     private const val MAX_IMAGE_BYTES = 40L * 1024L * 1024L
+    private val EXPECTED_INPUT_TYPES = listOf(
+        "image", "image", "radio", "dropdown", "slider", "slider", "slider", "checkbox", "textbox"
+    )
+    private val EXPECTED_INPUT_LABELS = listOf(
+        "Reference Face", "Target Image (Body/Scene)", "Base model", "Resolution",
+        "Inference Steps", "BFS LoRA strength", "Seed", "Randomize seed", "Prompt"
+    )
+    private val EXPECTED_OUTPUT_TYPES = listOf("imageslider", "number")
 
     suspend fun swap(
         contentResolver: android.content.ContentResolver,
@@ -38,6 +47,10 @@ internal object BfsHosted {
         val reference = File(workDir, "bfs-reference-${UUID.randomUUID()}.jpg")
         val targetFile = File(workDir, "bfs-target-${UUID.randomUUID()}.jpg")
         try {
+            checkActive()
+            onStatus("Checking hosted BFS service compatibility…")
+            verifyApiContract(isCancelled)
+            checkActive()
             val source = contentResolver.openInputStream(referenceUri)
                 ?: error("cannot read the selected source photo")
             source.use { input ->
@@ -78,6 +91,106 @@ internal object BfsHosted {
             targetFile.delete()
         }
     }
+
+    /**
+     * The public Space can be updated independently of this APK. Confirm its identity,
+     * Gradio API prefix, ordered inputs, output shapes, and the two values we submit before
+     * creating temporary upload copies or transmitting either photo.
+     */
+    private fun verifyApiContract(isCancelled: () -> Boolean) {
+        checkNotCancelled(isCancelled)
+        val connection = open("/config", "GET")
+        val body = try {
+            connection.readResponse(isCancelled)
+        } finally {
+            connection.disconnect()
+        }
+        checkNotCancelled(isCancelled)
+        val config = try {
+            JSONObject(body)
+        } catch (_: Exception) {
+            incompatibleContract("The Space configuration was not valid JSON.")
+        }
+        if (config.optString("space_id") != SPACE_ID) {
+            incompatibleContract("The configured Space identity did not match the expected service.")
+        }
+        if (config.optString("api_prefix") != "/gradio_api") {
+            incompatibleContract("The Gradio API prefix has changed.")
+        }
+
+        val components = config.optJSONArray("components")
+            ?: incompatibleContract("The Space did not publish its component schema.")
+        val componentsById = HashMap<Int, JSONObject>()
+        for (index in 0 until components.length()) {
+            val component = components.optJSONObject(index) ?: continue
+            val id = component.optInt("id", -1)
+            if (id >= 0) componentsById[id] = component
+        }
+
+        val dependencies = config.optJSONArray("dependencies")
+            ?: incompatibleContract("The Space did not publish its API dependencies.")
+        val swapDependencies = (0 until dependencies.length())
+            .mapNotNull { dependencies.optJSONObject(it) }
+            .filter { it.optString("api_name") == "face_swap" }
+        if (swapDependencies.size != 1) {
+            incompatibleContract("The face_swap API was missing or ambiguous.")
+        }
+        val dependency = swapDependencies.single()
+        val inputs = dependency.optJSONArray("inputs")
+            ?: incompatibleContract("The face_swap input list is missing.")
+        val outputs = dependency.optJSONArray("outputs")
+            ?: incompatibleContract("The face_swap output list is missing.")
+        if (inputs.length() != EXPECTED_INPUT_TYPES.size ||
+            outputs.length() != EXPECTED_OUTPUT_TYPES.size) {
+            incompatibleContract("The face_swap input or output count has changed.")
+        }
+
+        val inputComponents = ArrayList<JSONObject>(inputs.length())
+        for (index in EXPECTED_INPUT_TYPES.indices) {
+            val id = inputs.optInt(index, -1)
+            val component = componentsById[id]
+                ?: incompatibleContract("The face_swap input schema is incomplete.")
+            val props = component.optJSONObject("props")
+                ?: incompatibleContract("The face_swap input properties are missing.")
+            if (component.optString("type") != EXPECTED_INPUT_TYPES[index] ||
+                props.optString("label") != EXPECTED_INPUT_LABELS[index]) {
+                incompatibleContract("The ordered face_swap input schema has changed at position ${index + 1}.")
+            }
+            inputComponents += component
+        }
+
+        for (index in EXPECTED_OUTPUT_TYPES.indices) {
+            val id = outputs.optInt(index, -1)
+            val component = componentsById[id]
+                ?: incompatibleContract("The face_swap output schema is incomplete.")
+            if (component.optString("type") != EXPECTED_OUTPUT_TYPES[index]) {
+                incompatibleContract("The face_swap output schema has changed at position ${index + 1}.")
+            }
+        }
+
+        val baseModelProps = inputComponents[2].optJSONObject("props")
+            ?: incompatibleContract("The base-model options are missing.")
+        val resolutionProps = inputComponents[3].optJSONObject("props")
+            ?: incompatibleContract("The resolution options are missing.")
+        if (!hasChoice(baseModelProps, "Turbo · Viggle 6-step") ||
+            !hasChoice(resolutionProps, "1536")) {
+            incompatibleContract("The selected base model or resolution is no longer available.")
+        }
+    }
+
+    private fun hasChoice(props: JSONObject, expected: String): Boolean {
+        val choices = props.optJSONArray("choices") ?: return false
+        return (0 until choices.length()).any { index ->
+            val choice = choices.optJSONArray(index) ?: return@any false
+            choice.length() >= 2 &&
+                (choice.opt(0)?.toString() == expected || choice.opt(1)?.toString() == expected)
+        }
+    }
+
+    private fun incompatibleContract(detail: String): Nothing =
+        throw IllegalStateException(
+            "Hosted BFS service is not compatible with this app. No photos were uploaded. $detail"
+        )
 
     private fun upload(reference: File, target: File, isCancelled: () -> Boolean): List<String> {
         val boundary = "----PotaraBfs${UUID.randomUUID()}"

@@ -10,6 +10,35 @@ class HostedBfsSafetyTests(unittest.TestCase):
     def setUpClass(cls):
         cls.code = SOURCE.read_text(encoding="utf-8")
 
+    def test_service_contract_is_checked_before_any_photo_copy_or_upload(self):
+        self.assertIn("verifyApiContract(isCancelled)", self.code)
+        swap_body = self.code.split("suspend fun swap(", 1)[1].split("private fun upload(", 1)[0]
+        self.assertLess(swap_body.index("verifyApiContract(isCancelled)"), swap_body.index("contentResolver.openInputStream"))
+        self.assertLess(swap_body.index("verifyApiContract(isCancelled)"), swap_body.index("upload(reference, targetFile, isCancelled)"))
+
+    def test_service_contract_requires_expected_space_and_gradio_api_prefix(self):
+        self.assertIn('private const val SPACE_ID = "hugging-apps/bfs-best-face-swap"', self.code)
+        self.assertIn('config.optString("space_id") != SPACE_ID', self.code)
+        self.assertIn('config.optString("api_prefix") != "/gradio_api"', self.code)
+
+    def test_service_contract_checks_ordered_input_and_output_component_types(self):
+        self.assertIn('private val EXPECTED_INPUT_TYPES = listOf(', self.code)
+        self.assertIn('"image", "image", "radio", "dropdown", "slider", "slider", "slider", "checkbox", "textbox"', self.code)
+        self.assertIn('"Reference Face", "Target Image (Body/Scene)", "Base model", "Resolution"', self.code)
+        self.assertIn('"Inference Steps", "BFS LoRA strength", "Seed", "Randomize seed", "Prompt"', self.code)
+        self.assertIn('private val EXPECTED_OUTPUT_TYPES = listOf("imageslider", "number")', self.code)
+        self.assertIn('it.optString("api_name") == "face_swap"', self.code)
+
+    def test_service_contract_config_fetch_uses_the_existing_bounded_response_reader(self):
+        self.assertIn('private const val MAX_RESPONSE_BYTES = 1024L * 1024L', self.code)
+        preflight = self.code.split("private fun verifyApiContract", 1)[1].split("private fun hasChoice", 1)[0]
+        self.assertIn('open("/config", "GET")', preflight)
+        self.assertIn('connection.readResponse(isCancelled)', preflight)
+
+    def test_service_contract_checks_the_values_sent_by_the_android_client(self):
+        self.assertIn('hasChoice(baseModelProps, "Turbo · Viggle 6-step")', self.code)
+        self.assertIn('hasChoice(resolutionProps, "1536")', self.code)
+
     def test_source_photo_copy_is_bounded_while_streaming(self):
         self.assertIn("copyBounded(input, it, MAX_IMAGE_BYTES, isCancelled)", self.code)
         self.assertNotIn("input.copyTo(it)", self.code)

@@ -5,7 +5,7 @@
 **Upstream reference:** https://github.com/AbrahamPaulJ/facefusion-mobile  
 **Additional source snapshot:** Dropbox `/faceswap`  
 **Platform:** Android | **Stack:** Kotlin, JNI, C++, Gradle, Android NDK  
-**Status:** The Android project source is imported under `work/android/`. Classifier call-site cleanup is applied; Python regression checks and Kotlin Debug/Release compilation pass on a remote JDK 17 host. Full native/APK and device verification remain blocked by the missing QAIRT/QNN SDK and Android CMake 3.22.1.
+**Status (2026-12-01):** Source import and classifier call-site cleanup are complete. The ncnn CPU-only Android arm64 path now builds a fresh APK without the proprietary QNN SDK; 34 Python regression checks, Gradle test lifecycle, and Kotlin Debug/Release compilation pass. The 41 MB debug APK installs and launches on an Android 15 Pixel 9 emulator and loads `libffnative.so`. Hosted BFS now checks the live Gradio contract before creating temporary upload copies or transmitting either photo. Real-device inference, image/video/live/batch workflows, the realme C71 6 GB target, and offline BFS remain unverified/open. The full QNN build still requires the proprietary QAIRT/QNN SDK.
 
 ## 1. Project objective
 
@@ -38,9 +38,7 @@ follow-up call-site pass also removes the inert checks from `MainActivity` and `
 removes the classifier callback from `PreviewEngine`, and retains only the no-op Kotlin/JNI
 compatibility seams required by the stable app identity and older interfaces.
 
-A remote Android host now verifies Gradle configuration, Debug/Release Kotlin compilation,
-and the four source-regression checks. Full native/APK assembly and device regression remain
-open: the host has no Qualcomm QAIRT/QNN SDK (`QnnBackend.h`) and no Android CMake 3.22.1.
+A provisioned Android build host now verifies the ncnn CPU-only native/APK path as well as Gradle configuration and Kotlin Debug/Release compilation. The proprietary QNN build remains gated on the QAIRT/QNN SDK (`QnnBackend.h`); this is not a blocker for the explicit CPU-only build. Emulator packaging/launch is verified, but model inference and end-to-end workflows on the realme C71 remain open.
 
 
 
@@ -130,9 +128,9 @@ Do not merely lower a threshold. Do not delete files blindly before tracing refe
 
 ### Current verified phase status
 - **Phase 0, source recovery:** complete in the current source tree.
-- **Phase 1, baseline build:** a remote Linux build host now has JDK 17.0.21.1, Android SDK platforms 35/36, build tools 34.0.0, NDK 27.2.12479018, and Gradle 8.13. Gradle project configuration, Debug/Release Kotlin compilation, and the Gradle test lifecycle pass when the proprietary QNN staging task is excluded. The full `assembleDebug` attempt stops at `:app:qnnStage`: QAIRT/QNN headers are absent (`QnnBackend.h`); Android CMake 3.22.1 is also absent. The original local container remains unprovisioned. Exact commands and output are in `BUILD_INSTRUCTIONS.md`.
-- **Phase 2, classifier removal:** native/model/download removal is applied; no active `ContentGate` processing calls remain in `MainActivity` or `ApiServer`, and `PreviewEngine` no longer accepts a classifier callback. Four Python source-regression tests pass and Kotlin Debug/Release compilation passes. Native compile, APK assembly, and device workflow tests remain open because of the Phase 1 toolchain blockers.
-- **Phase 3, model management:** download lifecycle hardening is committed: manifest connection/read timeouts, early-cancel preservation, atomic replacement after checksum verification, and a single-flight service-start guard. Integration and device validation remain open.
+- **Phase 1, baseline build:** verified the explicit CPU-only path on a Linux host with JDK 17, Android SDK, NDK 27.2.12479018, Gradle 8.13, and locally staged static ncnn. `./gradlew :app:assembleDebug -PcpuOnly=true --no-daemon` succeeds; Debug/Release Kotlin compilation and the Gradle test lifecycle succeed. The resulting arm64 APK installs and launches on an Android 15 Pixel 9 emulator and loads `libffnative.so`. The QNN-enabled build remains blocked without proprietary QAIRT/QNN headers; no claim is made that the QNN configuration builds. Exact commands and results are in `BUILD_INSTRUCTIONS.md`.
+- **Phase 2, classifier removal:** native/model/download removal is applied; no active `ContentGate` processing calls remain in `MainActivity` or `ApiServer`, and `PreviewEngine` no longer accepts a classifier callback. Source regression tests and Kotlin Debug/Release compilation pass; the CPU-only native library and APK build. Real-device face inference is still unverified, so the full functional acceptance criteria are not yet closed.
+- **Phase 3, model management:** download lifecycle hardening is committed: manifest connection/read timeouts, early-cancel preservation, atomic replacement after checksum verification, single-flight service starts, and bounded manifest validation (4 MiB cap, positive sizes, SHA-256 format, safe paths, unique local names). Integration and target-device download/model-load validation remain open.
 
 
 ### Phase 0: Source recovery
@@ -318,20 +316,20 @@ available and unchanged.
   independently, has its own availability and quotas, and processes uploaded photos on
   Hugging Face. The app warns that the Qwen base model has non-commercial terms before
   upload; users must have permission to use selected images.
-- The Gradio event stream is capped at 2 MiB of raw bytes before line buffering; returned event IDs are validated before being appended to the endpoint path; JSON response reads observe cancellation; and redirects are disabled on all Gradio HTTP connections. Three focused regression checks cover these guards. On 2026-12-01, all 29 Python checks passed, Debug/Release Kotlin compilation passed, a fresh CPU-only APK was assembled, and the APK launched on an Android 15 Pixel 9 emulator with the arm64 native library loading successfully. This does not verify inference or target-handset behavior.
+- The Gradio event stream is capped at 2 MiB of raw bytes before line buffering; returned event IDs are validated before being appended to the endpoint path; JSON response reads observe cancellation; and redirects are disabled on all Gradio HTTP connections. Five additional regression checks cover the new service-contract preflight: before creating temporary upload copies or transmitting either photo, the app fetches `/config` (bounded to 1 MiB) and checks the expected Space ID, `/gradio_api` prefix, exactly one `face_swap` dependency, nine ordered input types/labels, two output types, and the submitted base-model/resolution choices. A live `/config` check on 2026-12-01 matched all these expectations (Gradio 6.28.0); no user photos were uploaded for this check. The full Python suite passes 34/34, Gradle test lifecycle and Kotlin Debug/Release compilation pass, and a fresh CPU-only APK assembles, installs and launches on an Android 15 Pixel 9 emulator with `libffnative.so` loaded. This verifies contract detection, packaging and launch, not a new live inference request or target-handset behavior.
 - The client streams source and upload files with a 40 MB per-image bound and cancellation
   checks, caps result-image and JSON response reads, restricts returned result URLs to HTTPS
-  on the configured Space host, and disconnects HTTP connections on every exit path. Five
-  focused source-regression checks cover these safeguards; Kotlin Debug/Release compilation
-  passes. These checks do not replace a live Space contract test or Android device test.
+  on the configured Space host, and disconnects HTTP connections on every exit path. The
+  additional `/config` preflight fails closed on identity/schema drift before reading either
+  photo. Source-regression checks cover both transport safeguards and the preflight boundary.
+  These checks do not replace a live inference request or target Android device test.
 - Existing FaceFusion Mobile ncnn models remain intact and are not relabeled: local
   Hyperswap stays the default on-device path. No existing weights were removed or replaced.
 - Local/offline BFS, video, batch, and live BFS remain open.
 
 ### Remaining work
 
-1. Pin or proxy a stable hosted-service revision and validate its API contract before
-   release.
+1. An app-side fail-closed schema preflight is implemented and was matched against the live `/config` on 2026-12-01. An immutable Space revision pin or controlled proxy is still required before release because the public service implementation can change while preserving a similar schema.
 2. Add a repeatable image regression test using consented inputs, checking image decode,
    dimensions, and saved output.
 3. Prove a specific BFS adapter/base/runtime on the 6 GB CPU-only target. Measure model
@@ -340,7 +338,4 @@ available and unchanged.
 4. Consider video, batch, or live extensions only after cost, privacy, latency, frame-time,
    and memory behavior are measured.
 
-**Hosted image milestone:** implemented and exercised on Android 15 with a successful BFS
-request, result review, and gallery save. Transport safety hardening and repeatable source
-regression coverage are now implemented. Stable revision pinning, a live Space contract test,
-Android regression after this hardening, and local/offline BFS remain OPEN.
+**Hosted image milestone:** previously exercised on Android 15 with a successful BFS request, result review, and gallery save. Transport safety hardening and a fail-closed live-schema preflight are now implemented; the updated app builds and launches on Android 15. The 2026-12-01 public `/config` compatibility check is a metadata/schema test only, not an image inference run. Immutable service revision pinning/proxying, a repeatable consented-image regression, updated end-to-end BFS inference, target-device validation, and local/offline BFS remain OPEN.

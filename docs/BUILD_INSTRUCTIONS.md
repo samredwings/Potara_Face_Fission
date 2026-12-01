@@ -138,12 +138,15 @@ host graph smoke test, not a substitute for ARM64 Android or target-device testi
 
 On a clean Linux Android build host with JDK 17 and Android SDK/NDK 27.2.12479018:
 
-- `python3 -m unittest discover -s tests -p 'test_*.py' -v`: **29/29 passed**.
-- `./gradlew :app:test -x qnnStage --no-daemon`: **BUILD SUCCESSFUL**; Gradle reports `NO-SOURCE` for Android unit-test source sets.
+- `python3 -m unittest discover -s tests -p 'test_*.py' -v`: **34/34 passed**. This includes five new BFS service-contract preflight source-regression checks.
+- `./gradlew :app:test -x qnnStage --no-daemon`: **BUILD SUCCESSFUL**; Gradle reports `NO-SOURCE` for Android unit-test source sets, so this task is not evidence of Android/JUnit tests running.
 - `./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin -x qnnStage --no-daemon`: **BUILD SUCCESSFUL**.
-- Rebuilt the pinned ncnn commit `e8a008917ed6e477b14abf48ccb3a95fe6a778f6` for Android arm64, static/OpenMP, Vulkan off; staged locally and ran a clean CPU-only APK build: `./gradlew clean :app:assembleDebug -PcpuOnly=true --no-daemon --stacktrace` (**BUILD SUCCESSFUL**, 42 tasks).
-- Installed `app/build/outputs/apk/debug/facefusion-mobile-0.9.41-debug.apk` on an Android 15 Pixel 9 emulator and launched `com.facefusion.mobile.debug`. The loader reported `libffnative.so ... ok`; the inspected log window contained no `FATAL EXCEPTION` or `UnsatisfiedLinkError`.
-- This emulator check verifies packaging, native library loading and launch only. It does not verify model initialization, face inference, hosted BFS, video/live/batch processing, or the target realme C71 handset. The staged ncnn archive and generated APK are local build artifacts and are not committed.
+- `./gradlew :app:assembleDebug -PcpuOnly=true --no-daemon --stacktrace`: **BUILD SUCCESSFUL** (39 actionable tasks; QNN staging skipped as intended). Staged ncnn was the previously built Android arm64 static/OpenMP, Vulkan-off archive from pinned upstream commit `e8a008917ed6e477b14abf48ccb3a95fe6a778f6`.
+- Fresh APK: `app/build/outputs/apk/debug/facefusion-mobile-0.9.41-debug.apk`, 41 MB; SHA-256 `d32c8cf9caa614ca480ac0600c79d8ba8c3f45843b151c281e58136ce0549a40`. The APK/build artifacts and staged ncnn archive are local/ignored and are not committed.
+- Installed the fresh APK on a newly attached Android 15 Pixel 9 emulator and launched `com.facefusion.mobile.debug`. The app process remained alive; Android loaded `arm64/libffnative.so` successfully. The inspected log window contained no `FATAL EXCEPTION` or `UnsatisfiedLinkError`.
+- Checked the live public Space `/config` before any image upload: HTTP 200, 33,415-byte response, `space_id=hugging-apps/bfs-best-face-swap`, Gradio 6.28.0, `/gradio_api`, nine ordered `face_swap` inputs with the exact expected types/labels, and two outputs (`imageslider`, `number`). The model and resolution values used by the Android payload are present. No user photos were uploaded in this contract check.
+- The app now fetches and validates that bounded `/config` before creating temporary upload copies or transmitting either photo. A changed Space identity, API prefix, input/output schema, or submitted model/resolution choice causes a fail-closed compatibility error stating that no photos were uploaded.
+- These checks verify Python source guards, Kotlin compilation, APK assembly, emulator installation/launch, native library loading and live API metadata compatibility. They do **not** verify a new BFS inference request, native model initialization/inference on Android, video/live/batch processing, or the target realme C71 handset. The Pixel 9 launch check is not a substitute for real-device CPU/RAM/thermal acceptance.
 
 ## Original local environment check (2026-11-29)
 
