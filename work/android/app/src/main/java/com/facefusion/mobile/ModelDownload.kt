@@ -49,6 +49,7 @@ object ModelDownload {
      */
     const val REPO = "AbrahamPJ/facefusion-mobile-models"
     private const val MAX_MANIFEST_BYTES = 4L * 1024L * 1024L
+    private val CONTENT_RANGE_PATTERN = Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)")
 
     /**
      * WHERE the files come from: Hugging Face itself, or hf-mirror.com (issue #18), an
@@ -405,26 +406,45 @@ object ModelDownload {
                 if (from > 0) setRequestProperty("Range", "bytes=$from-")
             }
             val code = conn.responseCode
-            if (from > 0 && code != HttpURLConnection.HTTP_PARTIAL) {
-                // The server ignored the Range, so the bytes coming back start at zero.
-                // Appending them to the .part would silently corrupt it.
-                part.delete()
-                from = 0
+            when (code) {
+                HttpURLConnection.HTTP_PARTIAL -> {
+                    val rangeError = validatePartialResponse(conn, from, e.bytes, e.name)
+                    if (rangeError != null) return rangeError
+                }
+                HttpURLConnection.HTTP_OK -> {
+                    val lengthHeader = conn.getHeaderField("Content-Length")
+                    val responseLength = lengthHeader?.toLongOrNull()
+                    if (lengthHeader != null && responseLength == null)
+                        return "${e.name}: invalid Content-Length response header"
+                    if (responseLength != null && responseLength != e.bytes)
+                        return "${e.name}: expected ${e.bytes} response bytes, got $responseLength"
+                    if (from > 0) {
+                        // The server ignored Range. Only discard resumable bytes after the
+                        // full replacement response has declared the expected file length.
+                        part.delete()
+                        from = 0
+                    }
+                }
+                else -> return "HTTP $code for ${e.name}"
             }
-            if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL)
-                return "HTTP $code for ${e.name}"
 
             doneBytes = already + from
             conn.inputStream.use { input ->
                 java.io.FileOutputStream(part, from > 0).use { out ->
                     val buf = ByteArray(1 shl 16)
+                    var written = from
                     var lastTick = 0L
                     while (true) {
                         if (cancelled) return "Cancelled"
                         val n = input.read(buf)
                         if (n < 0) break
+                        if (n.toLong() > e.bytes - written) {
+                            part.delete()
+                            return "${e.name}: response exceeded the expected ${e.bytes} bytes"
+                        }
                         out.write(buf, 0, n)
-                        doneBytes += n
+                        written += n.toLong()
+                        doneBytes = already + written
                         // The UI cannot use more than a few updates a second, and a state
                         // write per 64 KB is pure recomposition churn.
                         val now = System.currentTimeMillis()
@@ -442,10 +462,50 @@ object ModelDownload {
         }
     }
 
+    /**
+     * A 206 is only safe to append when it covers exactly the suffix requested by this
+     * downloader. Some proxies return malformed or stale partial responses; trusting their
+     * status code alone can splice unrelated byte ranges into a model before SHA-256 runs.
+     */
+    private fun validatePartialResponse(
+        connection: HttpURLConnection,
+        requestedFrom: Long,
+        expectedBytes: Long,
+        name: String,
+    ): String? {
+        val header = connection.getHeaderField("Content-Range")
+            ?: return "${name}: missing Content-Range on HTTP 206"
+        val match = CONTENT_RANGE_PATTERN.matchEntire(header.trim())
+            ?: return "${name}: invalid Content-Range ($header)"
+        val rangeStart = match.groupValues[1].toLongOrNull()
+            ?: return "${name}: invalid Content-Range start"
+        val rangeEnd = match.groupValues[2].toLongOrNull()
+            ?: return "${name}: invalid Content-Range end"
+        val rangeTotal = match.groupValues[3].toLongOrNull()
+            ?: return "${name}: invalid Content-Range total"
+        if (rangeStart != requestedFrom ||
+            rangeEnd != expectedBytes - 1L ||
+            rangeTotal != expectedBytes) {
+            return "${name}: unexpected Content-Range ($header)"
+        }
+
+        val lengthHeader = connection.getHeaderField("Content-Length")
+        val contentLength = lengthHeader?.toLongOrNull()
+        if (lengthHeader != null && contentLength == null)
+            return "${name}: invalid Content-Length response header"
+        val rangeLength = rangeEnd - rangeStart + 1L
+        if (contentLength != null && contentLength != rangeLength)
+            return "${name}: Content-Length does not match Content-Range"
+        return null
+    }
+
     private fun verifyAndCommit(part: File, dest: File, e: Entry): String? {
-        if (part.length() != e.bytes) {
-            part.delete()
-            return "${e.name}: expected ${e.bytes} bytes, got ${part.length()}"
+        val actualBytes = part.length()
+        if (actualBytes != e.bytes) {
+            // Keep a short transfer resumable; an oversized part cannot belong to this
+            // manifest entry and must not be used as the starting offset on the next run.
+            if (actualBytes > e.bytes) part.delete()
+            return "${e.name}: expected ${e.bytes} bytes, got $actualBytes"
         }
         val md = MessageDigest.getInstance("SHA-256")
         part.inputStream().use { s ->

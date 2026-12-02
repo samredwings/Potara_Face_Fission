@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-02
+
+- Hardened resumable model downloads: HTTP 206 responses must include a valid `Content-Range` matching the requested resume offset and the manifest's exact remaining suffix. If present, `Content-Length` must match the advertised range. HTTP 200 replacement responses are length-checked before existing partial bytes are discarded.
+- Added a hard per-file write ceiling so an oversized server response cannot grow a model `.part` beyond the manifest size. Short transfers stay resumable; oversized partial files are discarded. Fixed truncated-size diagnostics to report the actual length before any cleanup.
+- Added seven model downloader regression checks. Full Python suite passes **41/41**; Gradle test lifecycle and Kotlin Debug/Release compilation succeed (Android unit-test source sets remain `NO-SOURCE`).
+- Rebuilt the CPU-only arm64 debug APK successfully (`./gradlew :app:assembleDebug -PcpuOnly=true --no-daemon --stacktrace`, 39 actionable tasks). APK is 41 MB with SHA-256 `41113e08c377ed4ef2823c189987239ed7fff3d18b0a995e654b71813503b30c`.
+- Installed and launched the updated APK on an Android 15 Pixel 9 emulator. `MainActivity` remained resumed and the app process stayed alive; the APK includes `arm64-v8a/libffnative.so`, with no `FATAL EXCEPTION` or `UnsatisfiedLinkError` in the inspected log window. This does not verify native model inference or realme C71 behavior.
+- Confirmed the current Hugging Face and hf-mirror model URLs return the expected resumed `206` range (`bytes 16384-4097167/4097168`) for the sampled manifest file.
+
 ## 2026-12-01
 
 - Added a fail-closed hosted BFS compatibility preflight before the app creates temporary upload copies or transmits either photo. The client fetches the bounded Gradio `/config` and verifies the expected Space ID, `/gradio_api` prefix, exactly one `face_swap` dependency, all nine ordered input types and labels, both output types, and the selected base-model/resolution values. A mismatch stops the operation with an explicit message that no photos were uploaded.

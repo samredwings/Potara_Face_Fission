@@ -148,6 +148,19 @@ On a clean Linux Android build host with JDK 17 and Android SDK/NDK 27.2.1247901
 - The app now fetches and validates that bounded `/config` before creating temporary upload copies or transmitting either photo. A changed Space identity, API prefix, input/output schema, or submitted model/resolution choice causes a fail-closed compatibility error stating that no photos were uploaded.
 - These checks verify Python source guards, Kotlin compilation, APK assembly, emulator installation/launch, native library loading and live API metadata compatibility. They do **not** verify a new BFS inference request, native model initialization/inference on Android, video/live/batch processing, or the target realme C71 handset. The Pixel 9 launch check is not a substitute for real-device CPU/RAM/thermal acceptance.
 
+## Fresh verification (2026-12-02)
+
+After hardening the resumable model downloader, on the same Linux Android build host with JDK 17 and Android SDK/NDK 27.2.12479018:
+
+- `python3 -m unittest discover -s tests -p 'test_*.py' -v`: **41/41 passed**. Seven additional model-manifest/download regression checks cover exact `Content-Range` offsets/totals, advertised range length, pre-write size caps, and preservation of accurate short-file diagnostics.
+- `./gradlew :app:test -x qnnStage --no-daemon`: **BUILD SUCCESSFUL**. Gradle still reports `NO-SOURCE` for Android unit-test source sets; this command does not represent executed Android/JUnit tests.
+- `./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin -x qnnStage --no-daemon`: **BUILD SUCCESSFUL**.
+- `./gradlew :app:assembleDebug -PcpuOnly=true --no-daemon --stacktrace`: **BUILD SUCCESSFUL** (39 actionable tasks; QNN staging skipped). The APK remains arm64 CPU-only and packages `libffnative.so`; no QNN or Vulkan runtime was added.
+- Fresh `app/build/outputs/apk/debug/facefusion-mobile-0.9.41-debug.apk`: 41 MB; SHA-256 `41113e08c377ed4ef2823c189987239ed7fff3d18b0a995e654b71813503b30c`. Build outputs and the locally staged ncnn archive remain ignored/uncommitted artifacts.
+- Installed the APK on an Android 15 Pixel 9 emulator and launched `com.facefusion.mobile.debug`. The `MainActivity` remained the resumed activity and the app process stayed alive. The APK contains `arm64-v8a/libffnative.so`. The inspected log window contained no `FATAL EXCEPTION` or `UnsatisfiedLinkError`. This verifies packaging/install/launch only, not runtime model loading, face inference, or target-device behavior.
+- Checked both current Hugging Face and hf-mirror model URLs using `Range: bytes=16384-`. Both redirected to the Hugging Face CDN and returned HTTP 206 with `Content-Range: bytes 16384-4097167/4097168` and `Content-Length: 4080784` for the selected 4,097,168-byte manifest file. Only response headers and 16 body bytes were read; no model was downloaded in this probe.
+- The Android emulator test does **not** verify the in-app model-download flow, successful native model initialization/inference, video/live/batch processing, target-device RAM/thermal behavior, or the realme C71 handset. The app remains on the stable local Hyperswap path.
+
 ## Original local environment check (2026-11-29)
 
 The available development container does not currently have the required Android build

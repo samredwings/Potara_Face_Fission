@@ -30,5 +30,48 @@ class ModelManifestSafetyTests(unittest.TestCase):
         self.assertIn("entries.map { it.name }.distinct().size == entries.size", self.code)
 
 
+    def test_partial_responses_validate_the_requested_offset_and_manifest_total(self):
+        self.assertIn("validatePartialResponse(conn, from, e.bytes, e.name)", self.code)
+        self.assertIn('getHeaderField("Content-Range")', self.code)
+        self.assertIn("rangeStart != requestedFrom", self.code)
+        self.assertIn("rangeEnd != expectedBytes - 1L", self.code)
+        self.assertIn("rangeTotal != expectedBytes", self.code)
+
+    def test_partial_response_validation_happens_before_opening_the_part_file(self):
+        fetch = self.code.split("private fun fetch(", 1)[1].split("private fun verifyAndCommit", 1)[0]
+        self.assertLess(
+            fetch.index("validatePartialResponse(conn, from, e.bytes, e.name)"),
+            fetch.index("FileOutputStream(part"),
+        )
+
+    def test_partial_content_length_must_match_the_advertised_range(self):
+        self.assertIn('getHeaderField("Content-Length")', self.code)
+        self.assertIn("contentLength != rangeLength", self.code)
+
+    def test_download_stream_cannot_write_past_the_manifest_size(self):
+        fetch = self.code.split("private fun fetch(", 1)[1].split("private fun verifyAndCommit", 1)[0]
+        self.assertIn("var written = from", fetch)
+        self.assertIn("n.toLong() > e.bytes - written", fetch)
+        self.assertLess(fetch.index("n.toLong() > e.bytes - written"), fetch.index("out.write(buf, 0, n)"))
+
+    def test_size_mismatch_diagnostic_records_actual_length_before_deleting_part(self):
+        verify = self.code.split("private fun verifyAndCommit", 1)[1]
+        self.assertIn("val actualBytes = part.length()", verify)
+        self.assertIn("part.delete()", verify)
+        self.assertIn("got $actualBytes", verify)
+
+
+    def test_ignored_range_replacement_length_is_checked_before_partial_is_deleted(self):
+        fetch = self.code.split("private fun fetch(", 1)[1].split("private fun validatePartialResponse", 1)[0]
+        self.assertIn('getHeaderField("Content-Length")', fetch)
+        self.assertIn("responseLength != e.bytes", fetch)
+        full_response = fetch.split("HttpURLConnection.HTTP_OK -> {", 1)[1].split("else -> return", 1)[0]
+        self.assertLess(full_response.index("responseLength != e.bytes"), full_response.index("part.delete()"))
+
+    def test_short_partial_files_are_retained_for_the_next_resume_attempt(self):
+        verify = self.code.split("private fun verifyAndCommit", 1)[1]
+        self.assertIn("if (actualBytes > e.bytes) part.delete()", verify)
+        self.assertIn("got $actualBytes", verify)
+
 if __name__ == "__main__":
     unittest.main()
