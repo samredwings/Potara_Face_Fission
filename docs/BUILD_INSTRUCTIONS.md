@@ -359,3 +359,14 @@ reachable peer can invoke face processing and should only be enabled on a truste
 The streamed video request cap was reduced from 512 MiB to 256 MiB. This is a mitigation,
 not a substitute for token authentication; adding a credential lifecycle remains a future
 security improvement if LAN API use is required beyond trusted environments.
+
+
+## CPU-only Release packaging (2026-12-04)
+
+`./gradlew :app:assembleRelease -PcpuOnly=true --no-daemon` completes successfully,
+including CMake RelWithDebInfo, APK packaging and `lintVitalRelease`. The resulting
+`facefusion-mobile-0.9.41-release-unsigned.apk` is 32 MB, package
+`com.facefusion.mobile`, versionCode 115/versionName 0.9.41, and SHA-256
+`67603bd6ae10a5b63ff4227f4eb74a6050d587670c28d9fd17708291b677e425`.
+It is **unsigned**: `apksigner verify` reports missing `META-INF/MANIFEST.MF`, expected
+for the unsigned release output. No production signing key is available in this workspace.

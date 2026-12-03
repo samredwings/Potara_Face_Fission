@@ -7,7 +7,7 @@
 - Verified **47/47** Python regressions, **6/6** Kotlin unit tests, CPU-only Debug APK assembly and Release Kotlin compilation (`-PcpuOnly=true`). QNN stub object files are present; ELF `NEEDED` list contains no QNN or Vulkan libraries.
 - Fresh debug APK: `work/android/app/build/outputs/apk/debug/facefusion-mobile-0.9.41-debug.apk`, SHA-256 `0b221f36c3d0496d67d14d05584f9440a75ee9ee3719fa86c091c042282db1bd`.
 - API hardening decision: LAN binding remains an explicit opt-in with a Settings warning that now states there is no access token and limits it to trusted networks; the video request ceiling is reduced from 512 MiB to 256 MiB. The manifest network-permission comment now names model downloads, optional hosted BFS, and the user-enabled API. Added three API exposure regression checks.
-- No Android device/emulator is attached to this restored build workspace (`adb devices` empty), so installation, inference, video, memory and thermal validation were not rerun here. Realme C71 validation remains pending.
+- Full CPU-only `:app:assembleRelease` now also completes (**BUILD SUCCESSFUL**); the 32 MB artifact is intentionally `release-unsigned.apk` because no release keystore is provisioned. `apksigner verify` correctly rejects it as unsigned. Release `lintVital` passed; full lint remains open. Release SHA-256: `67603bd6ae10a5b63ff4227f4eb74a6050d587670c28d9fd17708291b677e425`.\n- No Android device/emulator is attached to this restored build workspace (`adb devices` empty), so installation, inference, video, memory and thermal validation were not rerun here. Realme C71 validation remains pending.
 
 ## 2026-12-02
 
