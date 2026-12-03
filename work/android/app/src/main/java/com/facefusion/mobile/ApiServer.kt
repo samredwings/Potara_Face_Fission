@@ -57,10 +57,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ApiServer(
     private val ctx: Context,
     /**
-     * 0.0.0.0 rather than loopback. Off by default, and the only thing standing between
-     * this port and the network: there is no token, by request. Loopback means the only
-     * way in is from the phone itself or through `adb forward`, which needs USB or an
-     * authorised adb connection -- a machine that could install an APK anyway.
+     * 0.0.0.0 rather than loopback. Off by default. LAN mode has no bearer-token
+     * authentication: the Settings warning makes this an explicit trusted-network opt-in,
+     * and callers must treat every reachable peer as authorized. Loopback mode remains
+     * available for local clients and `adb forward`.
      */
     private val allowLan: Boolean,
     private val log: (String) -> Unit,
@@ -527,7 +527,7 @@ class ApiServer(
          * partition rather than the heap. Still a ceiling: past this it is a mistake, and
          * a clip that long is better fed frame by frame anyway.
          */
-        const val MAX_UPLOAD = 512L * 1024 * 1024
+        const val MAX_UPLOAD = 256L * 1024 * 1024
 
         /** Long enough for a big upload over USB, short enough to reap a dead client. */
         const val READ_TIMEOUT_MS = 120_000

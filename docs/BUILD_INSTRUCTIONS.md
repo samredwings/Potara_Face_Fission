@@ -345,7 +345,17 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 ./gradlew :app:assembleDebug :app:compileReleaseKotlin -PcpuOnly=true --no-daemon
 ```
 
-Verified in this workspace: 6 JVM tests, 44 Python regressions, Debug APK assembly and
+Verified in this workspace: 6 JVM tests, 47 Python regressions, Debug APK assembly and
 Release Kotlin compilation all pass. The latest APK SHA-256 is
-`080ae649ba2959a323cf3ff7419106a545c1b8196ffd4e79c5b760e37c096a10`. No adb target was
+`0b221f36c3d0496d67d14d05584f9440a75ee9ee3719fa86c091c042282db1bd`. No adb target was
 attached for this run; this is not device acceptance.
+
+
+## API exposure decision (2026-12-04)
+
+The local API binds to loopback by default. LAN binding remains a deliberate Settings opt-in
+and is **unauthenticated** (no bearer token); the LAN warning now explicitly says that any
+reachable peer can invoke face processing and should only be enabled on a trusted network.
+The streamed video request cap was reduced from 512 MiB to 256 MiB. This is a mitigation,
+not a substitute for token authentication; adding a credential lifecycle remains a future
+security improvement if LAN API use is required beyond trusted environments.
