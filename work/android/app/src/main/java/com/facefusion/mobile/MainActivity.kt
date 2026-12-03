@@ -1613,9 +1613,9 @@ class MainActivity : ComponentActivity() {
             }
             // `--es voice <name>`: a driving-audio file under the app's own files dir (or
             // /sdcard/Download), scriptable over adb without going through the SAF picker.
-            // Bench-only wiring for `VideoSwapper.voicePath` -- see `runSwap`'s doc for why
-            // the real UI never lets this stay null while Lip Sync is on.
-            selfTest(intent?.getStringExtra("voice"), portrait); return
+            // `--es image 1`: isolate one still-image native swap from MediaCodec/MP4 muxing.
+            val imageOnly = flag("image") == true
+            selfTest(intent?.getStringExtra("voice"), portrait, imageOnly); return
         }
 
         // adb: am start -n com.facefusion.mobile/.MainActivity --es api start
@@ -5105,7 +5105,8 @@ class MainActivity : ComponentActivity() {
      *   adb shell am start -n com.facefusion.mobile/.MainActivity --es selftest 1
      *   adb logcat -s ffselftest
      */
-    private fun selfTest(voiceName: String? = null, portrait: Boolean = false) {
+    private fun selfTest(voiceName: String? = null, portrait: Boolean = false,
+                         imageOnly: Boolean = false) {
         val tag = "ffselftest"
         lifecycleScope.launch(Dispatchers.Default) {
             fun say(s: String) = android.util.Log.i(tag, s)
@@ -5165,13 +5166,13 @@ class MainActivity : ComponentActivity() {
                     return if (mine.canRead()) mine else File("/sdcard/Download/$name")
                 }
                 val srcFile = asset("ff_source.jpg")
-                val tgtFile = asset("ff_target.mp4")
+                val tgtFile = asset(if (imageOnly) "ff_target.jpg" else "ff_target.mp4")
                 val voiceFile = voiceName?.let(::asset)?.takeIf { it.canRead() }
                 if (voiceName != null && voiceFile == null) say("voice: cannot read $voiceName")
                 if (!srcFile.exists() || !tgtFile.exists()) {
                     say("SELFTEST PARTIAL: DSP reachable, no test assets"); return@launch
                 }
-                val bmp = decodeOriented(srcFile) ?: return@launch
+                val bmp = decodeOriented(srcFile, if (imageOnly) 1024 else MAX_SOURCE_EDGE) ?: return@launch
                 val soft = bmp.asArgb8888()
                 val px = IntArray(soft.width * soft.height)
                 soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
@@ -5196,9 +5197,103 @@ class MainActivity : ComponentActivity() {
                               { say("PORTRAIT FAILED: ${it.message}") })
                     return@launch
                 }
-                if (!NativePipe.setSource(NativePipe.argbToBgr(px, soft.width, soft.height),
-                                          soft.width, soft.height)) {
+                val sourceBgr = NativePipe.argbToBgr(px, soft.width, soft.height)
+                if (!NativePipe.setSource(sourceBgr, soft.width, soft.height)) {
                     say("SOURCE FAILED: ${NativePipe.lastError()}"); return@launch
+                }
+                if (imageOnly) {
+                    // Isolate the actual face swap from the video codecs. A video self-test
+                    // can spend minutes in decode/encode on an emulator and make a healthy
+                    // native swapper look hung. Both inputs use a 1024px long-edge cap.
+                    val targetBitmap = decodeOriented(tgtFile, 1024)
+                        ?: error("cannot decode target image: ${tgtFile.name}")
+                    val target = targetBitmap.asArgb8888()
+                    try {
+                        val targetW = target.width
+                        val targetH = target.height
+                        val targetPixels = IntArray(targetW * targetH)
+                        target.getPixels(targetPixels, 0, targetW, 0, 0, targetW, targetH)
+                        val targetBgr = NativePipe.argbToBgr(targetPixels, targetW, targetH)
+                        val targetOriginalBgr = targetBgr.copyOf()
+                        NativePipe.resetStats()
+                        val started = System.currentTimeMillis()
+                        val faces = NativePipe.processFrame(targetBgr, targetW, targetH)
+                        val elapsedMs = System.currentTimeMillis() - started
+                        val swapStageTimings = NativePipe.stageMillis()
+                        if (faces < 0) error("native frame processing failed: ${NativePipe.lastError()}")
+                        if (faces == 0) error("no face detected in target image")
+
+                        // A successful return code is not enough: verify identity transfer
+                        // with the app's face recogniser, comparing source, input and output.
+                        fun identityEmbedding(bgr: ByteArray, width: Int, height: Int): FloatArray {
+                            val embedding = try {
+                                NativePipe.assignFaceAt(
+                                    bgr, width, height, width * 0.5f, height * 0.5f, 0, false)
+                            } finally {
+                                NativePipe.clearFaceSourceAssignments()
+                            }
+                            if (embedding.size != 512)
+                                error("could not read face identity: ${NativePipe.lastError()}")
+                            return embedding
+                        }
+                        fun cosine(a: FloatArray, b: FloatArray): Float {
+                            var dot = 0.0
+                            var aa = 0.0
+                            var bb = 0.0
+                            for (i in 0 until 512) {
+                                dot += a[i].toDouble() * b[i].toDouble()
+                                aa += a[i].toDouble() * a[i].toDouble()
+                                bb += b[i].toDouble() * b[i].toDouble()
+                            }
+                            return if (aa <= 0.0 || bb <= 0.0) -1f
+                                else (dot / kotlin.math.sqrt(aa * bb)).toFloat()
+                        }
+                        val identityCheckStarted = System.currentTimeMillis()
+                        val sourceIdentity = identityEmbedding(sourceBgr, soft.width, soft.height)
+                        val targetIdentity = identityEmbedding(targetOriginalBgr, targetW, targetH)
+                        val outputIdentity = identityEmbedding(targetBgr, targetW, targetH)
+                        val sourceIdentityCosine = cosine(outputIdentity, sourceIdentity)
+                        val targetIdentityCosine = cosine(outputIdentity, targetIdentity)
+                        say("identity cosine: source=${"%.4f".format(sourceIdentityCosine)} " +
+                            "target=${"%.4f".format(targetIdentityCosine)}")
+                        if (sourceIdentityCosine < targetIdentityCosine + 0.05f)
+                            error("swap identity check failed: output is not meaningfully closer " +
+                                  "to source than target")
+
+                        val resultPixels = NativePipe.bgrToArgb(
+                            targetBgr, targetW, targetH, targetW, targetH)
+                        val result = Bitmap.createBitmap(
+                            resultPixels, targetW, targetH, Bitmap.Config.ARGB_8888)
+                        val out = File(getExternalFilesDir(null), "selftest.png")
+                        try {
+                            out.outputStream().use { stream ->
+                                if (!result.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                                    error("could not encode selftest PNG")
+                            }
+                        } finally {
+                            result.recycle()
+                        }
+                        if (!out.isFile || out.length() < 32L)
+                            error("selftest PNG was not written completely")
+                        val roundTrip = android.graphics.BitmapFactory.decodeFile(out.absolutePath)
+                            ?: error("saved selftest PNG cannot be decoded")
+                        try {
+                            if (roundTrip.width != targetW || roundTrip.height != targetH)
+                                error("saved selftest PNG dimensions changed")
+                        } finally {
+                            roundTrip.recycle()
+                        }
+                        say("swap stages: $swapStageTimings")
+                        say("identity validation: ${System.currentTimeMillis() - identityCheckStarted} ms")
+                        say("IMAGE SELFTEST OK -> ${out.absolutePath} faces=$faces " +
+                            "size=${targetW}x${targetH} in ${elapsedMs} ms")
+                    } finally {
+                        target.recycle()
+                        if (target !== targetBitmap) targetBitmap.recycle()
+                        if (soft !== bmp) soft.recycle()
+                        bmp.recycle()
+                    }
+                    return@launch
                 }
                 val out = File(getExternalFilesDir(null), "selftest.mp4")
                 val t1 = System.currentTimeMillis()

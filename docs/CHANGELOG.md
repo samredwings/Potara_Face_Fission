@@ -90,3 +90,11 @@
   QAIRT/QNN SDK (`QnnBackend.h`); Android CMake 3.22.1 is also absent. No device test passed.
 - Android lint reports 29 existing project errors and 72 warnings, in unchanged UI and
   translation resources; none of the changed Kotlin files has a lint error.
+
+## 2026-12-03
+
+- Added an image-only native self-test mode that isolates still-image inference from MediaCodec, uses bounded source/target decoding, and verifies the processed face embedding is meaningfully closer to the requested source identity than to the original target.
+- The image diagnostic saves and reopens its PNG, verifies dimensions, and separates swap timings from identity-validation timings. The regular user-facing processing path is unchanged.
+- Validated one actual 640 x 800 NCNN CPU face swap on an Android 15 4.01 GB emulator: source/output identity cosine 0.8226 versus target/output 0.0651; app PSS returned to about 118 MB.
+- Validated the normal VideoSwapper path with a 2-second, four-frame H.264 clip: MP4 finalized and decoded successfully (320 x 400, 2 fps, 4 frames). CPU-only emulator runtime was about 310 seconds; real-device performance remains unverified.
+- Added regression checks for image routing, identity comparison and margin, timing separation, and PNG round-trip validation. Total Python source regression suite: 44/44 passing.

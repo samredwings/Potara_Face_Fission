@@ -339,3 +339,20 @@ available and unchanged.
    and memory behavior are measured.
 
 **Hosted image milestone:** previously exercised on Android 15 with a successful BFS request, result review, and gallery save. Transport safety hardening and a fail-closed live-schema preflight are now implemented; the updated app builds and launches on Android 15. The 2026-12-01 public `/config` compatibility check is a metadata/schema test only, not an image inference run. Immutable service revision pinning/proxying, a repeatable consented-image regression, updated end-to-end BFS inference, target-device validation, and local/offline BFS remain OPEN.
+
+## Validation update (2026-12-03)
+
+### Verified on the available Android sandbox
+
+- Four required NCNN CPU model pairs were downloaded through the app's own model manager and loaded by the ARM64 native library.
+- A still-image swap completed through NativePipe.processFrame on Android 15 / 4.01 GB emulator RAM. The output PNG was saved and reopened. Face-embedding cosine was 0.8226 to the requested source versus 0.0651 to the original target, exceeding the diagnostic 0.05 identity margin.
+- The normal VideoSwapper path completed a 2-second / four-frame H.264 clip. The resulting MP4 reports 320 x 400, 2 fps, 4 frames and decodes without errors.
+- Peak app PSS was approximately 1.98 GB during native inference and fell to about 118-127 MB after the native pipeline released its working memory.
+- Python regression tests: 44/44 passed. CPU-only Debug APK assembly and Release Kotlin compilation succeeded.
+
+### Still open
+
+- The sandbox has no 6 GB Android image. The 4.01 GB emulator is a stricter memory-pressure exercise, not an exact realme C71 simulation.
+- The realme C71 has not been attached. Its model loading, end-to-end user interface, speed, thermals, and sustained inference still require device validation.
+- The CPU-only translated emulator is very slow: the four-frame clip took about 310 seconds. Do not treat this as a phone performance estimate; measure on the target ARM handset and use the existing Fast video tracking control where the motion/quality trade-off is acceptable.
+- Camera/live and batch UI workflows need dedicated device regression. The proprietary QNN build remains SDK-gated; the verified build is CPU-only NCNN.

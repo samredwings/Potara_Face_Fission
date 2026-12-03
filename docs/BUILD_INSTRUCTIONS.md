@@ -274,3 +274,60 @@ No APK installation, emulator session, or on-device image/video/live test has pa
 - LivePortrait, edtalk and fan685 do not have ncnn model pairs in the published set, so those
   optional processors are not available in this CPU-only model set. Do not claim full feature
   parity until their models are converted, published and tested.
+
+## Native inference validation (2026-12-03)
+
+The CPU-only path passed an actual still-image identity-transfer test and a short video
+decode/swap/encode test on the largest Android profile available in the sandbox. This was
+an Android 15 Pixel 9 Pro emulator exposing **4.01 GB** to Android, not a 6 GB profile or
+the user's realme C71. Its ARM64 native library runs through the emulator's arm64
+translation layer, and Vulkan is unavailable, so inference was NCNN CPU-only.
+
+### Still-image swap test
+
+Place ff_source.jpg and ff_target.jpg in the app's external-files directory and download
+the four required model pairs through the app: yoloface_8n_b1, 2dfan4_heatmaps,
+arcface_w600k_r50_b1, and hyperswap_1a_256_fp32.
+
+Run:
+
+    adb shell am start -n com.facefusion.mobile.debug/com.facefusion.mobile.MainActivity --es selftest 1 --es image 1 --es swap 1
+    adb logcat -s ffselftest
+
+The diagnostic calls the same NativePipe.processFrame path as preview/video, caps both
+inputs at a 1024-pixel long edge, saves selftest.png, then compares source, original-target,
+and output embeddings. It requires the output to be at least 0.05 cosine points closer to
+the source than to the original target and reopens the saved PNG to validate dimensions.
+
+Verified result on the 4.01 GB profile:
+
+- One target face detected; output PNG is 640 x 800 and 388,559 bytes.
+- Source/output face-embedding cosine: **0.8226**; target/output cosine: **0.0651**.
+- Native still swap: approximately **77 seconds** in this CPU-only translated emulator.
+- Peak app PSS was about **1.98 GB** and returned to about **118 MB** after completion.
+
+### Video path test
+
+Place a short H.264 clip at ff_target.mp4 beside ff_source.jpg, then run:
+
+    adb shell am start -n com.facefusion.mobile.debug/com.facefusion.mobile.MainActivity --es selftest 1 --es swap 1
+    adb logcat -s ffselftest
+
+A 2-second, four-frame, 320 x 400, 2 fps clip completed through VideoSwapper. The output
+was probed as H.264, 2.000 seconds, four frames, and fully decoded without errors. Runtime
+was approximately **310 seconds** (about 77 seconds per frame) on the emulator. This proves
+decode -> native swap -> encode works, but is not a representative phone speed benchmark.
+Peak app PSS was about **1.98 GB** and returned to about **127 MB** after the run.
+
+### Verification boundary
+
+- Python source regression suite: **44/44 passed**.
+- CPU-only Debug APK assembly and Release Kotlin compilation: **BUILD SUCCESSFUL**.
+- Latest debug APK is about 41 MB; SHA-256:
+  2bf5e8b5ea41c4da4a3e0bb163bf5bd27b55bbd0f9c603c9293fd3cf2acd2dda.
+- QNN remains unavailable without the proprietary QAIRT/QNN SDK; use -PcpuOnly=true.
+- The sandbox offers 2.53 GB and 4.01 GB Android profiles, not 6 GB. The 2.53 GB profile
+  experienced Android low-memory reclamation during initialization; the 4.01 GB profile
+  completed both inference tests without the app being killed.
+- The realme C71, its actual 6 GB RAM, thermals, sustained speed and native performance
+  have **not** been tested. Camera/live, batch and full user-interface acceptance remain open.
