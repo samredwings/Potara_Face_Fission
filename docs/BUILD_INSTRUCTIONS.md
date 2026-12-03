@@ -347,7 +347,7 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 
 Verified in this workspace: 6 JVM tests, 47 Python regressions, Debug APK assembly and
 Release Kotlin compilation all pass. The latest APK SHA-256 is
-`d174f06fd20e26af206c42c772fcaba5fc4c318f65ec795c7a8f37647738225f`. No adb target was
+`83afabe2453d7e8ba692a97878155889be96b65af4c3d740e4ff2ffe0a423fc1`. No adb target was
 attached for this run; this is not device acceptance.
 
 
@@ -367,9 +367,9 @@ security improvement if LAN API use is required beyond trusted environments.
 including CMake RelWithDebInfo, APK packaging and `lintVitalRelease`. The resulting
 `facefusion-mobile-0.9.41-release-unsigned.apk` is 32 MB, package
 `com.facefusion.mobile`, versionCode 115/versionName 0.9.41, and SHA-256
-`aaf5abe9c2efbedbed271bcbd6595bc523e6878ce9caaf90ce2c54228923289b`.
+`6ae8572d2409e62169adf356c8ca4b6261716d5b27d22cbd6f040a1c950f3d01`.
 It is **unsigned**: `apksigner verify` reports missing `META-INF/MANIFEST.MF`, expected
 for the unsigned release output. No production signing key is available in this workspace.
 
 
-Full `:app:lintDebug -PcpuOnly=true` still fails with 34 `MissingTranslation` errors and 72 warnings. The remaining error inventory is pre-existing untranslated English default strings in Russian/Chinese locale tables; no blanket lint suppression or fake translation was added. The newly added runtime-unavailable warning is translated in Russian and both Chinese variants.
+Full `:app:lintDebug -PcpuOnly=true` now passes with **0 errors and 72 warnings**. Added Russian, Simplified Chinese and Traditional Chinese translations for the 34 previously missing string resources; no blanket lint suppression was used.

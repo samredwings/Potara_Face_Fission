@@ -16,6 +16,44 @@
   second is a fault in our own code, and wording it like a refusal blames the user for it.
 -->
 <resources>
+    <string name="opt_model_info">關於這些模型</string>
+    <string name="swapper_info_title">換臉模型</string>
+    <string name="swapper_info_body">第三方服務稱 1a 速度最快、1b 均衡、1c 最逼真。FaceFusion 本身沒有發布這些模型的說明。
+
+在這部手機上，三者耗時相同（測量差異不到半毫秒），因此速度排名並不適用。它們大小和架構相同，區別僅在訓練方式。
+
+請用自己的素材分別試用，保留效果最合適的一款。</string>
+    <string name="faces_open">已儲存的人臉</string>
+    <string name="faces_save">保留此人臉</string>
+    <string name="faces_saved_toast">人臉已保留。清除目前列後仍會保存。</string>
+    <string name="faces_unsave">取消保留此人臉</string>
+    <string name="faces_unsaved_toast">已取消保留。</string>
+    <string name="faces_save_title">要保留此人臉嗎？</string>
+    <string name="faces_save_body">此人臉會保存在「已儲存的人臉」中，即使從列中移除也會保留，下次開啟應用程式仍可使用。</string>
+    <string name="faces_save_ok">保留</string>
+    <string name="faces_unsave_title">要取消保留此人臉嗎？</string>
+    <string name="faces_unsave_body">此人臉將從「已儲存的人臉」中移除。列中的副本仍會保留，直到你另行刪除。</string>
+    <string name="faces_unsave_ok">取消保留</string>
+    <string name="faces_delete_title">要刪除已儲存的人臉嗎？</string>
+    <string name="faces_delete_body">此人臉將從手機中刪除。如果來源列中也有副本，該副本仍會保留。</string>
+    <string name="faces_remove_title">要從列中移除此人臉嗎？</string>
+    <string name="faces_remove_body">此副本會從手機中刪除。如果已存入「已儲存的人臉」，該副本仍會保留。</string>
+    <string name="faces_title">已儲存的人臉</string>
+    <string name="faces_use">使用</string>
+    <string name="faces_empty">尚未保留任何人臉。載入來源人臉並點擊書籤圖示即可保存。清除列後，已保留的人臉仍會留在這裡。</string>
+    <string name="model_swapper_retired">換臉模型（已停用）</string>
+    <string name="set_about_version">版本 %1$s（建置 %2$d）</string>
+    <string name="live_fullscreen">全螢幕顯示</string>
+    <string name="live_fullscreen_exit">離開全螢幕</string>
+    <string name="common_expand">展開</string>
+    <string name="common_collapse">收合</string>
+    <string name="live_detected_faces">偵測到的人臉</string>
+    <string name="bfs_online_action">線上 BFS（選用）</string>
+    <string name="bfs_online_title">要在 Hugging Face 上執行 BFS 嗎？</string>
+    <string name="bfs_online_consent">您選擇的來源人臉和目標照片將上傳至 Hugging Face，由其 BFS 示範進行處理。該示範使用非商業授權的 Qwen 基礎模型。請僅使用您獲准處理的圖片。如果取消，託管的 GPU 工作仍可能繼續執行。此服務與裝置上的 Hyperswap 模型分開。</string>
+    <string name="bfs_online_continue">上傳並執行</string>
+    <string name="bfs_online_cancel">取消</string>
+    <string name="bfs_download_local_models">下載裝置端模型</string>
     <string name="processor_unavailable_runtime">所選執行環境不支援此處理器。</string>
 
     <string name="nav_swap">換臉</string>

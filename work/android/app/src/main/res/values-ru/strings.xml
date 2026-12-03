@@ -12,6 +12,44 @@
      bug, and a translated tier-fallback trace helps no one.
 -->
 <resources>
+    <string name="opt_model_info">Об этих моделях</string>
+    <string name="swapper_info_title">Модели замены лица</string>
+    <string name="swapper_info_body">Сторонние сервисы называют 1a самой быстрой, 1b сбалансированной, а 1c наиболее реалистичной. Сам FaceFusion не публикует описаний этих моделей.
+
+На этом телефоне все три работают с одинаковой скоростью (разница измерений менее половины миллисекунды), поэтому сравнение скорости здесь неприменимо. Размер и архитектура одинаковы, различается только обучение.
+
+Проверьте каждую на своих материалах и оставьте ту, которая вам подходит.</string>
+    <string name="faces_open">Сохранённые лица</string>
+    <string name="faces_save">Сохранить это лицо</string>
+    <string name="faces_saved_toast">Лицо сохранено. Оно останется, даже если очистить строку.</string>
+    <string name="faces_unsave">Перестать сохранять это лицо</string>
+    <string name="faces_unsaved_toast">Лицо больше не сохраняется.</string>
+    <string name="faces_save_title">Сохранить это лицо?</string>
+    <string name="faces_save_body">Лицо останется в «Сохранённых лицах» после удаления из строки и будет доступно при следующем запуске приложения.</string>
+    <string name="faces_save_ok">Сохранить</string>
+    <string name="faces_unsave_title">Перестать сохранять это лицо?</string>
+    <string name="faces_unsave_body">Лицо будет удалено из «Сохранённых лиц». Копия в строке останется, пока вы не удалите её отдельно.</string>
+    <string name="faces_unsave_ok">Не сохранять</string>
+    <string name="faces_delete_title">Удалить сохранённое лицо?</string>
+    <string name="faces_delete_body">Лицо будет удалено с этого телефона. Если оно также находится в строке источника, эта копия останется.</string>
+    <string name="faces_remove_title">Удалить лицо из строки?</string>
+    <string name="faces_remove_body">Копия будет удалена с телефона. Если лицо сохранено в «Сохранённых лицах», там оно останется.</string>
+    <string name="faces_title">Сохранённые лица</string>
+    <string name="faces_use">Использовать</string>
+    <string name="faces_empty">Пока ничего не сохранено. Загрузите исходное лицо и нажмите значок закладки. Сохранённые лица остаются здесь даже после очистки строки.</string>
+    <string name="model_swapper_retired">Модель замены лица (устарела)</string>
+    <string name="set_about_version">Версия %1$s (сборка %2$d)</string>
+    <string name="live_fullscreen">На весь экран</string>
+    <string name="live_fullscreen_exit">Выйти из полноэкранного режима</string>
+    <string name="common_expand">Развернуть</string>
+    <string name="common_collapse">Свернуть</string>
+    <string name="live_detected_faces">Обнаруженные лица</string>
+    <string name="bfs_online_action">BFS онлайн (необязательно)</string>
+    <string name="bfs_online_title">Запустить BFS на Hugging Face?</string>
+    <string name="bfs_online_consent">Выбранные вами исходное лицо и целевые фотографии будут загружены в Hugging Face и обработаны демонстрацией BFS. В демо используется базовая модель Qwen с некоммерческими условиями. Продолжайте только с изображениями, на использование которых у вас есть разрешение. Если отменить запрос, размещённая GPU-задача может продолжить работу. Это отдельный сервис, не связанный с локальной моделью Hyperswap.</string>
+    <string name="bfs_online_continue">Загрузить и запустить</string>
+    <string name="bfs_online_cancel">Отмена</string>
+    <string name="bfs_download_local_models">Загрузить модели на устройство</string>
     <string name="processor_unavailable_runtime">Этот процессор недоступен в выбранной среде выполнения.</string>
 
     <string name="nav_swap">Замена</string>
