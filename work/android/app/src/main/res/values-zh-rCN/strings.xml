@@ -13,6 +13,7 @@
   second is a fault in our own code, and wording it like a refusal blames the user for it.
 -->
 <resources>
+    <string name="processor_unavailable_runtime">所选运行时不支持此处理器。</string>
 
     <string name="nav_swap">换脸</string>
     <string name="nav_settings">设置</string>

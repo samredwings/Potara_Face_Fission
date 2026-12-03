@@ -12,6 +12,7 @@
      bug, and a translated tier-fallback trace helps no one.
 -->
 <resources>
+    <string name="processor_unavailable_runtime">Этот процессор недоступен в выбранной среде выполнения.</string>
 
     <string name="nav_swap">Замена</string>
     <string name="nav_settings">Настройки</string>

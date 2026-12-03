@@ -277,7 +277,7 @@ fun LiveScreen(
         LaunchedEffect(assignNonce) {
             if (assignNonce > 0) { assignFade = true; delay(1500); assignFade = false }
         }
-        BoxWithConstraints(
+        Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(raw.coerceIn(3f / 4f, 4f / 3f))

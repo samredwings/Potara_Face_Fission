@@ -16,6 +16,7 @@
   second is a fault in our own code, and wording it like a refusal blames the user for it.
 -->
 <resources>
+    <string name="processor_unavailable_runtime">所選執行環境不支援此處理器。</string>
 
     <string name="nav_swap">換臉</string>
     <string name="nav_settings">設定</string>
