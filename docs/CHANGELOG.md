@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-04
+
+- Added real Android local unit-test sources using JUnit 4 and Robolectric: compatibility `ContentGate` allow/no-score behavior, `ModelPaths` low-memory/backend preference reads and build-scoped rejected-tier behavior plus exact ncnn core filenames, and `SwapOptions` defaults/editor parser clamping. Gradle now runs resource-aware JVM tests instead of reporting `NO-SOURCE`; **6 tests passed**.
+- Confirmed unsupported ncnn processors (LivePortrait/EDTalk) were still routed into a model-download prompt despite having no `ModelPaths.filesFor()` mapping. The Swap screen request callback now blocks that dead-end with a localized runtime-unavailable toast; added a Python regression assertion.
+- Verified **44/44** Python regressions, **6/6** Kotlin unit tests, CPU-only Debug APK assembly and Release Kotlin compilation (`-PcpuOnly=true`). QNN stub object files are present; ELF `NEEDED` list contains no QNN or Vulkan libraries.
+- Fresh debug APK: `work/android/app/build/outputs/apk/debug/facefusion-mobile-0.9.41-debug.apk`, SHA-256 `080ae649ba2959a323cf3ff7419106a545c1b8196ffd4e79c5b760e37c096a10`.
+- No Android device/emulator is attached to this restored build workspace (`adb devices` empty), so installation, inference, video, memory and thermal validation were not rerun here. Realme C71 validation remains pending.
+
 ## 2026-12-02
 
 - Hardened resumable model downloads: HTTP 206 responses must include a valid `Content-Range` matching the requested resume offset and the manifest's exact remaining suffix. If present, `Content-Length` must match the advertised range. HTTP 200 replacement responses are length-checked before existing partial bytes are discarded.

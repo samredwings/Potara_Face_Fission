@@ -1886,7 +1886,20 @@ class MainActivity : ComponentActivity() {
                                 hasLipSyncer = hasLipSyncer,
                                 hasFaceEditor = hasFaceEditor,
                                 onRequestModel = { label, model ->
-                                    confirmModel = label to model
+                                    // A processor chip is shared across runtimes, but a model
+                                    // prompt must only be shown when this runtime has a concrete
+                                    // published file mapping. ncnn intentionally has no
+                                    // LivePortrait/EDTalk graph: an empty download request can
+                                    // never make those processors installable.
+                                    if (ModelPaths.filesFor(tier, model).isEmpty()) {
+                                        android.widget.Toast.makeText(
+                                            this@MainActivity,
+                                            R.string.processor_unavailable_runtime,
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    } else {
+                                        confirmModel = label to model
+                                    }
                                 },
                                 showFaceBoxes = showFaceBoxes,
                                 lipPickMode = lipPickMode,

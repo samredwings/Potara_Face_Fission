@@ -79,6 +79,7 @@
     <string name="swap_proc_enhancer">face_enhancer</string>
     <string name="swap_proc_lip_syncer">lip_syncer</string>
     <string name="proc_get_title">Download %1$s?</string>
+    <string name="processor_unavailable_runtime">This processor is not available in the selected runtime.</string>
     <string name="proc_get_body">This processor needs a model that is not on this phone yet. Only that model is downloaded.</string>
     <string name="proc_get_body_size">This processor needs a model that is not on this phone yet: %1$s to download.</string>
     <string name="proc_get_confirm">Download</string>

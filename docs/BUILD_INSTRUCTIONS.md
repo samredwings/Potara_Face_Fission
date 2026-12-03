@@ -331,3 +331,21 @@ Peak app PSS was about **1.98 GB** and returned to about **127 MB** after the ru
   completed both inference tests without the app being killed.
 - The realme C71, its actual 6 GB RAM, thermals, sustained speed and native performance
   have **not** been tested. Camera/live, batch and full user-interface acceptance remain open.
+
+
+## JVM unit tests (added 2026-12-04)
+
+The app now has a Robolectric/JUnit test source set (not `NO-SOURCE`). Run it alongside
+the Python source regression suite and CPU-only build checks:
+
+```bash
+cd work/android
+./gradlew :app:testDebugUnitTest -PcpuOnly=true --no-daemon
+python3 -m unittest discover -s tests -p 'test_*.py'
+./gradlew :app:assembleDebug :app:compileReleaseKotlin -PcpuOnly=true --no-daemon
+```
+
+Verified in this workspace: 6 JVM tests, 44 Python regressions, Debug APK assembly and
+Release Kotlin compilation all pass. The latest APK SHA-256 is
+`080ae649ba2959a323cf3ff7419106a545c1b8196ffd4e79c5b760e37c096a10`. No adb target was
+attached for this run; this is not device acceptance.

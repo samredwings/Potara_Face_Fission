@@ -76,6 +76,9 @@ class CpuOnlyBuildTests(unittest.TestCase):
             self.assertNotIn(unsupported, paths)
         self.assertIn('installed = hasLipSyncer', screen)
         self.assertIn('installed = hasFaceEditor', screen)
+        activity = (JAVA / "MainActivity.kt").read_text()
+        self.assertIn('if (ModelPaths.filesFor(tier, model).isEmpty())', activity)
+        self.assertIn('R.string.processor_unavailable_runtime', activity)
 
 
 if __name__ == "__main__":
