@@ -61,10 +61,8 @@ class MainActivity : ComponentActivity() {
      * ⚠ ONE list, deliberately. Swap and Live used to keep the count separately while
      * `setSourceFrom` quietly pushed into the other one -- already one list with two
      * names, and the drift between them was only invisible because Swap used just the
-     * first entry. Adding a THIRD list for the Swap screen's own multi-source row was the
-     * obvious next step and the wrong one: the gate's whole guarantee is that there is
-     * exactly one way a face becomes a source, and that is only checkable while there is
-     * exactly one place they live.
+     * first entry. A third list for the Swap screen would duplicate source ownership and
+     * let slot indexes drift between screens; both panes instead select from this list.
      *
      * The two screens differ only in which slot each is pointing at, which is what
      * [swapSourceIndex] and [liveSourceIndex] are.
@@ -198,9 +196,8 @@ class MainActivity : ComponentActivity() {
      * -- so the moment that sentence is translated, the bug-report button disappears in
      * every language except English.
      *
-     * A content refusal is deliberately NOT an error: nothing malfunctioned, and offering
-     * to file a bug about a working gate is noise. That matches what the prefix test did,
-     * since the gate's own sentence never began with "Failed".
+     * The reserved policy-refusal state is distinct from an error, although the inert
+     * classifier shim means current runs do not emit content-policy refusals.
      */
     private var statusIsError by mutableStateOf(false)
 
@@ -900,10 +897,9 @@ class MainActivity : ComponentActivity() {
     /**
      * The Swap screen's source row: point at a face that is ALREADY a slot.
      *
-     * ⚠ It adds nothing, which is why it needs no check of its own: every slot in the
-     * list was gated on the way into the pipeline that holds it (see the gate hook in
-     * refreshSwapped, which covers all of them, not just the first). Changing which
-     * gated slot is active processes nothing new.
+     * It selects an existing source slot; it does not decode or add another source.
+     * [addSource] owns slot creation, and this method only updates the active index used
+     * by the warmed native pipeline.
      */
     private fun selectSwapSource(index: Int) {
         if (index !in sources.indices) return
@@ -1068,11 +1064,9 @@ class MainActivity : ComponentActivity() {
     /**
      * The Live screen's "+": another face, mid-session if need be.
      *
-     * ⚠ GATED HERE when the pump is running, and that is not belt and braces -- it is the
-     * only check this path has. [startLive] gates the whole list on the way up, which
-     * covers every source that existed THEN; a face added afterwards reaches `addSource`
-     * and becomes swappable one tap later without ever passing that loop. Not running,
-     * nothing is registered yet and startLive's loop is still the check.
+     * The newly decoded image is added to the shared source list and registered with the
+     * native pipeline immediately if Live is running. This is source-slot management; no
+     * content classifier is applied to the image.
      */
     private fun addLiveSource(uri: Uri) {
         val already = sources.indexOfFirst { it.uri == uri }
@@ -1382,8 +1376,8 @@ class MainActivity : ComponentActivity() {
      *
      * Reported as "freezes and crashes on SOME photos" on an 8 Elite Gen 5. Nothing here
      * limited the decode, and a flagship shoots 50 MP (8160x6144) or 200 MP. At 50 MP one
-     * photo asks for, in order: a 200 MB ARGB_8888 bitmap, a 200 MB `copy` for the gate, a
-     * 200 MB IntArray for getPixels, and a 150 MB BGR buffer. ~750 MB against an app heap
+     * photo asks for, in order: a 200 MB ARGB_8888 bitmap, a 200 MB IntArray for
+     * getPixels, and a 150 MB BGR buffer, plus pipeline temporaries. ~550 MB against an app heap
      * that is typically 256-512 MB, so it dies -- and thrashes the collector on the way,
      * which is the freeze that precedes it. A 12 MP shot needs ~48 MB and lives, which is
      * exactly why it was "some photos".
@@ -1528,7 +1522,7 @@ class MainActivity : ComponentActivity() {
         // own.
         //
         // Safe to leave in a shipping build for the reason the `api` extra is not: this
-        // picks between two runtimes that both run the same gated pipeline. It cannot open
+        // picks between two runtimes that implement the same face-processing pipeline. It cannot open
         // a port, and it cannot reach anything the Settings screen does not already offer.
         intent?.getStringExtra("backend")?.let {
             val want = if (it == "auto") "" else it
@@ -2833,7 +2827,7 @@ class MainActivity : ComponentActivity() {
         if (hard && !previewBusy) previews.invalidate()
         // Cold only when the pipeline really has to be rebuilt. `reloads` is false for a
         // per-frame option, whose new value refreshSwapped pushes to the warm pipeline --
-        // going cold there would re-decode the source and re-run the gate to change a float.
+        // going cold there would re-decode the source just to change a scalar option.
         if (hard || reloads) previewWarm = false
         swappedFrame = null
         previewNote = null
@@ -3609,17 +3603,13 @@ class MainActivity : ComponentActivity() {
      *
      * A still target used to have a branch in here, reached by the Swap button. It is gone
      * with the button: the swapped PANE is already that image -- full resolution, same
-     * pipeline, same options, and gated on both the source and the frame in
-     * [refreshSwapped] -- so a run could only spend a model reload to produce a second copy
-     * of what was on screen. An unreachable branch that processes pixels is exactly the
-     * kind of thing a content-gate audit has to keep re-proving, so it is not left behind.
+     * pipeline and options -- so a run could only spend a model reload to produce a second copy
+     * of what was on screen. The still preview is already the processing result; the
+     * remaining video path owns file decode, frame processing and output encoding.
      */
     /**
-     * Start or stop the live feed.
-     *
-     * Live owns the pipeline for as long as it runs, through the same [PipeGuard] the API
-     * and the screen contend for -- a camera pump and a preview refresh both calling
-     * processFrame on one global is exactly what that guard exists to prevent.
+     * Start or stop the live feed. Live owns the global pipeline while active; [PipeGuard]
+     * prevents the camera pump, API and screen preview from entering it concurrently.
      */
     /**
      * ⚠ Live must not survive the activity leaving the foreground. CameraX unbinds itself
@@ -4097,11 +4087,8 @@ class MainActivity : ComponentActivity() {
             live.mirrorRecording = liveMirror
             live.faceBoxesEnabled = liveAssignMode
             clearLiveFacePreview()
-            // THE GATE, on the live path. The source is already checked where it is picked
-            // (see the source_image branch above), so what is left is the camera itself --
-            // and a camera is the one input the user can change without touching the app.
-            //
-            // Content classification is not used by the live camera pipeline.
+            // Source slots are installed when selected. Live camera frames go directly to
+            // the native swap pipeline; no content classification is performed here.
             live.start(this@MainActivity, this@MainActivity) { shot ->
                 // The analyzer thread hands the result straight to Compose state, which is
                 // safe for snapshot state and avoids a per-frame main-thread post.
@@ -4520,9 +4507,8 @@ class MainActivity : ComponentActivity() {
      * A video made FROM THE PHOTO target: face_animator (with a driver) or the talking photo
      * (lip sync with a voice), then the editor and the enhancer -- see [PortraitVideo].
      *
-     * ⚠ A GATED PATH like every other: the photo is checked, and so is the DRIVER, which the
-     * pipeline processes even though none of its pixels reach the output. No source is
-     * involved -- the animator never swaps -- so there is no source list to walk.
+     * The driver is decoded to guide the animator, but its pixels are not copied into the
+     * rendered portrait. This path has no source-face swap and no classifier screening.
      */
     private fun runPortrait() {
         val photo = targetImage ?: return
@@ -4990,9 +4976,8 @@ class MainActivity : ComponentActivity() {
      *
      * There is no run behind a still and so no output file to copy: the bitmap on screen is
      * the result, produced by the same pipeline at the image's own resolution, and it is
-     * what goes to Pictures. Both the source and this exact frame were gated in
-     * [refreshSwapped] before it was ever drawn, so saving what is displayed cannot save
-     * anything the gate has not already passed.
+     * what goes to Pictures. Saving persists the exact bitmap already shown; it does not
+     * rerun inference or decode another copy of the target.
      */
     private fun saveSwappedStill() {
         val bmp = swappedFrame ?: return

@@ -1414,8 +1414,8 @@ fun SwapScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(item.name, style = MaterialTheme.typography.bodySmall,
                                      maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                // A refusal says so in the gate's own words. It is not an
-                                // error and must not read like one -- see BatchState.
+                                // Render the final status supplied by the batch runner. The
+                                // reserved Refused state is not currently emitted by policy.
                                 if (item.detail != null) Text(
                                     item.detail!!,
                                     style = MaterialTheme.typography.bodySmall,

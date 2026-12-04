@@ -26,8 +26,8 @@ data class BatchItem(
     /**
      * Why it did not land, already a finished sentence for the user.
      *
-     * A refusal carries the gate's own wording here — it is not an error, and the row that
-     * shows it must not offer a bug report for a safety check doing its job.
+     * A final user-facing status. [BatchState.Refused] is retained for compatibility but
+     * the current classifier shim does not produce policy refusals.
      */
     val detail: String? = null,
     /**

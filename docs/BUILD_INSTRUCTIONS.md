@@ -387,8 +387,8 @@ Full `:app:lintDebug -PcpuOnly=true` now passes with **0 errors and 72 warnings*
 - Image and video inference figures remain the 2026-12-03 4.01 GB emulator measurements
   above. No realme C71 has been attached; physical memory, thermal and low-memory A/B are
   still outstanding.
-- Final stable Debug SHA-256: `a4876c0c73faddafcf0e2b3a99d637ce04badaa55233a78edb3e9b733e339a53`;
-  unsigned Release SHA-256: `1df16cfe2de35e0c6c250c48e8fca3ef51dace33cc4c7506a5d35992c963f0db`.
+- Final stable Debug SHA-256: `2b2e4d8f4815d0038206b1e04165105980b6973416e318ce87b54fcfbfe7b562`;
+  unsigned Release SHA-256: `64caf8770f1114255dbba2aa69cbf830679ec9e4b85a7153d4222436353c67f0`.
 - The GitHub Actions workflow was added and its exact Gradle command passed locally; the
-  hosted workflow itself has not run yet. The final APK was reinstalled/launched after the manifest fix and remained foregrounded for 25 s; idle PSS 94,297 KiB / RSS 197,540 KiB. The AndroidManifest API comment now accurately
+  hosted workflow itself has not run yet. The final APK was reinstalled/launched after the manifest fix and remained foregrounded for 25 s; idle PSS 94,140 KiB / RSS 197,896 KiB. The AndroidManifest API comment now accurately
   states that exported=false is not socket authentication; no bearer token is implemented.

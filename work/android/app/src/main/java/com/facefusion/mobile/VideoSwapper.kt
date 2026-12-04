@@ -370,9 +370,8 @@ class VideoSwapper(
         // Audio is PASS-THROUGH, and the MP4 muxer accepts a strictly narrower set of codecs
         // than MediaExtractor will hand back: Opus, Vorbis, FLAC and raw PCM all extract
         // fine and all make addTrack throw IllegalStateException("Failed to add the track
-        // to the muxer").  Reported on 0.1.0 by a OnePlus PJZ110 on an 854x476 clip -- the
-        // gate, the decoder and the encoder had all already run, and the whole swap was
-        // lost over a track we do nothing to but copy.
+        // to the muxer"). Reported on 0.1.0 by a OnePlus PJZ110 on an 854x476 clip: the
+        // decoder and video encoder completed, but the output was lost over copied audio.
         //
         // So audio is best-effort.  On refusal muxAudio stays -1, the copy loop below skips
         // itself, and the video is still written.  The VIDEO addTrack stays fatal: with no
@@ -736,10 +735,10 @@ class VideoSwapper(
 
     /**
      * Hand a BGR frame to the encoder. The layout work is in [queueBgrFrame], shared with
-     * [LiveRecorder]; this is the run's half of it -- when to give up on a frame, and what
-     * to say when the component refuses one.
+     * [LiveRecorder]; this is the run's half of it -- what to log when MediaCodec has no
+     * input slot available before the timeout.
      *
-     * ⚠ The refusal used to propagate as whatever MediaCodec threw, which is a stack with
+     * ⚠ The codec failure used to propagate as whatever MediaCodec threw, which is a stack with
      * `native_queueInputBuffer` at the top and, for a CodecException, an EMPTY message. The
      * same failure at `encoder.start()` was given [codecWhy] in 0.9.12 for exactly this
      * reason and the per-frame path was left as it was; a field report then arrived as four

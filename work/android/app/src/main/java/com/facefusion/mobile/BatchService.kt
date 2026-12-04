@@ -55,7 +55,7 @@ object BatchStatus {
  * `MainActivity.lifecycleScope`, so swiping the app out of recents still ends it.
  *
  * Fixing that properly means moving the runner into an object with its own scope, the way
- * `ModelDownload` is written — and moving a GATED processing path is not something to do
+ * `ModelDownload` is written — and moving a long-running processing path is not something to do
  * without a device to prove it on afterwards. This is the honest half that can be written
  * blind; the other half is still roadmap 14.
  *

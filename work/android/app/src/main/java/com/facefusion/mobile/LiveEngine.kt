@@ -11,8 +11,8 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * The front camera, swapped, on screen. On both build lines: the gated one samples the
- * camera through the native frame pipeline; content classification is not used.
+ * The front camera, swapped, on screen. The Activity supplies source slots/options;
+ * this engine owns CameraX analysis and the native frame-processing/preview pump.
  *
  * Preview ONLY: no encoder, no muxer, no audio. What it costs is therefore what the
  * pipeline costs, which is the point of having it -- 26.6 fps on a 720p file with tracking
@@ -103,7 +103,7 @@ class LiveEngine {
      * Owned by the caller, which starts and stops it; this class only feeds it. That split
      * is deliberate: where the file goes, what it is called and when it is saved are all
      * MainActivity's business, and this class has stayed free of them for the same reason
-     * it takes a gate THRESHOLD rather than knowing what a gate is.
+     * it accepts a legacy threshold parameter without owning its configuration.
      *
      * ⚠ Fed from the analyzer thread, in line with the pump. See LiveRecorder.frame for
      * why it drops a frame rather than blocking: the recording is the guest here, and a

@@ -47,8 +47,8 @@ data class ModelRow(
      * ⚠ It is also the ONLY way a file reaches the models dir, and that is the point.
      * Every download is SHA256'd against the manifest (ModelDownload's head comment), so
      * a hand-picked file of the right NAME is not the same thing as the model and must
-     * never be treated as one -- least of all a required model, where a binary that
-     * loads and returns a low score is a gate that passes everything.
+     * never be treated as one. A file with the right name but the wrong bytes must fail
+     * manifest hash verification rather than be accepted as the intended model.
      */
     val downloadable: Boolean = false,
     /**

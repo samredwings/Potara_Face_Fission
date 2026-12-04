@@ -111,16 +111,9 @@ val IconRotate: ImageVector = ImageVector.Builder(
 /**
  * The target clip, swapped as it plays, on the whole screen.
  *
- * ⚠ It shows SWAPPED frames that no run produced and no file holds, which makes it a
- * processing path like any other. It shipped dev-only until `MainActivity.startPlayer`
- * grew the check every other path has; that check, not this file, is what puts it on both
- * lines. This file stays pure UI on purpose -- it draws, it does not decide.
- *
- * ⚠ The gate class's NAME is deliberately not spelled anywhere in this file. The dev
- * line is verified by grepping this tree for that name and expecting nothing back, and
- * the grep reads comments as well as code -- so a file that is identical on both lines
- * must never be the thing that fails it. The first draft of this very paragraph did,
- * twice, which is how the rule earned the warning.
+ * The Activity owns decoding, frame processing and playback state; this composable only
+ * renders the provided frame and controls. Package identity and content policy are not
+ * decided in this file.
  *
  * The controls hide themselves after a few seconds of playback and come back on a tap,
  * which is the one convention every video player on the phone already shares. They do NOT
