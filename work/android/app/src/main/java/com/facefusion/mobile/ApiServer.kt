@@ -186,10 +186,7 @@ class ApiServer(
         if (lines.isEmpty()) return null
         val parts = lines[0].split(" ")
         if (parts.size < 2) return null
-        val headers = lines.drop(1).mapNotNull {
-            val i = it.indexOf(':')
-            if (i <= 0) null else it.substring(0, i).trim().lowercase() to it.substring(i + 1).trim()
-        }.toMap()
+        val headers = parseApiHeaders(lines.drop(1))
 
         val rawPath = parts[1]
         val q = rawPath.indexOf('?')
@@ -549,6 +546,39 @@ class ApiServer(
             return "http://" + (ip ?: "127.0.0.1") + ":" + PORT
         }
     }
+}
+
+/** Strict header parser for this deliberately small, Content-Length-only HTTP server. */
+internal fun parseApiHeaders(headerLines: List<String>): Map<String, String> {
+    val headers = linkedMapOf<String, String>()
+    val token = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+    for (line in headerLines) {
+        require(line.isNotEmpty()) { "empty header line" }
+        require(!line.startsWith(' ') && !line.startsWith('\t')) {
+            "obsolete folded headers are unsupported"
+        }
+        val colon = line.indexOf(':')
+        require(colon > 0) { "malformed header line" }
+        val name = line.substring(0, colon)
+        require(token.matches(name)) { "invalid header name" }
+        val key = name.lowercase()
+        val value = line.substring(colon + 1).trim()
+        require(value.none { it.code < 0x20 && it != '\t' || it.code == 0x7f }) {
+            "control character in header value"
+        }
+        require(key != "transfer-encoding") {
+            "Transfer-Encoding is unsupported; send a Content-Length body"
+        }
+        require(!(key == "content-length" && headers.containsKey(key))) {
+            "duplicate Content-Length is ambiguous"
+        }
+        if (key == "content-length") {
+            val length = value.toLongOrNull()
+            require(length != null && length >= 0L) { "invalid Content-Length" }
+        }
+        headers[key] = value
+    }
+    return headers
 }
 
 /** Per-request overrides, so a client can change a knob without touching the app. */
