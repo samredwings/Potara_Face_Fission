@@ -15,6 +15,9 @@
 - Re-ran full CPU-only `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease`; **BUILD SUCCESSFUL**. Debug SHA-256 `42a450c1452e85da37da2570889decc2d1d9613f2740470d54466ddc202bb65f`; unsigned Release SHA-256 `dc04af6a65ce29c9240ff6f9f6c7117d1c2164074448dc75c72899adc61cfce7`.
 - Installed the new debug APK on Android 15 Pixel 9 emulator and confirmed the foreground activity/process and package-specific crash-free startup. The emulator emitted unrelated Bluetooth service aborts, not app crashes. Model inference was not attempted because model pairs and test portraits are absent from this workspace.
 
+- Removed the Gradle package/label/version identity heuristic based on `ContentGate.kt` file presence. Stable identity is now the default; `-PdevBuild=true` explicitly selects `.dev`, `-dev`, the developer label, and `BuildConfig.DEV_BUILD=true`. Verified with `aapt dump badging`: stable package `com.facefusion.mobile.debug` / `0.9.41-mic-debug`; developer package `com.facefusion.mobile.dev.debug` / `0.9.41-dev-mic-debug`. Added the 48th Python regression.
+- After this identity change, full CPU-only `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease` passed; **14 Kotlin tests**, **48/48 Python tests**, lint 0 errors / 72 warnings. Final stable debug SHA-256: `9ef5fc066f50ab9eec4f2e59ecb20ced4d01c94f774ccb7b03391ceb35567023`; unsigned release remains `dc04af6a65ce29c9240ff6f9f6c7117d1c2164074448dc75c72899adc61cfce7`.
+
 ## 2026-12-02
 
 - Hardened resumable model downloads: HTTP 206 responses must include a valid `Content-Range` matching the requested resume offset and the manifest's exact remaining suffix. If present, `Content-Length` must match the advertised range. HTTP 200 replacement responses are length-checked before existing partial bytes are discarded.

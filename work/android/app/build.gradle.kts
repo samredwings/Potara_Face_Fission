@@ -6,9 +6,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Keep the stable application identity for this project. ContentGate.kt is now an inert
-// compatibility shim for existing Kotlin/JNI callers; it does not load or run a classifier.
-// Its presence continues to distinguish this stable app identity from the upstream dev build.
+// The stable identity is the default. A developer build is an explicit opt-in rather than
+// inferred from whether a compatibility-shim source file happens to exist in the checkout.
+val devBuild = providers.gradleProperty("devBuild").orNull?.let {
+    it.toBooleanStrictOrNull() ?: throw GradleException("-PdevBuild must be true or false")
+} ?: false
+val variantTag = if (devBuild) "-dev" else ""
+val idSuffix = if (devBuild) ".dev" else ""
+val appLabel = if (devBuild) "FaceFusion Dev" else "FaceFusion"
 /**
  * Release signing material, from keystore.properties beside this module's project root.
  *
@@ -24,19 +29,11 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
-val hasCompatibilityApi = file("src/main/java/com/facefusion/mobile/ContentGate.kt").exists()
-val variantTag = if (hasCompatibilityApi) "" else "-dev"
-
-// A separately identified dev build can coexist with the stable app. The normal main build
-// keeps the original applicationId, label, and private model directory.
-val idSuffix = if (hasCompatibilityApi) "" else ".dev"
-val appLabel = if (hasCompatibilityApi) "FaceFusion" else "FaceFusion Dev"
 
 // The ncnn backend (roadmap 6), on when its staged build is present.
 //
-// Derived from the tree rather than set by hand, for the reason `hasCompatibilityApi` is: a flag
-// that has to be remembered is a flag that is wrong in one of the two builds.  ncnn is
-// compiled in WSL by the Linux NDK and COPIED here by work/android/stage_ncnn.sh, because
+// ncnn is optional in this checkout, so Gradle detects the staged archive and its build
+// metadata. It is compiled in WSL by the Linux NDK and COPIED here by work/android/stage_ncnn.sh, because
 // Gradle and this CMake run on Windows and cannot reliably read a WSL UNC path.
 //
 // Delete work/android/ncnn/ and this builds exactly the QNN-only app 0.3.0 shipped.
@@ -147,7 +144,7 @@ android {
 
     defaultConfig {
         applicationId = "com.facefusion.mobile$idSuffix"
-        buildConfigField("boolean", "DEV_BUILD", (!hasCompatibilityApi).toString())
+        buildConfigField("boolean", "DEV_BUILD", devBuild.toString())
         minSdk = 31                 // SM8750 / HTP v79 is far above this
         targetSdk = 35
         // âš  0.1.1 IS SIGNED WITH A DIFFERENT KEY THAN 0.1.0.  The 0.1.0 keystore was lost,
@@ -501,7 +498,7 @@ android {
         // installs over the one phone that had it.
         // 115 = models can download from hf-mirror.com (issue #18).
         versionCode = 115
-        versionName = "0.9.41$variantTag"    // "-dev" == NO content gate
+        versionName = "0.9.41$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "facefusion-mobile-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
@@ -584,9 +581,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    // buildConfig, so the Live tab can be derived from the SAME signal as the app id and
-    // the label -- ContentGate.kt's presence -- instead of a hand-set flag that can drift
-    // out of step with which line actually built. The Live code compiles into both APKs;
+    // buildConfig exposes the explicit devBuild property to the UI, keeping Live-tab
+    // visibility aligned with the selected package identity. The Live code compiles into both APKs;
     // only the destination is hidden, which keeps `git diff main dev` exactly the gate.
     buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isIncludeAndroidResources = true }

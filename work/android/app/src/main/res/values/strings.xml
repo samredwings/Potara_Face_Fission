@@ -14,9 +14,8 @@
    * THE LOG BOX AND THE BUG REPORT. They exist to be read by whoever fixes the bug. A
      translated stack of tier-fallback messages in a report is worse for everyone, including
      the person who filed it.
-   * THE LAUNCHER LABEL. It is a Gradle manifest placeholder derived from whether
-     ContentGate.kt exists, which is what keeps `main` and `dev` installable side by side.
-     It is a brand name.
+   * THE LAUNCHER LABEL. It is a Gradle manifest placeholder for the stable or explicit
+     developer build identity (`-PdevBuild=true`). It is a brand name.
    * THE HTTP API's responses. `ApiServer` answers a machine, and a script that matches on
      an error string must not have it change with the phone's locale. The API asks
      ContentGate for its message through an English-forced Context, so the sentences still
