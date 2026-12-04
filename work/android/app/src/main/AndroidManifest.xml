@@ -116,10 +116,10 @@
             android:foregroundServiceType="dataSync" />
 
         <!--
-            The HTTP API. exported=false is about INTENTS, not about the socket: nothing on
-            the phone can start or stop this service except the app itself, while the port
-            it opens is reachable by whoever the bind address allows. The token is what
-            guards that, not this attribute.
+            exported=false controls only Android component intents, not socket access.
+            ApiServer has no bearer authentication. It binds loopback by default; Settings
+            exposes an explicit, warned LAN opt-in (0.0.0.0). Use only on trusted networks
+            or through adb forward. Do not treat this manifest flag as socket protection.
         -->
         <service
             android:name=".ApiService"

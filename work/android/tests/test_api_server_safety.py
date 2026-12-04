@@ -24,6 +24,12 @@ class ApiServerSafetyTests(unittest.TestCase):
         self.assertIn("no bearer token: loopback", activity)
         self.assertNotIn("required either way", activity)
 
+    def test_manifest_does_not_claim_socket_token_authentication(self):
+        manifest = (ANDROID / "app/src/main/AndroidManifest.xml").read_text()
+        self.assertIn("ApiServer has no bearer authentication", manifest)
+        self.assertIn("loopback by default", manifest)
+        self.assertNotIn("The token is what", manifest)
+
     def test_lan_warning_discloses_unauthenticated_trusted_network_scope(self):
         strings = STRINGS.read_text()
         self.assertIn('no access token', strings)

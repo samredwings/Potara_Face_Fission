@@ -173,11 +173,9 @@ Java_com_facefusion_mobile_NativePipe_initEx(JNIEnv* env, jclass, jstring jLib, 
   tunables(env, cfg, weight, maskBlur, jPadding, detScore, lmkScore, pixelBoost,
            largestOnly, faceEnhance, enhanceBlend, lipSyncWeight, referenceDistance);
 
-  // PUSHED, not passed. There are four paths into init -- the preview, runSwap, the
-  // self-test and the API -- and a per-call-site argument is a list you can be absent
-  // from: the fifth one added later would compile, run, and quietly reload the tier this
-  // device has already proved it cannot execute. Same reasoning the content gate is
-  // written down with, for the same reason.
+  // PUSHED, not passed. There are four paths into init -- preview, runSwap, self-test and
+  // API -- and a per-call-site argument can be omitted by a future caller. Keep the rejected
+  // tier list centralized so a device does not repeatedly reload a tier it already failed.
   cfg.skipVariants = g_skipTiers;
 
   bool ok = g_pipe->init(jstr(env, jLib), jstr(env, jSkel), jstr(env, jModels), swapper, cfg);

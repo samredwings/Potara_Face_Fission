@@ -76,7 +76,7 @@ constitute a realme C71 result or license approval.
 
 Verified:
 
-- **50/50 Python regression tests** and **14 Kotlin/Robolectric tests** pass.
+- **51/51 Python regression tests** and **14 Kotlin/Robolectric tests** pass.
 - CPU-only Debug and unsigned Release APK assembly pass; full Android lint has **0 errors**
   and 69 warnings.
 - Android 15 emulator: `libffnative.so` loaded, app launch remained crash-free, and the

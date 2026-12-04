@@ -377,7 +377,7 @@ Full `:app:lintDebug -PcpuOnly=true` now passes with **0 errors and 72 warnings*
 
 ## Current verification record (2026-12-04)
 
-- Python regression suite: **50/50**; Kotlin/Robolectric: **14/14**.
+- Python regression suite: **51/51**; Kotlin/Robolectric: **14/14**.
 - CPU-only Debug and unsigned Release APK assembly: successful. Full lint: **0 errors / 69
   warnings** after deleting unused classifier string resources.
 - Stable package default is `com.facefusion.mobile`; explicit `-PdevBuild=true` selects
@@ -387,7 +387,8 @@ Full `:app:lintDebug -PcpuOnly=true` now passes with **0 errors and 72 warnings*
 - Image and video inference figures remain the 2026-12-03 4.01 GB emulator measurements
   above. No realme C71 has been attached; physical memory, thermal and low-memory A/B are
   still outstanding.
-- Final stable Debug SHA-256: `ca5d356f60aeb01795264508fbddb86a1ae14a4535638ab9e2f4b279bfe88d27`;
-  unsigned Release SHA-256: `f7943d4d51eb19a3c739296e5143917e5880569b8530304e8b10245a5584200a`.
+- Final stable Debug SHA-256: `a4876c0c73faddafcf0e2b3a99d637ce04badaa55233a78edb3e9b733e339a53`;
+  unsigned Release SHA-256: `1df16cfe2de35e0c6c250c48e8fca3ef51dace33cc4c7506a5d35992c963f0db`.
 - The GitHub Actions workflow was added and its exact Gradle command passed locally; the
-  hosted workflow itself has not run yet.
+  hosted workflow itself has not run yet. The final APK was reinstalled/launched after the manifest fix and remained foregrounded for 25 s; idle PSS 94,297 KiB / RSS 197,540 KiB. The AndroidManifest API comment now accurately
+  states that exported=false is not socket authentication; no bearer token is implemented.
