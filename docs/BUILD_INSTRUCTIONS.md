@@ -377,7 +377,7 @@ Full `:app:lintDebug -PcpuOnly=true` now passes with **0 errors and 72 warnings*
 
 ## Current verification record (2026-12-04)
 
-- Python regression suite: **51/51**; Kotlin/Robolectric: **14/14**.
+- Python regression suite: **52/52**; Kotlin/Robolectric: **14/14**.
 - CPU-only Debug and unsigned Release APK assembly: successful. Full lint: **0 errors / 69
   warnings** after deleting unused classifier string resources.
 - Stable package default is `com.facefusion.mobile`; explicit `-PdevBuild=true` selects
@@ -390,6 +390,5 @@ Full `:app:lintDebug -PcpuOnly=true` now passes with **0 errors and 72 warnings*
 - Final stable Debug SHA-256: `34fde14bb588d8a55983fe9874dc74b6bf9c4665da3e7bf4a552d07ca162f39e`;
   unsigned Release SHA-256: `2889f146cc26ffdde94c49730711cebd7e58e52d4d2a364ed266ba7b3cf86284`.
 - Hosted BFS preflight now checks the Hugging Face Hub commit SHA `eae055aaafa6f4f0c0bea9b1e02975c3f2882092` before `/config` or image copies; changed revisions fail closed before upload.
-- The GitHub Actions workflow was added and its exact Gradle command passed locally; the
-  hosted workflow itself has not run yet. The final APK was reinstalled/launched after the manifest fix and remained foregrounded for 25 s; idle PSS 94,706 KiB / RSS 197,684 KiB. The AndroidManifest API comment now accurately
+- The GitHub Actions workflow’s first hosted run failed in setup-android@v3 because Google removed the legacy `tools` SDK package. The workflow was upgraded to setup-android@v4, which skips that deprecated package; rerun status is pending. The exact Gradle command passed locally. The final APK was reinstalled/launched after the manifest fix and remained foregrounded for 25 s; idle PSS 94,706 KiB / RSS 197,684 KiB. The AndroidManifest API comment now accurately
   states that exported=false is not socket authentication; no bearer token is implemented.
