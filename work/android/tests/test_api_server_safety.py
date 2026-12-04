@@ -19,6 +19,11 @@ class ApiServerSafetyTests(unittest.TestCase):
         self.assertIn('optional hosted BFS still-image processing', manifest)
         self.assertNotIn('nothing else here talks to the network', manifest)
 
+    def test_activity_docs_do_not_claim_api_authentication_exists(self):
+        activity = (ANDROID / "app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text()
+        self.assertIn("no bearer token: loopback", activity)
+        self.assertNotIn("required either way", activity)
+
     def test_lan_warning_discloses_unauthenticated_trusted_network_scope(self):
         strings = STRINGS.read_text()
         self.assertIn('no access token', strings)

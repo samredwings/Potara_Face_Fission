@@ -1623,8 +1623,9 @@ class MainActivity : ComponentActivity() {
         // LOOPBACK ONLY, and deliberately not parameterised: this Activity is exported, so
         // an extra that could bind 0.0.0.0 would be a remote-exposure switch any app on the
         // phone could flip without the user seeing the screen. Opening the port to the
-        // network stays a deliberate touch on a switch that says what it does. The token is
-        // required either way.
+        // network stays a deliberate touch on a switch that says what it does. There is
+        // no bearer token: loopback is for local clients/adb forwarding; LAN mode exposes
+        // the endpoints to every reachable peer and must be limited to a trusted network.
         // ⚠ CONSUMED, not merely read. The launch intent stays attached to the task,
         // so Android hands it back every time this activity is re-created -- after a
         // low-memory kill, or when the task is restored. An extra that merely SELECTS

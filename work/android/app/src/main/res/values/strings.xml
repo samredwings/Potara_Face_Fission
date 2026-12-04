@@ -17,9 +17,8 @@
    * THE LAUNCHER LABEL. It is a Gradle manifest placeholder for the stable or explicit
      developer build identity (`-PdevBuild=true`). It is a brand name.
    * THE HTTP API's responses. `ApiServer` answers a machine, and a script that matches on
-     an error string must not have it change with the phone's locale. The API asks
-     ContentGate for its message through an English-forced Context, so the sentences still
-     live here once rather than twice.
+     an error string must not have it change with the phone's locale. Its protocol messages
+     are intentionally authored in English in the server implementation, not localized here.
 
   The web UI at assets/webui.html is a SECOND, independent table: it is read on a different
   machine by someone who may not be holding the phone, so it follows the browser's
