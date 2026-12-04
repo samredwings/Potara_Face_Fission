@@ -31,6 +31,7 @@
 - Completed the second classifier-comment sweep across MainActivity, Batch, BatchService, VideoSwapper, LiveEngine, PlayerOverlay, SettingsScreen and SwapScreen. Remaining `gate` identifiers are explicitly retained ABI/state names or ordinary UI/file gating; no content-classifier call sites were reintroduced.
 - Pinned optional hosted BFS to Hub revision `eae055aaafa6f4f0c0bea9b1e02975c3f2882092` using the public Space metadata API. Preflight compares `sha` before reading Gradio config or creating/uploading photo copies and fails closed on drift; added a regression.
 - GitHub Actions first run exposed upstream `setup-android@v3` requesting the removed SDK `tools` package (job 47249695636). Switched the workflow to v4, whose release explicitly handles the deprecated package; the new run is pending.
+- Added architecture, model-management, testing-strategy, measured-performance and troubleshooting docs, linked from README; measurements explicitly separate emulator data from unverified C71/QNN results.
 ## 2026-12-03
 
 - Added an image-only native self-test mode that isolates still-image inference from MediaCodec, uses bounded source/target decoding, and verifies the processed face embedding is meaningfully closer to the requested source identity than to the original target.
