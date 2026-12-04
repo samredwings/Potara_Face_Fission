@@ -1,0 +1,29 @@
+name: Android CPU/JVM checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests-and-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android compile SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+      - name: Python regressions
+        run: python3 -m unittest discover -s work/android/tests -p 'test_*.py'
+      - name: Kotlin/Robolectric tests, lint, and Release Kotlin compilation
+        working-directory: work/android
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:compileReleaseKotlin -x qnnStage --no-daemon

@@ -20,7 +20,7 @@ val appLabel = if (devBuild) "FaceFusion Dev" else "FaceFusion"
  * That file and the .jks are gitignored. If they are absent the release build is simply
  * UNSIGNED rather than broken, so a clone can still build without the private key.
  *
- * âš  The keystore is not recoverable. Losing it means never being able to update an
+ * ⚠ The keystore is not recoverable. Losing it means never being able to update an
  * installed app again -- Android identifies an app by its signature, so a differently
  * signed build is a different app and forces an uninstall.
  */
@@ -63,7 +63,7 @@ if (cpuOnlyBuild) {
 // by stage_qnn.sh).
 //
 // ⚠ The test is the STAGED FILES THEMSELVES, never a marker file the script writes.  This
-// tree is staged BY HAND on the Windows bench (docs/rebuild.md), so `QNN_STAGED.txt` does
+// tree is staged BY HAND on the Windows bench (docs/BUILD_INSTRUCTIONS.md), so `QNN_STAGED.txt` does
 // not exist here even though all fourteen libraries and the headers do -- and requiring it
 // made every build shell out to a script it did not need, on a machine where Gradle cannot
 // find `bash` at all.  The error was "A problem occurred starting process 'command
@@ -108,7 +108,7 @@ val qnnStage by tasks.registering {
             } catch (e: Exception) {
                 throw GradleException(
                     "QNN staging is incomplete and ${qnnStageScript.name} could not be run " +
-                    "(${e.message}). Stage by hand -- see docs/rebuild.md -- or run " +
+                    "(${e.message}). Stage by hand -- see docs/BUILD_INSTRUCTIONS.md -- or run " +
                     "`bash work/android/stage_qnn.sh` with QNN_SDK_ROOT set to a QAIRT SDK.", e)
             }
         }
@@ -147,7 +147,7 @@ android {
         buildConfigField("boolean", "DEV_BUILD", devBuild.toString())
         minSdk = 31                 // SM8750 / HTP v79 is far above this
         targetSdk = 35
-        // âš  0.1.1 IS SIGNED WITH A DIFFERENT KEY THAN 0.1.0.  The 0.1.0 keystore was lost,
+        // ⚠ 0.1.1 IS SIGNED WITH A DIFFERENT KEY THAN 0.1.0.  The 0.1.0 keystore was lost,
         // and Android identifies an app by its signature, so this is a DIFFERENT app to
         // every device that already has 0.1.0: it cannot be installed as an update, and
         // anyone upgrading has to uninstall first -- which deletes the downloaded context
@@ -156,7 +156,7 @@ android {
         // "0.2.0" ON PURPOSE: archivesBaseName below is derived from it, so the release
         // asset keeps the filename the published download link already points at.
         //
-        // âš  The CODE still had to go up.  Android compares versionCode, not versionName:
+        // ⚠ The CODE still had to go up.  Android compares versionCode, not versionName:
         // reusing 3 would have made the hotfix un-installable over the build it fixes,
         // which is every affected user.  A tag can be reused; a versionCode cannot.
         //
@@ -200,7 +200,7 @@ android {
         //
         // 21 = 0.4.13 (2026-08-31): loading a second target previews it.
         //
-        // âš  `targetFile` CANNOT be a state key. Every target is copied to the same path,
+        // ⚠ `targetFile` CANNOT be a state key. Every target is copied to the same path,
         // File(cacheDir, "target.mp4"), and File.equals compares path strings -- so the
         // File for a new video is EQUAL to the File for the old one, the LaunchedEffect
         // keyed on it never re-fires, and the auto-warm that draws the swapped pane never
@@ -233,7 +233,7 @@ android {
         // becomes an index through the file's own frame count, with OPTION_CLOSEST kept as
         // the fallback for containers that do not publish one.
         //
-        // âš  The two fixes in 0.4.9 were aimed at this and MISSED: the log shows not one
+        // ⚠ The two fixes in 0.4.9 were aimed at this and MISSED: the log shows not one
         // dropped refresh and not one late seek. They stay because both describe real
         // hazards -- a dropped redraw and a MediaMetadataRetriever entered from three
         // coroutines while close() can release it -- but neither was this bug, and neither
@@ -331,7 +331,7 @@ android {
         // embedding in place when it finds no face, so a pipeline that survived a failed
         // source change is one that would swap the PREVIOUS person's face.
         //
-        // âš  The code goes up even though 0.4.5 was never released: it went to the phone's
+        // ⚠ The code goes up even though 0.4.5 was never released: it went to the phone's
         // Downloads, which is where builds leave this machine, and two different binaries
         // calling themselves 0.4.5 is the 0.2.0 ambiguity again.
         //
@@ -348,7 +348,7 @@ android {
         // so a new video could show the PREVIOUS target's swapped face. One helper that
         // clears the frames without touching the pipeline fixes both.
         //
-        // âš  The auto-warm effect also required `!previewWarm`, which made a warm pipeline
+        // ⚠ The auto-warm effect also required `!previewWarm`, which made a warm pipeline
         // the one case it would not redraw for. Both bugs above were hiding that: each path
         // went cold by accident, so the guard was never the thing standing in the way.
         //
@@ -384,7 +384,7 @@ android {
         // is the report this project most needs from hardware it does not own, had no
         // button at all.
         //
-        // âš  The CODE goes up even though 0.4.0 was published hours ago. The published
+        // ⚠ The CODE goes up even though 0.4.0 was published hours ago. The published
         // 0.4.0 and this build are different binaries, and this repo has already paid once
         // for two APKs calling themselves the same version (0.2.0, versionCodes 3 and 4).
         //
@@ -394,7 +394,7 @@ android {
         // that has a Hexagon -- which is the only kind of phone this project owns, and
         // therefore the difference between "written" and "verified".
         //
-        // âš  The APK grows from 48.0 MB to 65.7 MB (+17.7). The static libraries are ~168 MB
+        // ⚠ The APK grows from 48.0 MB to 65.7 MB (+17.7). The static libraries are ~168 MB
         // and libffnative.so is 78.3 MB unpacked, so the INSTALLED footprint grows far more
         // than the download does -- jniLibs are stored compressed and extracted at install.
         // Measured, not estimated; the ~98 MB the handoff feared was the archive, not the
@@ -415,7 +415,7 @@ android {
         // 5 = 0.2.1 (2026-08-30): the v81 tier, the 9.5x face enhancer, the output-file
         // leak, and "update available" in the model inventory.
         //
-        // âš  The NAME moves this time, unlike the hotfix. Reusing "0.2.0" was right for 4:
+        // ⚠ The NAME moves this time, unlike the hotfix. Reusing "0.2.0" was right for 4:
         // it was the same release, refetched at the same link, by the same users. This is
         // not that -- it publishes a new model tier and replaces a hosted model in every
         // existing one. A third binary called 0.2.0 would have made the download link
@@ -530,11 +530,8 @@ android {
             version = "3.22.1"
         }
     }
-    // ⚠ r27.2 is the toolchain every measurement in docs/perf.md was taken with, and moving
-    // it silently re-bases them.  #3 moved this to r29 to match its own container; r29 is
-    // installed on this bench too, so the build was green either way and the numbers would
-    // have quietly stopped comparing.  Change it deliberately, with a re-measure, or not at
-    // all.
+    // Pin the NDK used by the staged native archive and current build verification. Moving
+    // it requires rebuilding native artifacts and rerunning the CPU/QNN validation matrix.
     ndkVersion = "27.2.12479018"
     if (prebuiltNativeDir != null) {
         sourceSets.getByName("main").jniLibs.srcDir(prebuiltNativeDir)

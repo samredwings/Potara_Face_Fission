@@ -45,7 +45,7 @@ const char* lastError();
 // Device support.  Which context binary does THIS chip need?
 //
 // Three independent gates decide whether a context loads, and the device rejects the
-// first one it lacks (docs/roadmap.md 1.3):
+// first one it lacks (docs/DEVELOPMENT_ROADMAP.md):
 //   arch  -- a v79 context does not run on a v73 chip
 //   VTCM  -- our v69/v73/v79 configs pin vtcm_mb 8; a v68 part has 2
 //   fp16  -- every QAIRT 2.49 build declares it; only a 2.28 build does not

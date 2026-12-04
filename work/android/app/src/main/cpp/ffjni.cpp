@@ -1486,9 +1486,8 @@ Java_com_facefusion_mobile_NativePipe_liveFrame(JNIEnv* env, jclass,
       // static pump buffer that the display downsample below and the next frame's
       // detector both read; mirroring it in place -- even restored immediately after --
       // makes one image two for as long as the copy takes, and walks the whole frame
-      // twice to end up where it started. docs/live.md's rule is that mirroring is the
-      // display's job and nowhere else, and the encoder's own buffer is the nearest
-      // thing to a display on this path.
+      // twice to end up where it started. LiveEngine's mirrorRecording contract keeps mirroring confined to the recording copy;
+      // the displayed/native frame remains unmodified.
       if (jMirrorRecording == JNI_TRUE) {
         // Static: one allocation for the life of the process, not one per recorded
         // frame. Single-pump, so there is exactly one writer (see liveFrame's note).

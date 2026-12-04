@@ -1049,8 +1049,8 @@ fun SwapScreen(
                 bitmap = preview.swapped,
                 placeholder = when {
                     modelsMissing && !preview.hostedResult -> ""
-                    // Already a finished, localized sentence from the Activity -- notably
-                    // the content gate's refusal, which must not be rebuilt here.
+                    // Already a finished, localized status sentence from the Activity;
+                    // render it verbatim rather than reconstructing it in this pane.
                     preview.note != null -> preview.note
                     preview.busy && !preview.warm ->
                         stringResource(R.string.swap_loading_models)

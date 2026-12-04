@@ -21,6 +21,13 @@ class ClassifierCompatibilityTests(unittest.TestCase):
         self.assertNotIn("gate: (suspend", source)
         self.assertNotIn("gate?.invoke()", source)
 
+    def test_obsolete_classifier_model_strings_are_removed_from_every_locale(self):
+        resources = ROOT / "app/src/main/res"
+        for strings in resources.glob("values*/strings.xml"):
+            text = strings.read_text(encoding="utf-8")
+            for obsolete in ("model_content_checker", "model_content_checker_quantised", "status_content_check"):
+                self.assertNotIn(f'name="{obsolete}"', text, strings.name)
+
     def test_legacy_compatibility_shim_remains_inert(self):
         source = (JAVA / "ContentGate.kt").read_text(encoding="utf-8")
         self.assertIn("object ContentGate", source)

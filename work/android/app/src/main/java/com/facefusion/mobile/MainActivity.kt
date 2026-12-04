@@ -35,7 +35,7 @@ import androidx.compose.ui.res.stringResource
  * Source image + target video -> swapped MP4, entirely on device.
  *
  * The models are NOT bundled: they are ~266 MB and three of the five are non-commercial or
- * GPL-3.0 (see docs/model-audit.md), so the APK stays free of them and they are pushed to
+ * GPL-3.0 (see docs/LICENSE_AUDIT.md), so the APK stays free of them and they are pushed to
  * the app's files dir -- see work/device/install_app.ps1.  Note that Kotlin nests block
  * comments, so a literal glob of the form slash-star cannot appear in one.
  *
@@ -612,11 +612,10 @@ class MainActivity : ComponentActivity() {
     /**
      * The ONE place a URI becomes the source face.
      *
-     * Extracted so the gallery picker and the camera capture cannot drift apart. They must
-     * not: the content gate runs on the source in refreshSwapped, and it gets there because
-     * previewOptionsChanged() is called here. A second path that set sourceUri and forgot
-     * this call would be an ungated source -- which is the failure mode the gate's path
-     * list exists to prevent, arriving by way of a convenience button.
+     * Extracted so the gallery picker and camera capture cannot drift apart. Both update
+     * the selected source slots and call previewOptionsChanged() to invalidate the warmed
+     * pipeline's old identity; a convenience path that omitted that call could preview the
+     * previously selected face after the UI had moved to another source.
      */
     private fun setSourceFrom(uri: Uri) {
         val at = addToSources(uri) ?: return
@@ -1820,9 +1819,8 @@ class MainActivity : ComponentActivity() {
                         if (screen == Screen.Live && it != Screen.Live) stopLive()
                         screen = it
                     },
-                    // Shown on BOTH lines now. It was dev-only for one reason -- the live
-                    // path had no content gate -- and that reason is gone: the camera is
-                    // sampled in LiveEngine and the source is checked where it is picked.
+                    // Live is available in the stable package. Build identity is not a
+                    // content-safety switch; the retained classifier API is an inert shim.
                     showLive = true,
                 ) { pad ->
                     Box(Modifier.padding(pad)) {
@@ -4218,25 +4216,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Start the dev-only live player on the current target.
+     * Start the video preview for the selected target.
      *
-     * Mirrors [startLive] step for step, and for the same reasons: acquire [PipeGuard],
-     * drop the preview's warm pipeline rather than mutate it, init, set the source, then
-     * hand the pump a thread of its own. The differences are that the frames come from a
-     * file instead of a camera and that the options are the user's OWN -- there is no
-     * forced preset, because the whole point is to watch what the real run would produce.
-     *
-     * ⚠ THE SEVENTH GATED PATH, and the check below is what let it off the dev line. It
-     * shows swapped frames, so it is a processing path like any other and it carries the
-     * same two checks `runSwap` does in the same order -- source, then target, both after
-     * init and both before `setSource` reads a face. It was dev-only until this existed,
-     * exactly as the Live camera was dev-only until 0.6.3 gave it one; a feature behind
-     * `BuildConfig.DEV_BUILD` is ungated BY CONSTRUCTION, and the only way off that flag
-     * is onto this list.
-     *
-     * ⚠ The exposure is the same SET OF FRAMES `runSwap` has -- one file, played through
-     * from a position the user can move -- so `inspectClip`, which samples across the whole
-     * clip, is the same answer for both and neither is the weaker door.
+     * It uses the current source and user options through the native pipeline, with its own
+     * PipeGuard lease and playback pump. It is not a separate classifier/safety path.
      */
     private fun startPlayer() {
         if (sources.isEmpty()) return
@@ -5130,8 +5113,8 @@ class MainActivity : ComponentActivity() {
                 val libDir = applicationInfo.nativeLibraryDir
                 // Which RUNTIME, first and by name. The CLI printed a hardcoded "NPU" over
                 // an ncnn run once and the label cost an afternoon three weeks later
-                // (docs/backends.md); the same mistake was sitting in this function as a
-                // hardcoded "QNN init OK".
+                // (the current backend selector is queried here); the same mistake was
+                // sitting in this function as a hardcoded "QNN init OK".
                 val backend = ModelPaths.backend(this@MainActivity)
                 say("backend: $backend" +
                     (if (forcedBackend.isNotEmpty()) " (forced)" else " (auto)"))

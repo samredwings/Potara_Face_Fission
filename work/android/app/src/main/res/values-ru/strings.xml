@@ -214,8 +214,6 @@
     <string name="model_landmarker">Детектор лендмарок</string>
     <string name="model_recogniser">Распознаватель лиц</string>
     <string name="model_swapper">Замена лица</string>
-    <string name="model_content_checker">Проверка контента</string>
-    <string name="model_content_checker_quantised">Проверка контента (квантованная)</string>
     <string name="model_enhancer">Улучшение лица</string>
     <string name="model_lip_syncer">Синхронизация губ</string>
     <string name="model_lip_syncer_256">Синхронизация губ 256</string>
@@ -306,7 +304,6 @@
     <string name="status_cancelled">Отменено</string>
     <string name="status_loading_models">Загрузка моделей…</string>
     <string name="status_reading_source">Чтение исходного лица…</string>
-    <string name="status_content_check">проверка контента…</string>
     <string name="status_swapping">Замена…</string>
     <string name="status_done">Готово - %1$d КБ</string>
     <string name="status_failed">Ошибка: %1$s</string>

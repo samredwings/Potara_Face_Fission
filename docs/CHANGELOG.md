@@ -21,6 +21,20 @@
 - Removed a stale MainActivity comment claiming API bearer-token authentication was required; the LAN API is unauthenticated and the code/docs now explicitly say so. Corrected the strings.xml note that falsely attributed API messages to the inert ContentGate shim. Added a regression for the no-auth disclosure.
 - Real Android 15 emulator API smoke: switched Remote API on in Settings (LAN toggle remained off), observed `API listening on http://127.0.0.1:8760`, and through `adb forward` verified `GET /` -> 200 and chunked `POST /source` -> 400. API service was force-stopped after the check. Full checks: **49/49 Python**, **14 Kotlin**, lint **0 errors / 72 warnings**, Debug and unsigned Release assembly successful. Latest debug SHA-256 `661c9e1b6f5c6c3d8585e8378b4d1acf509a4a00c8d2ee2ed7e6ff8d507e711f`; unsigned Release SHA-256 `3688abcc7db002248daee437299eb1569c388b9bc073792e21d1b415e0afe591`.
 
+- Task 15 hygiene pass: removed 12 obsolete classifier model/status resource entries across four locales, rewrote misleading gate-era comments, fixed Gradle mojibake, and replaced stale/missing doc links. README, source inventory and classifier-removal verification now reflect current emulator/build evidence; the Dec 3 changelog section is in chronological position and duplicate BFS transport notes were removed.
+- Added `NOTICE.md` and expanded the model licence audit using FaceFusion's catalogue and the published BFS/Qwen model cards: 2DFAN4 MIT, GPEN Non-Commercial, BFS LoRA MIT while the Qwen/Viggle base workflow is Qwen Research License non-commercial. No blanket root LICENSE is asserted because the source/model/assets have different terms and the app-source grant needs upstream confirmation.
+- Added a regression for the removed classifier resource IDs. Python suite now passes **50/50**; Kotlin/Robolectric remains **14/14** pending the full Gradle verification below.
+
+- Final post-hygiene validation: **50/50 Python**, **14/14 Kotlin/Robolectric**, CPU-only Debug and unsigned Release assembly successful; lint improved to **0 errors / 69 warnings** after removing dead classifier strings. Debug SHA-256 `ca5d356f60aeb01795264508fbddb86a1ae14a4535638ab9e2f4b279bfe88d27`; unsigned Release SHA-256 `f7943d4d51eb19a3c739296e5143917e5880569b8530304e8b10245a5584200a`. The CI Gradle command also passed locally; GitHub-hosted execution is pending.
+
+## 2026-12-03
+
+- Added an image-only native self-test mode that isolates still-image inference from MediaCodec, uses bounded source/target decoding, and verifies the processed face embedding is meaningfully closer to the requested source identity than to the original target.
+- The image diagnostic saves and reopens its PNG, verifies dimensions, and separates swap timings from identity-validation timings. The regular user-facing processing path is unchanged.
+- Validated one actual 640 x 800 NCNN CPU face swap on an Android 15 4.01 GB emulator: source/output identity cosine 0.8226 versus target/output 0.0651; app PSS returned to about 118 MB.
+- Validated the normal VideoSwapper path with a 2-second, four-frame H.264 clip: MP4 finalized and decoded successfully (320 x 400, 2 fps, 4 frames). CPU-only emulator runtime was about 310 seconds; real-device performance remains unverified.
+- Added regression checks for image routing, identity comparison and margin, timing separation, and PNG round-trip validation. Total Python source regression suite: 44/44 passing.
+
 ## 2026-12-02
 
 - Hardened resumable model downloads: HTTP 206 responses must include a valid `Content-Range` matching the requested resume offset and the manifest's exact remaining suffix. If present, `Content-Length` must match the advertised range. HTTP 200 replacement responses are length-checked before existing partial bytes are discarded.
@@ -50,9 +64,6 @@
 - Hardened hosted BFS transport: source and multipart uploads stream with a 40 MB per-image ceiling and cancellation checks; result images and JSON responses are bounded; result URLs are restricted to HTTPS on the configured Hugging Face Space host with redirects disabled; HTTP connections are disconnected on every exit path.
 - Added five BFS transport safety regression checks. Full Python regression suite passes 21/21; Gradle Debug and Release Kotlin compilation passes through `:app:test -x qnnStage` (unit-test source sets remain `NO-SOURCE`). Full APK/device validation remains blocked in this clean checkout because the ignored staged ncnn Android archive is not present.
 
-
-- Hardened the optional hosted BFS image route: source and multipart uploads now stream with a 40 MB per-image ceiling and cancellation checks; downloaded result images and JSON responses are bounded while streaming; returned result URLs must use HTTPS and the exact configured Hugging Face Space host; all upload, submit, event-stream, and result HTTP connections are disconnected in `finally` blocks.
-- Added five BFS transport safety regression checks. Full Python regression suite passes 21/21; Gradle Debug and Release Kotlin compilation passes through `:app:test -x qnnStage` (unit-test source sets remain `NO-SOURCE`). Full APK/device validation remains blocked in this clean checkout because the ignored staged ncnn Android archive is not present.
 
 - Added BFS as a separate optional hosted still-image route. Hyperswap and the existing local ncnn model inventory remain intact and unchanged; the app warns and asks before uploading images to Hugging Face.
 - Built a fresh CPU-only debug APK with the pinned ncnn arm64 CPU library, installed it on an Android 15 emulator, and completed actual BFS inference. Verified the generated still image displays and saves to the gallery. Local/offline BFS and video/batch/live BFS remain open.
@@ -111,11 +122,3 @@
   QAIRT/QNN SDK (`QnnBackend.h`); Android CMake 3.22.1 is also absent. No device test passed.
 - Android lint reports 29 existing project errors and 72 warnings, in unchanged UI and
   translation resources; none of the changed Kotlin files has a lint error.
-
-## 2026-12-03
-
-- Added an image-only native self-test mode that isolates still-image inference from MediaCodec, uses bounded source/target decoding, and verifies the processed face embedding is meaningfully closer to the requested source identity than to the original target.
-- The image diagnostic saves and reopens its PNG, verifies dimensions, and separates swap timings from identity-validation timings. The regular user-facing processing path is unchanged.
-- Validated one actual 640 x 800 NCNN CPU face swap on an Android 15 4.01 GB emulator: source/output identity cosine 0.8226 versus target/output 0.0651; app PSS returned to about 118 MB.
-- Validated the normal VideoSwapper path with a 2-second, four-frame H.264 clip: MP4 finalized and decoded successfully (320 x 400, 2 fps, 4 frames). CPU-only emulator runtime was about 310 seconds; real-device performance remains unverified.
-- Added regression checks for image routing, identity comparison and margin, timing separation, and PNG round-trip validation. Total Python source regression suite: 44/44 passing.

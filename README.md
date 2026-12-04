@@ -12,7 +12,10 @@ Potara Face Fission is an Android on-device face-swapping application based on
   of the core face-processing pipeline. See
   [content-classification removal](docs/CONTENT_GATE_REMOVAL.md).
 - Kotlin/JNI compatibility seams remain so existing app paths keep their interfaces.
-- A baseline Android build and device regression run have **not yet been verified**.
+- CPU-only Debug and unsigned Release builds, 14 Kotlin tests, 50 Python regressions,
+  Android 15 emulator launch, and loopback HTTP API checks have been verified. Face-swap
+  image/video inference was validated on an emulator on 2026-12-03; **realme C71 validation
+  and physical-device memory/thermal measurements remain pending**.
 
 ## Build
 
@@ -23,8 +26,8 @@ Basic commands:
 
 ```sh
 cd work/android
-./gradlew :app:assembleDebug
-./gradlew :app:test
+./gradlew :app:assembleDebug -PcpuOnly=true
+./gradlew :app:testDebugUnitTest -PcpuOnly=true
 ```
 
 The standard native build requires JDK 17, Android SDK platform 35, build tools 34.0.0,
@@ -49,10 +52,9 @@ used. The upstream FaceFusion/OpenRAIL-AS licence carries use restrictions, incl
 a prohibition on using real people's likenesses without consent. Review that licence
 and every model's separate terms before use or redistribution.
 
-The upstream README identifies different terms for individual models: GPL-3.0 for
-`yoloface_8n`, Non-Commercial terms for `arcface_w600k_r50` and `inswapper_128`,
-ResearchRAIL for `hyperswap_1a_256`, and MIT for LivePortrait. Model weights are
-not bundled here. See [upstream attribution and licence notes](docs/UPSTREAM_SOURCE.md).
+The upstream README and FaceFusion model catalogue identify different terms for
+individual weights. There is no single blanket model licence; see the detailed
+[license audit](docs/LICENSE_AUDIT.md). Model weights are not bundled here.
 
 ## Project documentation
 
@@ -61,5 +63,7 @@ not bundled here. See [upstream attribution and licence notes](docs/UPSTREAM_SOU
 - [Content-classification removal](docs/CONTENT_GATE_REMOVAL.md)
 - [Build instructions](docs/BUILD_INSTRUCTIONS.md)
 - [Upstream source, attribution, and licensing](docs/UPSTREAM_SOURCE.md)
+- [License audit and model-specific terms](docs/LICENSE_AUDIT.md)
+- [Third-party attribution notice](NOTICE.md)
 - [Changelog](docs/CHANGELOG.md)
 - [Development escalation protocol](docs/ESCALATION_PROTOCOL.md)

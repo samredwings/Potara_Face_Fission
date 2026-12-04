@@ -9,11 +9,11 @@ import java.nio.ByteBuffer
 /**
  * Sampled frames straight out of the decoder, as BGR.
  *
- * A second opinion for the content gate, for files [android.media.MediaMetadataRetriever]
- * will not give frames for. The retriever is a convenience wrapper and returns null for
- * timestamps that MediaCodec decodes without complaint; this is the same
- * MediaExtractor + MediaCodec path [VideoSwapper] uses for the swap itself, so anything the
- * swapper can process, the gate can now sample.
+ * Explicit frame-decoding fallback for files/timestamps where
+ * [android.media.MediaMetadataRetriever] does not return a frame. The retriever is a
+ * convenience wrapper and can return null for timestamps MediaCodec decodes without
+ * complaint; this uses the same MediaExtractor + MediaCodec path as [VideoSwapper]. It is
+ * a decoder utility, not a content classifier.
  *
  * ⚠ It is a fallback, NOT a rescue. If the codec cannot configure the stream at all -- the
  * clip in work/assets is `video/mp4v-es` at 1366x2160, which is far outside that profile's

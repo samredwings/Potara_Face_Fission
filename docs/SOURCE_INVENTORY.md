@@ -10,10 +10,11 @@ commit `afe1467e4c50c05c401283caedd3795d9d2d88d1`.
 |---|---:|
 | Android/Gradle build configuration and scripts | 13 |
 | App assets | 3 |
-| Native C++ source and headers | 16 |
-| Kotlin application and UI source | 37 |
-| Android resources | 40 |
-| **Total** | **109** |
+| Native C++ source and headers (current) | 17 |
+| Kotlin application and UI source (current) | 38 |
+| Android resources (current) | 40 |
+| App assets (current) | 3 |
+| Tracked files under `work/android/` (current) | 127 |
 
 The import includes the Gradle wrapper, app manifest, Kotlin application, UI, JNI bridge,
 C++ pipeline, native build configuration, Android resources, and build/staging scripts.
@@ -69,3 +70,11 @@ The first implementation pass modifies:
 - `work/android/BUILDING.md`
 
 See [CONTENT_GATE_REMOVAL.md](CONTENT_GATE_REMOVAL.md) for the behavior-level change.
+
+## Current regression suites (2026-12-04)
+
+- Python source/behavior regression modules: 8 files, **50 tests**.
+- Kotlin/Robolectric behavior tests: 5 test classes, **14 tests**.
+- These test counts are separate from the original 109-file import snapshot; subsequent
+  native, UI, resource, build, and test additions account for the current 127 tracked
+  Android-project files.

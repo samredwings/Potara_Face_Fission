@@ -2,7 +2,7 @@
 # Model weights and converted binaries -- NEVER COMMIT THESE.
 #
 # yoloface_8n is GPL-3.0; arcface_w600k_r50 and inswapper_128 are Non-Commercial;
-# hyperswap_1a_256 is ResearchRAIL (see docs/model-audit.md).  The converted *_v79.bin
+# hyperswap_1a_256 is ResearchRAIL (see docs/LICENSE_AUDIT.md).  The converted *_v79.bin
 # context binaries are derived works of those weights and carry the same terms.
 # ---------------------------------------------------------------------------
 work/models/

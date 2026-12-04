@@ -76,19 +76,9 @@ class LiveEngine {
      */
     @Volatile var gateThreshold: Float = Float.NaN
     /**
-     * One check per this many MILLISECONDS of wall time.
-     *
-     * ⚠ Time, not frames, and the difference is the whole point. The first version sampled
-     * every 30 FRAMES, which is ~1.2 checks/second on the NPU and looks fine -- but the
-     * guarantee it actually makes is "one check per 30 frames", and on the ncnn backend a
-     * frame costs ~240-540 ms instead of ~40. The same constant would have left 8 to 16
-     * SECONDS of unchecked camera between samples on exactly the devices that are slowest,
-     * which is a gate that quietly weakens as the hardware gets worse.
-     *
-     * One second matches what inspectClip already promises for a file (analyse_video's
-     * SAMPLE_INTERVAL_US), so the app now makes ONE promise about unchecked footage
-     * regardless of path or backend. The cost is bounded the same way: 5.05 ms once a
-     * second on the NPU is 0.5% of a frame's budget.
+     * Legacy cadence for the native threshold argument retained in the JNI signature.
+     * ContentGate is inert and native checkContent returns ALLOW, so this poll currently
+     * performs no content screening and must not be represented as a safety control.
      */
     private val kGateIntervalMs = 1000L
     private var lastGateMs = 0L
@@ -180,7 +170,7 @@ class LiveEngine {
         if (running) return
         running = true
         windowStart = System.nanoTime(); windowFrames = 0
-        lastGateMs = 0L   // so this session gates its own first frame
+        lastGateMs = 0L   // reset legacy threshold-poll cadence for this session
         val e = Executors.newSingleThreadExecutor()
         exec = e
         val future = ProcessCameraProvider.getInstance(ctx)
@@ -347,9 +337,8 @@ class LiveEngine {
             // ONE call: planes in, swapped preview written into bmp's own pixels. The four
             // it replaced spent 23 of Live's 62 ms/frame moving bytes across JNI -- see
             // liveFrame in ffjni.cpp for what each of them was copying.
-            // Sample on the first frame of a session and every kGateIntervalMs after.
-            // lastGateMs is zeroed in start(), so the first frame always samples: a session
-            // that will be refused should be refused before it has shown anything.
+            // Preserve the old threshold-argument cadence for JNI compatibility. The current
+            // native classifier shim is inert; this does not inspect or refuse camera frames.
             // Read ONCE per frame. It is volatile and the caller may clear it at any
             // moment; testing it twice could hand liveFrame a buffer and then find no
             // recorder to give the result to, or the reverse.
@@ -382,10 +371,9 @@ class LiveEngine {
                 boxesOut,
             )
             msPump += (System.nanoTime() - t) / 1e6
-            // -2 refused, -3 could not measure. Both STOP the pump rather than skipping a
-            // frame: the next frame of a live feed is the same scene, so continuing would
-            // be a refusal that refuses nothing. Stopping also releases the camera, which
-            // is the honest signal that the feature declined to run.
+            // Legacy native status codes -2 (policy refusal) and -3 (measurement failure)
+            // stop the pump rather than recording a frame whose processing was declined.
+            // The current no-classifier native path does not emit -2 for content screening.
             if (faces == -2 || faces == -3) {
                 running = false
                 onShot(Shot(null, 0, fps, null,
@@ -397,9 +385,8 @@ class LiveEngine {
                 return
             }
 
-            // AFTER the error checks, so a refused or failed frame is never recorded. The
-            // gate stops the pump on a refusal, and the file must not contain the frame
-            // that caused it.
+            // AFTER the error checks, so a frame returned with a negative status is never
+            // recorded into the output clip.
             if (rec != null) recBuf?.let { rec.frame(it, w, h) }
 
             if (++nStat == 30) {

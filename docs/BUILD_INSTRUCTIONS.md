@@ -373,3 +373,21 @@ for the unsigned release output. No production signing key is available in this 
 
 
 Full `:app:lintDebug -PcpuOnly=true` now passes with **0 errors and 72 warnings**. Added Russian, Simplified Chinese and Traditional Chinese translations for the 34 previously missing string resources; no blanket lint suppression was used.
+
+
+## Current verification record (2026-12-04)
+
+- Python regression suite: **50/50**; Kotlin/Robolectric: **14/14**.
+- CPU-only Debug and unsigned Release APK assembly: successful. Full lint: **0 errors / 69
+  warnings** after deleting unused classifier string resources.
+- Stable package default is `com.facefusion.mobile`; explicit `-PdevBuild=true` selects
+  `com.facefusion.mobile.dev`. Both identities were checked with `aapt dump badging`.
+- Android 15 emulator: app launch and loopback API were exercised; through `adb forward`,
+  `GET /` returned HTTP 200 and chunked framing returned HTTP 400. LAN binding stayed off.
+- Image and video inference figures remain the 2026-12-03 4.01 GB emulator measurements
+  above. No realme C71 has been attached; physical memory, thermal and low-memory A/B are
+  still outstanding.
+- Final stable Debug SHA-256: `ca5d356f60aeb01795264508fbddb86a1ae14a4535638ab9e2f4b279bfe88d27`;
+  unsigned Release SHA-256: `f7943d4d51eb19a3c739296e5143917e5880569b8530304e8b10245a5584200a`.
+- The GitHub Actions workflow was added and its exact Gradle command passed locally; the
+  hosted workflow itself has not run yet.

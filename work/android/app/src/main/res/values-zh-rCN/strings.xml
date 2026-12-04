@@ -206,8 +206,6 @@
     <string name="model_landmarker">人脸关键点</string>
     <string name="model_recogniser">人脸识别</string>
     <string name="model_swapper">人脸替换</string>
-    <string name="model_content_checker">内容检查</string>
-    <string name="model_content_checker_quantised">内容检查（量化版）</string>
     <string name="model_enhancer">人脸增强</string>
     <string name="model_lip_syncer">口型同步</string>
     <string name="model_lip_syncer_256">口型同步 256</string>
@@ -300,7 +298,6 @@
     <string name="status_cancelled">已取消</string>
     <string name="status_loading_models">正在加载模型…</string>
     <string name="status_reading_source">正在读取源人脸…</string>
-    <string name="status_content_check">内容检查…</string>
     <string name="status_swapping">正在换脸…</string>
     <string name="status_done">完成 - %1$d KB</string>
     <string name="status_failed">失败：%1$s</string>

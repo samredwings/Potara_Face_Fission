@@ -80,10 +80,9 @@ object NativePipe {
     /**
      * Tiers to skip at the next [init], comma-separated; "" clears.
      *
-     * ⚠ Pushed rather than passed for the same reason the content gate enumerates its
-     * paths: there are four callers of [init] and a per-call argument is a list something
-     * can be left out of. Set it once, from [ModelPaths.apply], and no future path can
-     * forget it.
+     * Pushed rather than passed because there are multiple [init] callers. The central
+     * [ModelPaths.apply] setup installs this list before each pipeline initialization, so a
+     * new UI/API/self-test entry point cannot silently omit the device's rejected tiers.
      */
     /**
      * Frames between real face detections; 0 detects every frame.

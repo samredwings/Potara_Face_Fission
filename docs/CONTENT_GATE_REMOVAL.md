@@ -54,9 +54,9 @@ whose likeness is processed. See [UPSTREAM_SOURCE.md](UPSTREAM_SOURCE.md).
 - `ApiServer` no longer runs classifier checks or emits classifier-specific HTTP 403 responses
   for source, still, or video uploads. Image decoding, native face detection, no-face errors,
   model checks, and pipeline serialization remain in place.
-- The `ContentGate.kt` file remains intentionally present because `app/build.gradle.kts` uses
-  its presence to retain the stable application ID and release label. It is an inert shim, not
-  a processing dependency.
+- The `ContentGate.kt` file remains as an inert source/JNI compatibility shim. Stable app
+  identity is now the default Gradle configuration; `-PdevBuild=true` explicitly selects the
+  developer package identity and is no longer inferred from this file's presence.
 
 ### Compatibility seams retained
 
@@ -69,25 +69,29 @@ whose likeness is processed. See [UPSTREAM_SOURCE.md](UPSTREAM_SOURCE.md).
 
 ## Verification status
 
-**Status:** Classifier-removal call-site cleanup is applied and Kotlin compilation is verified;
-full native/APK and device verification remain blocked on missing proprietary/build inputs.
+**Status as of 2026-12-04:** the classifier is absent from runtime call sites; the
+`ContentGate.kt` and native `checkContent` surfaces are inert compatibility seams.
+CPU-only native/APK verification and emulator inference have now completed. This does not
+constitute a realme C71 result or license approval.
 
-Verified on the remote Android build host on 2026-11-29:
+Verified:
 
-- Four Python source-regression checks pass: no classifier calls in `MainActivity` or
-  `ApiServer`, no preview classifier callback, and the retained `ContentGate` shim returns
-  ALLOW without reading image pixels.
-- `./gradlew :app:compileDebugKotlin -x qnnStage --no-daemon` succeeds.
-- `./gradlew :app:test -x qnnStage --no-daemon` succeeds; Gradle reports no Kotlin/Java unit
-  test sources for either build variant.
+- **50/50 Python regression tests** and **14 Kotlin/Robolectric tests** pass.
+- CPU-only Debug and unsigned Release APK assembly pass; full Android lint has **0 errors**
+  and 69 warnings.
+- Android 15 emulator: `libffnative.so` loaded, app launch remained crash-free, and the
+  loopback API returned 200 for the web UI and 400 for unsupported chunked framing.
+- 2026-12-03 emulator inference: one 640x800 still swap produced source/output cosine
+  0.8226 versus target/output 0.0651; a four-frame H.264 video finalized and decoded.
 
-Still blocked or not run:
+Still not verified:
 
-- Full C++/JNI compilation and APK assembly: `:app:qnnStage` fails because the QAIRT/QNN SDK
-  header `QnnBackend.h` is absent. The build asks for `QNN_SDK_ROOT` pointing at an extracted
-  QAIRT SDK. Android CMake 3.22.1 is also not installed on this host.
-- Installation and runtime tests on a QNN device or emulator.
-- Image, video, batch, remote API, and live-camera end-to-end regression tests.
+- Realme C71 image/video inference, low-memory on/off A/B, peak RSS and thermal throttling.
+- Physical-device batch/live/camera-permission QA and the full edge-case matrix.
+- QNN runtime execution, signed release delivery, or redistribution rights for every model.
+
+Historical verification notes below describe the original 2026-11-29 environment and should
+not be read as the current build status.
 
 Run the commands in [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md), then follow the
 acceptance matrix in [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).
