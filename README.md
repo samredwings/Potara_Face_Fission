@@ -12,7 +12,7 @@ Potara Face Fission is an Android on-device face-swapping application based on
   of the core face-processing pipeline. See
   [content-classification removal](docs/CONTENT_GATE_REMOVAL.md).
 - Kotlin/JNI compatibility seams remain so existing app paths keep their interfaces.
-- CPU-only Debug and unsigned Release builds, 14 Kotlin tests, 51 Python regressions,
+- CPU-only Debug and unsigned Release builds, 14 Kotlin tests, 52 Python regressions,
   Android 15 emulator launch, and loopback HTTP API checks have been verified. Face-swap
   image/video inference was validated on an emulator on 2026-12-03; **realme C71 validation
   and physical-device memory/thermal measurements remain pending**.
