@@ -63,8 +63,9 @@ without permission. The BFS LoRA card itself lists MIT, while the Qwen Image 2.1
 optional Viggle turbo LoRA are stated to be under the Qwen Research License (non-commercial).
 A permissive LoRA licence does not override the base-model terms. Hosted use transmits user
 images to Hugging Face and requires informed, explicit consent; see the in-app warning and
-`BfsHosted` preflight. The Space/runtime is not revision-pinned, so re-check its terms and
-compatibility before release.
+`BfsHosted` preflight. The Space is pinned at Hub revision `eae055aaafa6f4f0c0bea9b1e02975c3f2882092`;
+preflight fails closed before copying/uploading images if the public revision changes. Review
+its source and terms, then update the pin deliberately rather than following `main` silently.
 
 Sources:
 

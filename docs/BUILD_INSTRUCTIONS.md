@@ -387,8 +387,9 @@ Full `:app:lintDebug -PcpuOnly=true` now passes with **0 errors and 72 warnings*
 - Image and video inference figures remain the 2026-12-03 4.01 GB emulator measurements
   above. No realme C71 has been attached; physical memory, thermal and low-memory A/B are
   still outstanding.
-- Final stable Debug SHA-256: `2b2e4d8f4815d0038206b1e04165105980b6973416e318ce87b54fcfbfe7b562`;
-  unsigned Release SHA-256: `64caf8770f1114255dbba2aa69cbf830679ec9e4b85a7153d4222436353c67f0`.
+- Final stable Debug SHA-256: `34fde14bb588d8a55983fe9874dc74b6bf9c4665da3e7bf4a552d07ca162f39e`;
+  unsigned Release SHA-256: `2889f146cc26ffdde94c49730711cebd7e58e52d4d2a364ed266ba7b3cf86284`.
+- Hosted BFS preflight now checks the Hugging Face Hub commit SHA `eae055aaafa6f4f0c0bea9b1e02975c3f2882092` before `/config` or image copies; changed revisions fail closed before upload.
 - The GitHub Actions workflow was added and its exact Gradle command passed locally; the
-  hosted workflow itself has not run yet. The final APK was reinstalled/launched after the manifest fix and remained foregrounded for 25 s; idle PSS 94,140 KiB / RSS 197,896 KiB. The AndroidManifest API comment now accurately
+  hosted workflow itself has not run yet. The final APK was reinstalled/launched after the manifest fix and remained foregrounded for 25 s; idle PSS 94,706 KiB / RSS 197,684 KiB. The AndroidManifest API comment now accurately
   states that exported=false is not socket authentication; no bearer token is implemented.

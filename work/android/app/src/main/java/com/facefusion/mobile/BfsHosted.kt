@@ -21,6 +21,9 @@ internal object BfsHosted {
     private const val BASE = "https://hugging-apps-bfs-best-face-swap.hf.space"
     private const val BASE_HOST = "hugging-apps-bfs-best-face-swap.hf.space"
     private const val SPACE_ID = "hugging-apps/bfs-best-face-swap"
+    // Queried from the official Hub Space metadata on 2026-12-04. Fail closed on any
+    // deployment change until its code, model terms and Gradio schema have been reviewed.
+    private const val EXPECTED_SPACE_REVISION = "eae055aaafa6f4f0c0bea9b1e02975c3f2882092"
     private const val MAX_RESPONSE_BYTES = 1024L * 1024L
     private const val MAX_EVENT_STREAM_BYTES = 2L * 1024L * 1024L
     private const val MAX_IMAGE_BYTES = 40L * 1024L * 1024L
@@ -93,12 +96,32 @@ internal object BfsHosted {
     }
 
     /**
-     * The public Space can be updated independently of this APK. Confirm its identity,
-     * Gradio API prefix, ordered inputs, output shapes, and the two values we submit before
-     * creating temporary upload copies or transmitting either photo.
+     * The public Space can be updated independently of this APK. First enforce the pinned
+     * Hub commit, then confirm its identity, Gradio API prefix, ordered inputs, output shapes
+     * and submitted values before creating temporary copies or transmitting either photo.
      */
     private fun verifyApiContract(isCancelled: () -> Boolean) {
         checkNotCancelled(isCancelled)
+        val hub = openHubRevision()
+        val hubBody = try {
+            hub.readResponse(isCancelled)
+        } finally {
+            hub.disconnect()
+        }
+        checkNotCancelled(isCancelled)
+        val hubMetadata = try {
+            JSONObject(hubBody)
+        } catch (_: Exception) {
+            incompatibleContract("The Hub Space metadata was not valid JSON.")
+        }
+        val actualRevision = hubMetadata.optString("sha")
+        if (actualRevision != EXPECTED_SPACE_REVISION) {
+            incompatibleContract(
+                "The hosted Space revision changed (expected $EXPECTED_SPACE_REVISION, got $actualRevision). " +
+                    "Review the new source and model terms before updating the app pin."
+            )
+        }
+
         val connection = open("/config", "GET")
         val body = try {
             connection.readResponse(isCancelled)
@@ -297,6 +320,16 @@ internal object BfsHosted {
         .put("mime_type", "image/jpeg")
         .put("is_stream", false)
         .put("meta", JSONObject().put("_type", "gradio.FileData"))
+
+    private fun openHubRevision(): HttpURLConnection =
+        (URL("https://huggingface.co/api/spaces/$SPACE_ID").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = false
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "Potara-Face-Fission/optional-BFS")
+        }
 
     private fun open(path: String, method: String): HttpURLConnection =
         (URL(BASE + path).openConnection() as HttpURLConnection).apply {

@@ -16,6 +16,15 @@ class HostedBfsSafetyTests(unittest.TestCase):
         self.assertLess(swap_body.index("verifyApiContract(isCancelled)"), swap_body.index("contentResolver.openInputStream"))
         self.assertLess(swap_body.index("verifyApiContract(isCancelled)"), swap_body.index("upload(reference, targetFile, isCancelled)"))
 
+    def test_space_revision_is_pinned_and_checked_before_config_or_upload(self):
+        self.assertIn('EXPECTED_SPACE_REVISION = "eae055aaafa6f4f0c0bea9b1e02975c3f2882092"', self.code)
+        preflight = self.code.split("private fun verifyApiContract", 1)[1].split("private fun hasChoice", 1)[0]
+        self.assertLess(preflight.index("openHubRevision()"), preflight.index('open("/config", "GET")'))
+        self.assertIn('optString("sha")', preflight)
+        self.assertIn('actualRevision != EXPECTED_SPACE_REVISION', preflight)
+        swap_body = self.code.split("suspend fun swap(", 1)[1].split("private fun verifyApiContract", 1)[0]
+        self.assertLess(swap_body.index("verifyApiContract(isCancelled)"), swap_body.index("contentResolver.openInputStream"))
+
     def test_service_contract_requires_expected_space_and_gradio_api_prefix(self):
         self.assertIn('private const val SPACE_ID = "hugging-apps/bfs-best-face-swap"', self.code)
         self.assertIn('config.optString("space_id") != SPACE_ID', self.code)
