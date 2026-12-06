@@ -11,19 +11,19 @@ class HostedBfsSafetyTests(unittest.TestCase):
         cls.code = SOURCE.read_text(encoding="utf-8")
 
     def test_service_contract_is_checked_before_any_photo_copy_or_upload(self):
-        self.assertIn("verifyApiContract(isCancelled)", self.code)
+        self.assertIn("verifyApiContract(token, isCancelled)", self.code)
         swap_body = self.code.split("suspend fun swap(", 1)[1].split("private fun upload(", 1)[0]
-        self.assertLess(swap_body.index("verifyApiContract(isCancelled)"), swap_body.index("contentResolver.openInputStream"))
-        self.assertLess(swap_body.index("verifyApiContract(isCancelled)"), swap_body.index("upload(reference, targetFile, isCancelled)"))
+        self.assertLess(swap_body.index("verifyApiContract(token, isCancelled)"), swap_body.index("contentResolver.openInputStream"))
+        self.assertLess(swap_body.index("verifyApiContract(token, isCancelled)"), swap_body.index("upload(reference, targetFile, token, isCancelled)"))
 
     def test_space_revision_is_pinned_and_checked_before_config_or_upload(self):
         self.assertIn('EXPECTED_SPACE_REVISION = "eae055aaafa6f4f0c0bea9b1e02975c3f2882092"', self.code)
         preflight = self.code.split("private fun verifyApiContract", 1)[1].split("private fun hasChoice", 1)[0]
-        self.assertLess(preflight.index("openHubRevision()"), preflight.index('open("/config", "GET")'))
+        self.assertLess(preflight.index("openHubRevision(token)"), preflight.index('open("/config", "GET", token)'))
         self.assertIn('optString("sha")', preflight)
         self.assertIn('actualRevision != EXPECTED_SPACE_REVISION', preflight)
         swap_body = self.code.split("suspend fun swap(", 1)[1].split("private fun verifyApiContract", 1)[0]
-        self.assertLess(swap_body.index("verifyApiContract(isCancelled)"), swap_body.index("contentResolver.openInputStream"))
+        self.assertLess(swap_body.index("verifyApiContract(token, isCancelled)"), swap_body.index("contentResolver.openInputStream"))
 
     def test_service_contract_requires_expected_space_and_gradio_api_prefix(self):
         self.assertIn('private const val SPACE_ID = "hugging-apps/bfs-best-face-swap"', self.code)
@@ -41,7 +41,7 @@ class HostedBfsSafetyTests(unittest.TestCase):
     def test_service_contract_config_fetch_uses_the_existing_bounded_response_reader(self):
         self.assertIn('private const val MAX_RESPONSE_BYTES = 1024L * 1024L', self.code)
         preflight = self.code.split("private fun verifyApiContract", 1)[1].split("private fun hasChoice", 1)[0]
-        self.assertIn('open("/config", "GET")', preflight)
+        self.assertIn('open("/config", "GET", token)', preflight)
         self.assertIn('connection.readResponse(isCancelled)', preflight)
 
     def test_service_contract_checks_the_values_sent_by_the_android_client(self):
@@ -53,7 +53,7 @@ class HostedBfsSafetyTests(unittest.TestCase):
         self.assertNotIn("input.copyTo(it)", self.code)
 
     def test_upload_copy_checks_cancellation_and_size_limit(self):
-        self.assertIn("upload(reference, targetFile, isCancelled)", self.code)
+        self.assertIn("upload(reference, targetFile, token, isCancelled)", self.code)
         self.assertIn("copyBounded(input, output, MAX_IMAGE_BYTES, isCancelled)", self.code)
 
     def test_result_download_is_stream_bounded_not_read_all_at_once(self):
@@ -78,8 +78,8 @@ class HostedBfsSafetyTests(unittest.TestCase):
 
     def test_all_gradio_connections_disable_redirects(self):
         self.assertIn("instanceFollowRedirects = false", self.code)
-        self.assertIn("private fun open(path: String, method: String)", self.code)
-        open_body = self.code.split("private fun open(path: String, method: String)", 1)[1].split("private fun HttpURLConnection.readResponse", 1)[0]
+        self.assertIn("private fun open(path: String, method: String, token: String?)", self.code)
+        open_body = self.code.split("private fun open(path: String, method: String, token: String?)", 1)[1].split("private fun HttpURLConnection.readResponse", 1)[0]
         self.assertIn("instanceFollowRedirects = false", open_body)
 
     def test_http_connections_are_disconnected(self):

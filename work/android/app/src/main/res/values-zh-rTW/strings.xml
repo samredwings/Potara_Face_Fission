@@ -250,6 +250,14 @@
     <string name="set_runtime_force_gpu">ncnn</string>
     <string name="set_runtime_forced">已強制為 %1$s。這是測試用的開關：它會重新啟動處理流程，另一套執行方式的模型需要另外下載。</string>
 
+    <string name="set_hf_title">Hugging Face Spaces 存取權限</string>
+    <string name="set_hf_body">選填。如果託管的 Space 需要登入或存取受限，請新增具有讀取權限的 Hugging Face 權杖。權杖會由 Android Keystore 加密，且只透過 HTTPS 傳送至 Hugging Face。</string>
+    <string name="set_hf_token_label">Hugging Face 存取權杖</string>
+    <string name="set_hf_token_saved">權杖已安全儲存在此裝置。</string>
+    <string name="set_hf_token_missing">尚未儲存個人權杖。公開 Space 仍可在沒有權杖的情況下使用。</string>
+    <string name="set_hf_save">儲存權杖</string>
+    <string name="set_hf_save_failed">無法儲存權杖。請檢查權杖與裝置安全儲存空間。</string>
+    <string name="set_hf_remove">移除權杖</string>
     <string name="set_remote_api">遠端 API</string>
     <string name="set_api_title">在電腦上使用</string>
     <string name="set_api_body">開啟這個開關，然後在電腦的瀏覽器中開啟下面的位址。所有處理仍然在這支手機上進行。</string>

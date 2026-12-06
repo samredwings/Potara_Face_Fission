@@ -253,6 +253,14 @@
     <string name="set_runtime_force_gpu">ncnn</string>
     <string name="set_runtime_forced">Принудительно: %1$s. Это средство для тестирования: оно перезапускает конвейер, а модели другой среды выполнения загружаются отдельно.</string>
 
+    <string name="set_hf_title">Доступ к Hugging Face Spaces</string>
+    <string name="set_hf_body">Необязательно. Добавьте токен Hugging Face с правом чтения, если Space требует входа или доступ ограничен. Токен шифруется Android Keystore и отправляется только в Hugging Face по HTTPS.</string>
+    <string name="set_hf_token_label">Токен доступа Hugging Face</string>
+    <string name="set_hf_token_saved">Токен безопасно сохранён на этом устройстве.</string>
+    <string name="set_hf_token_missing">Личный токен не сохранён. Публичный Space может работать и без него.</string>
+    <string name="set_hf_save">Сохранить токен</string>
+    <string name="set_hf_save_failed">Не удалось сохранить токен. Проверьте токен и защищённое хранилище устройства.</string>
+    <string name="set_hf_remove">Удалить токен</string>
     <string name="set_remote_api">Удалённый API</string>
     <string name="set_api_title">Использовать с компьютера</string>
     <string name="set_api_body">Включите это и откройте адрес ниже в браузере на компьютере. Всё по-прежнему выполняется на этом телефоне.</string>

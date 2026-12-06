@@ -1,3 +1,8 @@
+## 0.9.41-mic-debug (versionCode 118)
+
+- Added an optional personal Hugging Face access token for hosted BFS Spaces. The token is encrypted at rest with Android Keystore, masked in Settings, and sent as a Bearer token only to the pinned Hugging Face Hub/Space HTTPS hosts.
+- Added save/remove controls and translated the HF access settings into Russian and Simplified/Traditional Chinese. Public Space access remains usable without a personal token.
+
 ## 0.9.41-mic-debug (versionCode 117)
 
 - Added a Live-screen gallery-video shortcut that opens the existing full-resolution per-frame video face-swap workflow.

@@ -306,6 +306,14 @@
     <string name="set_runtime_forced">Forced to %1$s. A testing control: it restarts the pipeline, and the other runtime\'s models are a separate download.</string>
 
     <!-- ==================================================== settings: remote API -->
+    <string name="set_hf_title">Hugging Face Spaces access</string>
+    <string name="set_hf_body">Optional. Add a Hugging Face read token if the hosted Space requires sign-in or access is restricted. It is encrypted with Android Keystore and sent only to Hugging Face over HTTPS.</string>
+    <string name="set_hf_token_label">Hugging Face access token</string>
+    <string name="set_hf_token_saved">A token is saved securely on this device.</string>
+    <string name="set_hf_token_missing">No personal token saved. Public Space access can still work without one.</string>
+    <string name="set_hf_save">Save token</string>
+    <string name="set_hf_save_failed">Could not save token. Check the token and device security storage.</string>
+    <string name="set_hf_remove">Remove token</string>
     <string name="set_remote_api">Remote API</string>
     <string name="set_api_title">Use from a computer</string>
     <string name="set_api_body">Turn this on and open the address below in a browser on your computer. Everything still runs on this phone.</string>

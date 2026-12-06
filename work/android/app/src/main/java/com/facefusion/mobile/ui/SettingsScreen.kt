@@ -16,6 +16,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.facefusion.mobile.ApiService
@@ -154,6 +157,9 @@ fun SettingsScreen(
     onApiLan: (Boolean) -> Unit,
     /** Assemble the report and hand it to a share target. */
     onShareBugReport: () -> Unit,
+    hfTokenConfigured: Boolean = false,
+    onSaveHfToken: (String) -> Boolean = { false },
+    onClearHfToken: () -> Unit = {},
     /** "" | "qnn" | "ncnn" -- which runtime the user has pinned, "" being automatic. */
     forcedBackend: String = "",
     /**
@@ -187,6 +193,9 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     var confirming by remember { mutableStateOf<ModelRow?>(null) }
+    var hfTokenInput by rememberSaveable { mutableStateOf("") }
+    var hfTokenMessage by rememberSaveable { mutableStateOf("") }
+    val hfTokenSaveFailed = stringResource(R.string.set_hf_save_failed)
 
     // SUB-TABS. This screen had grown to six sections in one scroll -- the model inventory,
     // the device panel, the runtime picker, the API, the supported-device table and the
@@ -599,6 +608,23 @@ fun SettingsScreen(
         // Reads ApiService's state directly, the way the download overlay reads
         // ModelDownload's: the service owns it, and threading it through the Activity would
         // only add a copy that can be stale.
+        Caption(stringResource(R.string.set_hf_title))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.set_hf_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(value = hfTokenInput, onValueChange = { hfTokenInput = it; hfTokenMessage = "" }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.set_hf_token_label)) }, placeholder = { Text("hf_…") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                Text(stringResource(if (hfTokenConfigured) R.string.set_hf_token_saved else R.string.set_hf_token_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (hfTokenMessage.isNotEmpty()) Text(hfTokenMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = hfTokenInput.startsWith("hf_") && hfTokenInput.length >= 12 && hfTokenInput.none(Char::isWhitespace), onClick = {
+                        if (onSaveHfToken(hfTokenInput.trim())) { hfTokenInput = ""; hfTokenMessage = "" } else hfTokenMessage = hfTokenSaveFailed
+                    }) { Text(stringResource(R.string.set_hf_save)) }
+                    if (hfTokenConfigured) OutlinedButton(onClick = { onClearHfToken(); hfTokenInput = ""; hfTokenMessage = "" }) { Text(stringResource(R.string.set_hf_remove)) }
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+
         Caption(stringResource(R.string.set_remote_api))
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

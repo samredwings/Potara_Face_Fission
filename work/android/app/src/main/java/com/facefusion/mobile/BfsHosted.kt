@@ -41,6 +41,7 @@ internal object BfsHosted {
         referenceUri: Uri,
         target: Bitmap,
         workDir: File,
+        hfToken: String? = null,
         onStatus: (String) -> Unit,
         isCancelled: () -> Boolean,
     ): Bitmap = withContext(Dispatchers.IO) {
@@ -52,7 +53,8 @@ internal object BfsHosted {
         try {
             checkActive()
             onStatus("Checking hosted BFS service compatibility…")
-            verifyApiContract(isCancelled)
+            val token = hfToken?.trim()?.takeIf { it.isNotEmpty() }
+            verifyApiContract(token, isCancelled)
             checkActive()
             val source = contentResolver.openInputStream(referenceUri)
                 ?: error("cannot read the selected source photo")
@@ -71,7 +73,7 @@ internal object BfsHosted {
             checkActive()
             onStatus("Uploading photos to Hugging Face… 0%")
             var lastUploadPercent = -1
-            val paths = upload(reference, targetFile, isCancelled) { sent, total ->
+            val paths = upload(reference, targetFile, token, isCancelled) { sent, total ->
                 val percent = if (total <= 0L) 100 else (sent * 100 / total).toInt()
                 if (percent != lastUploadPercent) {
                     lastUploadPercent = percent
@@ -80,7 +82,7 @@ internal object BfsHosted {
             }
             checkActive()
             onStatus("Running BFS on Hugging Face GPU…")
-            val resultUrl = runJob(paths[0], paths[1], isCancelled)
+            val resultUrl = runJob(paths[0], paths[1], token, isCancelled)
             checkActive()
             onStatus("Downloading BFS result…")
             val resultConnection = URL(resultUrl).openConnection() as HttpURLConnection
@@ -88,6 +90,7 @@ internal object BfsHosted {
                 resultConnection.instanceFollowRedirects = false
                 resultConnection.connectTimeout = 30_000
                 resultConnection.readTimeout = 90_000
+                token?.let { resultConnection.setRequestProperty("Authorization", "Bearer $it") }
                 require(resultConnection.responseCode in 200..299) {
                     "BFS result download failed: HTTP ${resultConnection.responseCode}"
                 }
@@ -107,9 +110,9 @@ internal object BfsHosted {
      * Hub commit, then confirm its identity, Gradio API prefix, ordered inputs, output shapes
      * and submitted values before creating temporary copies or transmitting either photo.
      */
-    private fun verifyApiContract(isCancelled: () -> Boolean) {
+    private fun verifyApiContract(token: String?, isCancelled: () -> Boolean) {
         checkNotCancelled(isCancelled)
-        val hub = openHubRevision()
+        val hub = openHubRevision(token)
         val hubBody = try {
             hub.readResponse(isCancelled)
         } finally {
@@ -129,7 +132,7 @@ internal object BfsHosted {
             )
         }
 
-        val connection = open("/config", "GET")
+        val connection = open("/config", "GET", token)
         val body = try {
             connection.readResponse(isCancelled)
         } finally {
@@ -225,13 +228,14 @@ internal object BfsHosted {
     private fun upload(
         reference: File,
         target: File,
+        token: String?,
         isCancelled: () -> Boolean,
         onUploadProgress: (Long, Long) -> Unit = { _, _ -> },
     ): List<String> {
         val boundary = "----PotaraBfs${UUID.randomUUID()}"
         val totalUploadBytes = reference.length() + target.length()
         var uploadedBytes = 0L
-        val connection = open("/gradio_api/upload", "POST").apply {
+        val connection = open("/gradio_api/upload", "POST", token).apply {
             doOutput = true
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             setRequestProperty("Accept", "application/json")
@@ -265,6 +269,7 @@ internal object BfsHosted {
     private fun runJob(
         referencePath: String,
         targetPath: String,
+        token: String?,
         isCancelled: () -> Boolean,
     ): String {
         val prompt = "head_swap: start with <image1> as the base image, keeping its lighting, environment, and background. remove the head from <image1> completely and replace it with the head from <image2>, strictly preserving the hair, eye color, nose structure from <image2>. copy the direction of the eye, head rotation, micro expressions from <image1>, high quality, sharp details, 4k"
@@ -280,7 +285,7 @@ internal object BfsHosted {
             put(prompt)
         }
         val body = JSONObject().put("data", data).toString().toByteArray(Charsets.UTF_8)
-        val submit = open("/gradio_api/call/face_swap", "POST").apply {
+        val submit = open("/gradio_api/call/face_swap", "POST", token).apply {
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
@@ -295,7 +300,7 @@ internal object BfsHosted {
         } finally {
             submit.disconnect()
         }
-        val events = open("/gradio_api/call/face_swap/$eventId", "GET").apply {
+        val events = open("/gradio_api/call/face_swap/$eventId", "GET", token).apply {
             setRequestProperty("Accept", "text/event-stream")
             readTimeout = 300_000
         }
@@ -338,7 +343,7 @@ internal object BfsHosted {
         .put("is_stream", false)
         .put("meta", JSONObject().put("_type", "gradio.FileData"))
 
-    private fun openHubRevision(): HttpURLConnection =
+    private fun openHubRevision(token: String?): HttpURLConnection =
         (URL("https://huggingface.co/api/spaces/$SPACE_ID").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             instanceFollowRedirects = false
@@ -346,15 +351,17 @@ internal object BfsHosted {
             readTimeout = 15_000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "Potara-Face-Fission/optional-BFS")
+            token?.let { setRequestProperty("Authorization", "Bearer $it") }
         }
 
-    private fun open(path: String, method: String): HttpURLConnection =
+    private fun open(path: String, method: String, token: String?): HttpURLConnection =
         (URL(BASE + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             instanceFollowRedirects = false
             connectTimeout = 30_000
             readTimeout = 90_000
             setRequestProperty("User-Agent", "Potara-Face-Fission/optional-BFS")
+            token?.let { setRequestProperty("Authorization", "Bearer $it") }
         }
 
     private fun HttpURLConnection.readResponse(isCancelled: () -> Boolean): String {
@@ -362,8 +369,13 @@ internal object BfsHosted {
         val text = response?.use { input ->
             readBounded(input, MAX_RESPONSE_BYTES, isCancelled, allowEmpty = true).toString(Charsets.UTF_8)
         }.orEmpty()
+        val authHint = when (responseCode) {
+            401 -> " (authentication required: check the saved HF token)"
+            403 -> " (the HF token does not have access to this Space)"
+            else -> ""
+        }
         check(responseCode in 200..299) {
-            "Hugging Face HTTP $responseCode" +
+            "Hugging Face HTTP $responseCode$authHint" +
                 if (text.isBlank()) "" else ": ${text.take(300)}"
         }
         return text

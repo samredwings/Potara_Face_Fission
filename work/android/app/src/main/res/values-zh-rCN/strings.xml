@@ -247,6 +247,14 @@
     <string name="set_runtime_force_gpu">ncnn</string>
     <string name="set_runtime_forced">已强制为 %1$s。这是测试用的开关：它会重启处理流程，另一套运行方式的模型需要单独下载。</string>
 
+    <string name="set_hf_title">Hugging Face Spaces 访问权限</string>
+    <string name="set_hf_body">可选。如果托管 Space 需要登录或访问受限，请添加具有读取权限的 Hugging Face 令牌。令牌由 Android Keystore 加密，并且只通过 HTTPS 发送到 Hugging Face。</string>
+    <string name="set_hf_token_label">Hugging Face 访问令牌</string>
+    <string name="set_hf_token_saved">令牌已安全保存在此设备上。</string>
+    <string name="set_hf_token_missing">尚未保存个人令牌。公开 Space 仍可在没有令牌的情况下使用。</string>
+    <string name="set_hf_save">保存令牌</string>
+    <string name="set_hf_save_failed">无法保存令牌。请检查令牌和设备安全存储。</string>
+    <string name="set_hf_remove">删除令牌</string>
     <string name="set_remote_api">远程 API</string>
     <string name="set_api_title">在电脑上使用</string>
     <string name="set_api_body">打开此开关，然后在电脑的浏览器中访问下面的地址。所有处理仍然在这台手机上进行。</string>

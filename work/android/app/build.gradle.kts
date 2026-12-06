@@ -499,7 +499,7 @@ android {
         // 115 = models can download from hf-mirror.com (issue #18).
         // 116 = hosted BFS releases any warm local native pipeline first; historical
         //        low-memory exit reports now include Android-recorded PSS and RSS.
-        versionCode = 117
+        versionCode = 118
         versionName = "0.9.41$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "facefusion-mobile-$versionName")
         manifestPlaceholders["appLabel"] = appLabel

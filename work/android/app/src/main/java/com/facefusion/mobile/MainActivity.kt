@@ -184,6 +184,7 @@ class MainActivity : ComponentActivity() {
      */
     private var opts by mutableStateOf(SwapOptions())
     private var downloadSource by mutableStateOf(ModelDownload.SOURCE_HF)
+    private var hfTokenConfigured by mutableStateOf(false)
     private var openCard by mutableStateOf("")
 
     private var statusText by mutableStateOf("")
@@ -1550,6 +1551,7 @@ class MainActivity : ComponentActivity() {
         ncnnGpu = ModelPaths.ncnnGpu(this)
         lowMemory = ModelPaths.lowMemory(this)
         downloadSource = ModelDownload.loadSource(this)
+        hfTokenConfigured = HfTokenStore.hasToken(this)
         // Restore the manual theme choice (if any) BEFORE the first composition, so a
         // pinned dark mode does not flash the light scheme on launch.
         darkTheme = ThemePrefs.load(this)
@@ -2106,6 +2108,16 @@ class MainActivity : ComponentActivity() {
                                 onApiToggle = ::toggleApi,
                                 onApiLan = ::setApiLan,
                                 onShareBugReport = { shareBugReport() },
+                                hfTokenConfigured = hfTokenConfigured,
+                                onSaveHfToken = { token ->
+                                    runCatching { HfTokenStore.save(this@MainActivity, token) }
+                                        .onSuccess { hfTokenConfigured = true }
+                                        .isSuccess
+                                },
+                                onClearHfToken = {
+                                    HfTokenStore.clear(this@MainActivity)
+                                    hfTokenConfigured = false
+                                },
                                 forcedBackend = forcedBackend,
                                 // null in a QNN-only build, which is what hides the
                                 // control rather than drawing a dead one.
@@ -4342,12 +4354,16 @@ class MainActivity : ComponentActivity() {
                 appendLog("BFS not started: local pipeline did not become idle")
                 return@launch
             }
+            val hfToken = withContext(Dispatchers.IO) {
+                HfTokenStore.load(this@MainActivity)
+            }
             val result = runCatching {
                 BfsHosted.swap(
                     contentResolver = contentResolver,
                     referenceUri = faceUri,
                     target = photo,
                     workDir = cacheDir,
+                    hfToken = hfToken,
                     onStatus = { status = it },
                     isCancelled = { cancelRequested },
                 )
