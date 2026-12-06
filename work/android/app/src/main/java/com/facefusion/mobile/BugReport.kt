@@ -88,6 +88,7 @@ object BugReport {
             // status carries the SIGNAL for a native crash and the exit code otherwise: it
             // is the field that says SIGSEGV rather than merely "it crashed".
             if (i.status != 0) sb.append(" status=").append(i.status)
+            sb.append(formatExitMemory(i.pss, i.rss))
             i.description?.let { if (it.isNotBlank()) sb.append("  ").append(it) }
             sb.appendLine()
             if (i.reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
@@ -100,6 +101,12 @@ object BugReport {
 
     private fun stamp(millis: Long) =
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(millis))
+
+    /** Format memory values from ApplicationExitInfo, whose counters are reported in kB. */
+    internal fun formatExitMemory(pssKb: Long, rssKb: Long): String = buildString {
+        if (pssKb > 0L) append(" pss=").append(pssKb).append("kB")
+        if (rssKb > 0L) append(" rss=").append(rssKb).append("kB")
+    }
 
     private fun reasonName(reason: Int) = when (reason) {
         ApplicationExitInfo.REASON_ANR -> "ANR"

@@ -497,7 +497,9 @@ android {
         // 114 = 0.9.40 as released: the same content as 112, numbered above 113 so it
         // installs over the one phone that had it.
         // 115 = models can download from hf-mirror.com (issue #18).
-        versionCode = 115
+        // 116 = hosted BFS releases any warm local native pipeline first; historical
+        //        low-memory exit reports now include Android-recorded PSS and RSS.
+        versionCode = 116
         versionName = "0.9.41$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "facefusion-mobile-$versionName")
         manifestPlaceholders["appLabel"] = appLabel

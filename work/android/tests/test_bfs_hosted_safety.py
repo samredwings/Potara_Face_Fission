@@ -86,5 +86,31 @@ class HostedBfsSafetyTests(unittest.TestCase):
         self.assertGreaterEqual(self.code.count("disconnect()"), 4)
 
 
+class HostedBfsMemoryLifecycleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.main = (Path(__file__).parents[1] /
+                    "app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
+        cls.route = cls.main.split("private fun runBfsHosted()", 1)[1].split("private fun runSwap()", 1)[0]
+        cls.release = cls.main.split("private suspend fun releaseNativePipelineForHostedSwap()", 1)[1].split("private fun runBfsHosted()", 1)[0]
+
+    def test_hosted_inference_releases_the_local_native_pipeline_before_upload(self):
+        self.assertIn("releaseNativePipelineForHostedSwap()", self.route)
+        self.assertLess(self.route.index("releaseNativePipelineForHostedSwap()"), self.route.index("BfsHosted.swap("))
+        self.assertLess(self.release.index('PipeGuard.acquire("hosted-bfs"'), self.release.index("invalidatePreview()"))
+        self.assertLess(self.release.index("invalidatePreview()"), self.release.index("NativePipe.release()"))
+        self.assertLess(self.release.index("NativePipe.release()"), self.release.index("PipeGuard.release()"))
+
+    def test_hosted_result_does_not_claim_the_local_native_pipeline_is_warm(self):
+        success = self.route.split("result.onSuccess { image ->", 1)[1].split(".onFailure", 1)[0]
+        self.assertIn("previewWarm = false", success)
+        self.assertNotIn("previewWarm = true", success)
+
+    def test_failed_guard_acquisition_does_not_clear_the_current_preview_early(self):
+        before_wait = self.route.split("lifecycleScope.launch {", 1)[0]
+        self.assertNotIn("preview = null", before_wait)
+        self.assertNotIn("previewWarm = false", before_wait)
+
+
 if __name__ == "__main__":
     unittest.main()

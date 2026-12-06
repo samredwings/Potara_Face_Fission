@@ -4298,6 +4298,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Hosted BFS does not use the local native pipeline. Drop any warm preview/API pipeline
+     * before allocating or downloading the hosted result, but only after taking the shared
+     * guard so a preview frame or API request cannot be using g_pipe during release.
+     */
+    private suspend fun releaseNativePipelineForHostedSwap(): Boolean {
+        val acquired = withContext(Dispatchers.IO) {
+            PipeGuard.acquire("hosted-bfs", 5_000)
+        }
+        if (!acquired) return false
+        try {
+            invalidatePreview()
+            // PreviewEngine only knows whether IT loaded the pipeline. The API server can
+            // also leave the process-global g_pipe warm, so clear it unconditionally here.
+            NativePipe.release()
+        } finally {
+            PipeGuard.release()
+        }
+        return true
+    }
+
     /** Explicit still-image hosted BFS route. Native Hyperswap remains untouched. */
     private fun runBfsHosted() {
         val faceUri = sourceUri ?: return
@@ -4306,10 +4327,17 @@ class MainActivity : ComponentActivity() {
         busy = true
         progress = 0f
         log = "BFS hosted mode; photos upload only after confirmation"
-        preview = null
-        previewWarm = false
+        // Keep the existing preview intact while waiting for PipeGuard. If another
+        // native operation cannot drain within the timeout, the user should not lose the
+        // still-valid local preview just because the hosted route could not start.
         bfsResultReady = false
         lifecycleScope.launch {
+            if (!releaseNativePipelineForHostedSwap()) {
+                busy = false
+                status = pipeBusyMessage()
+                appendLog("BFS not started: local pipeline did not become idle")
+                return@launch
+            }
             val result = runCatching {
                 BfsHosted.swap(
                     contentResolver = contentResolver,
@@ -4322,7 +4350,10 @@ class MainActivity : ComponentActivity() {
             }
             result.onSuccess { image ->
                 preview = image
-                previewWarm = true
+                // A hosted result is a bitmap, not a warm local NCNN pipeline. Keep this
+                // false so face-box detection and later local preview code cannot assume
+                // that NativePipe is initialized.
+                previewWarm = false
                 bfsResultReady = true
                 progress = 1f
                 status = "BFS complete. Review the result, then Save."
