@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   The languages this app ships, so Android 13+ can offer a PER-APP language picker
-  (Settings > Apps > FaceFusion > Language).
+  (Settings > Apps > Potara Face Fission > Language).
 
   Worth declaring rather than relying on the system locale alone: someone who runs their
   phone in English may still want this app in Chinese, or the reverse, and without this file

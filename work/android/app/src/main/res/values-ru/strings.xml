@@ -273,14 +273,14 @@
     <string name="set_api_failed">Не удалось запустить: %1$s</string>
 
     <string name="set_about">О приложении</string>
-    <string name="set_about_body">Это приложение: офлайн-порт стандартного пути замены лиц FaceFusion на Qualcomm Hexagon NPU. Конвейер, модели, названия параметров, значения по умолчанию и диапазоны: всё из FaceFusion.</string>
+    <string name="set_about_body">Potara Face Fission — офлайн-порт стандартного пути замены лиц FaceFusion на Qualcomm Hexagon NPU. Конвейер, модели, названия параметров, значения по умолчанию и диапазоны: всё из FaceFusion.</string>
     <string name="set_about_author">Создано Henry Ruhs.</string>
     <string name="set_link_project">Этот проект на GitHub</string>
     <string name="set_link_upstream">FaceFusion (оригинал) на GitHub</string>
     <string name="set_link_licence">Лицензия оригинала (OpenRAIL-AS)</string>
     <string name="set_licence_note">Лицензии моделей различаются и не все разрешительные: yoloface_8n: GPL-3.0, arcface_w600k_r50 и inswapper_128: некоммерческие, а hyperswap_1a_256: ResearchRAIL.</string>
     <string name="set_support">Поддержка</string>
-    <string name="set_support_body">FaceFusion Mobile бесплатен, и я делаю его один. Разработку я оплачиваю из своего кармана: Claude Code и оборудование, на котором конвертируются и тестируются модели, стоят дорого. Пожертвование очень помогает мне развивать приложение быстро. Спасибо!</string>
+    <string name="set_support_body">Potara Face Fission бесплатен, и я делаю его один. Разработку я оплачиваю из своего кармана: Claude Code и оборудование, на котором конвертируются и тестируются модели, стоят дорого. Пожертвование очень помогает мне развивать приложение быстро. Спасибо!</string>
     <string name="set_support_coffee">Угостить кофе</string>
     <string name="set_support_more">Другие мои проекты</string>
     <string name="set_support_nightmare">Офлайн-генерация изображений и видео на NPU телефона, из узлов.</string>
@@ -322,13 +322,13 @@
     <string name="status_target_ready_image">Цель готова: %1$d x %2$d</string>
     <string name="status_cannot_read_video">Не удалось прочитать видео: %1$s</string>
     <string name="status_cannot_read_image">Не удалось прочитать изображение</string>
-    <string name="status_saved_movies">Сохранено в Movies/FaceFusion</string>
-    <string name="status_saved_pictures">Сохранено в Pictures/FaceFusion</string>
+    <string name="status_saved_movies">Сохранено в Movies/Potara Face Fission</string>
+    <string name="status_saved_pictures">Сохранено в Pictures/Potara Face Fission</string>
     <string name="toast_saved_to">Сохранено в %1$s</string>
     <string name="toast_models_ready">Модели готовы</string>
     <string name="toast_download_done">Загрузка завершена</string>
     <string name="toast_download_failed">Ошибка загрузки: %1$s</string>
-    <string name="status_frame_saved">Кадр сохранён в Pictures/FaceFusion</string>
+    <string name="status_frame_saved">Кадр сохранён в Pictures/Potara Face Fission</string>
     <string name="status_save_failed">Не удалось сохранить: %1$s</string>
     <string name="status_save_frame_failed">Не удалось сохранить кадр: %1$s</string>
     <string name="status_save_first">Сначала сохраните в галерею, затем поделитесь</string>
@@ -449,7 +449,7 @@
     <string name="status_reference_warming">Готовится предпросмотр. Нажмите на лицо ещё раз через мгновение.</string>
     <string name="batch_autosave">Сохранять каждый клип в галерею сразу</string>
     <string name="batch_output_of">Клип %1$d из %2$d, проведите пальцем</string>
-    <string name="swap_autosaved_to_gallery">Автоматически сохранено в Movies/FaceFusion.</string>
+    <string name="swap_autosaved_to_gallery">Автоматически сохранено в Movies/Potara Face Fission.</string>
     <string name="batch_delete_title">Удалить этот клип?</string>
     <string name="batch_delete_body">У «%1$s» есть готовое видео, которого нет в галерее. Удаление клипа удалит и его.</string>
     <string name="batch_delete_confirm">Удалить</string>

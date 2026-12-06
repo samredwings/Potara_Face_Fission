@@ -332,14 +332,14 @@
     <string name="set_about">About</string>
     <!-- %1$s is the version name, %2$d the version code -->
     <string name="set_about_version">Version %1$s (build %2$d)</string>
-    <string name="set_about_body">This app is an offline port of FaceFusion\'s default face-swap path to the Qualcomm Hexagon NPU. The pipeline, the models, the option names, defaults and ranges are all FaceFusion\'s.</string>
+    <string name="set_about_body">Potara Face Fission is an offline port of FaceFusion\'s default face-swap path to the Qualcomm Hexagon NPU. The pipeline, the models, the option names, defaults and ranges are all FaceFusion\'s.</string>
     <string name="set_about_author">Created by Henry Ruhs.</string>
     <string name="set_link_project">This project on GitHub</string>
     <string name="set_link_upstream">FaceFusion (original) on GitHub</string>
     <string name="set_link_licence">Upstream licence (OpenRAIL-AS)</string>
     <string name="set_licence_note">Model licences differ and are not all permissive: yoloface_8n is GPL-3.0, arcface_w600k_r50 and inswapper_128 are non-commercial, and hyperswap_1a_256 is ResearchRAIL.</string>
     <string name="set_support">Support</string>
-    <string name="set_support_body">FaceFusion Mobile is free, and I build it on my own. I pay for development out of my own pocket: Claude Code and the hardware the models are converted and tested on are expensive. A donation really helps me keep development moving at a fast pace. Thank you!</string>
+    <string name="set_support_body">Potara Face Fission is free, and I build it on my own. I pay for development out of my own pocket: Claude Code and the hardware the models are converted and tested on are expensive. A donation really helps me keep development moving at a fast pace. Thank you!</string>
     <string name="set_support_coffee">Buy me a coffee</string>
     <string name="set_support_more">My other projects</string>
     <string name="set_support_nightmare">Image and video generation on the phone\'s NPU, offline, built from nodes.</string>
@@ -396,14 +396,14 @@
     <!-- %1$s is an underlying error message, which is not translated -->
     <string name="status_cannot_read_video">Cannot read video: %1$s</string>
     <string name="status_cannot_read_image">Cannot read image</string>
-    <string name="status_saved_movies">Saved to Movies/FaceFusion</string>
-    <string name="status_saved_pictures">Saved to Pictures/FaceFusion</string>
-    <!-- %1$s is a gallery path like "Pictures/FaceFusion/name.png" -->
+    <string name="status_saved_movies">Saved to Movies/Potara Face Fission</string>
+    <string name="status_saved_pictures">Saved to Pictures/Potara Face Fission</string>
+    <!-- %1$s is a gallery path like "Pictures/Potara Face Fission/name.png" -->
     <string name="toast_saved_to">Saved to %1$s</string>
     <string name="toast_models_ready">Models ready</string>
     <string name="toast_download_done">Download complete</string>
     <string name="toast_download_failed">Download failed: %1$s</string>
-    <string name="status_frame_saved">Frame saved to Pictures/FaceFusion</string>
+    <string name="status_frame_saved">Frame saved to Pictures/Potara Face Fission</string>
     <!-- %1$s is an underlying error message, which is not translated -->
     <string name="status_save_failed">Save failed: %1$s</string>
     <string name="status_save_frame_failed">Save frame failed: %1$s</string>
@@ -480,7 +480,7 @@
     <string name="status_batch_already_queued">Those clips are already in the queue.</string>
     <string name="batch_autosave">Save each clip to the gallery as it finishes</string>
     <string name="batch_output_of">Clip %1$d of %2$d, swipe to change</string>
-    <string name="swap_autosaved_to_gallery">Saved to Movies/FaceFusion automatically.</string>
+    <string name="swap_autosaved_to_gallery">Saved to Movies/Potara Face Fission automatically.</string>
     <string name="swap_batch_add">Add more clips (batch)</string>
     <string name="swap_batch_add_more">Add more clips</string>
     <string name="status_faces_found">%1$d faces found. Tap the lips button, then a face, to choose who gets the lip sync.</string>

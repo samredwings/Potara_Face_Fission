@@ -153,7 +153,7 @@ private val FfTypography = Typography(
     ),
 )
 
-/** The base of the FACEFUSION wordmark; the two weights are applied per-span at the call site. */
+/** The base of the POTARA FACE FISSION wordmark; the two weights are applied per-span at the call site. */
 val WordmarkStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
     fontSize = 26.sp,

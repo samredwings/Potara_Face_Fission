@@ -13,7 +13,7 @@ val devBuild = providers.gradleProperty("devBuild").orNull?.let {
 } ?: false
 val variantTag = if (devBuild) "-dev" else ""
 val idSuffix = if (devBuild) ".dev" else ""
-val appLabel = if (devBuild) "FaceFusion Dev" else "FaceFusion"
+val appLabel = if (devBuild) "Potara Face Fission Dev" else "Potara Face Fission"
 /**
  * Release signing material, from keystore.properties beside this module's project root.
  *
@@ -499,9 +499,9 @@ android {
         // 115 = models can download from hf-mirror.com (issue #18).
         // 116 = hosted BFS releases any warm local native pipeline first; historical
         //        low-memory exit reports now include Android-recorded PSS and RSS.
-        versionCode = 118
+        versionCode = 119
         versionName = "0.9.41$variantTag"    // "-dev" marks the explicit developer identity
-        setProperty("archivesBaseName", "facefusion-mobile-$versionName")
+        setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
         if (prebuiltNativeDir == null) externalNativeBuild {

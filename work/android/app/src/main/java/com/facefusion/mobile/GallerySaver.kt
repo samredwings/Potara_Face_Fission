@@ -28,7 +28,7 @@ object GallerySaver {
                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(MediaStore.Video.Media.RELATIVE_PATH,
-                        Environment.DIRECTORY_MOVIES + "/FaceFusion")
+                        Environment.DIRECTORY_MOVIES + "/Potara Face Fission")
                     // IS_PENDING hides the entry until the bytes are written; without it a
                     // gallery can index a zero-length file and cache it as broken.
                     put(MediaStore.Video.Media.IS_PENDING, 1)
@@ -66,7 +66,7 @@ object GallerySaver {
                 put(MediaStore.Images.Media.MIME_TYPE, "image/png")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(MediaStore.Images.Media.RELATIVE_PATH,
-                        Environment.DIRECTORY_PICTURES + "/FaceFusion")
+                        Environment.DIRECTORY_PICTURES + "/Potara Face Fission")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
             }

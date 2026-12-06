@@ -28,7 +28,7 @@ class ApiServerHttpIntegrationTest {
         try {
             val response = request("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
             assertTrue("response=" + response, response.startsWith("HTTP/1.1 200 OK\r\n"))
-            assertTrue(response.contains("FaceFusion"))
+            assertTrue(response.contains("Potara Face Fission"))
         } finally {
             server.stop()
         }

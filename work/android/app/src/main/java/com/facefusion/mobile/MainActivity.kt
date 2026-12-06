@@ -1985,7 +1985,7 @@ class MainActivity : ComponentActivity() {
                                         // had been saved the moment you swiped past it.
                                         savedUri = q.savedUri
                                         savedPathLabel = q.savedUri?.let { _ ->
-                                            "Movies/FaceFusion/" + it.name
+                                            "Movies/Potara Face Fission/" + it.name
                                         }
                                         // The NAME alone. "Showing beach.mp4" spends the
                                         // status line saying what the pane above it is
@@ -5007,7 +5007,7 @@ class MainActivity : ComponentActivity() {
             val r = withContext(Dispatchers.IO) { GallerySaver.save(this@MainActivity, file) }
             r.onSuccess {
                 savedUri = it
-                savedPathLabel = "Movies/FaceFusion/" + file.name
+                savedPathLabel = "Movies/Potara Face Fission/" + file.name
                 // Remember it against the CLIP as well as the screen, so swiping away and
                 // back does not offer to save it a second time.
                 if (batchQueue.any { q -> q.output == file })
@@ -5033,13 +5033,13 @@ class MainActivity : ComponentActivity() {
     private fun saveSwappedStill() {
         val bmp = swappedFrame ?: return
         lifecycleScope.launch {
-            val name = "facefusion_%d.png".format(System.currentTimeMillis())
+            val name = "potara-face-fission_%d.png".format(System.currentTimeMillis())
             val r = withContext(Dispatchers.IO) {
                 GallerySaver.saveImage(this@MainActivity, bmp, name)
             }
             r.onSuccess {
                 savedUri = it
-                savedPathLabel = "Pictures/FaceFusion/" + name
+                savedPathLabel = "Pictures/Potara Face Fission/" + name
                 status = getString(R.string.status_saved_pictures)
                 toast(getString(R.string.toast_saved_to, savedPathLabel!!))
             }.onFailure {
@@ -5070,7 +5070,7 @@ class MainActivity : ComponentActivity() {
     private fun savePreviewFrame() {
         val bmp = swappedFrame ?: preview ?: return
         lifecycleScope.launch {
-            val stem = targetName?.substringBeforeLast('.')?.take(40) ?: "facefusion"
+            val stem = targetName?.substringBeforeLast('.')?.take(40) ?: "potara-face-fission"
             // The timestamp only means something for a video; a still has exactly one frame
             // and "_000000ms" on it is noise.
             val name = if (durationMs > 0)
@@ -5081,7 +5081,7 @@ class MainActivity : ComponentActivity() {
             }
             r.onSuccess {
                 status = getString(R.string.status_frame_saved)
-                toast(getString(R.string.toast_saved_to, "Pictures/FaceFusion/" + name))
+                toast(getString(R.string.toast_saved_to, "Pictures/Potara Face Fission/" + name))
             }
              .onFailure {
                  status = getString(R.string.status_save_frame_failed, it.message ?: "")
@@ -5108,7 +5108,7 @@ class MainActivity : ComponentActivity() {
             }
             r.onSuccess {
                 status = getString(R.string.status_frame_saved)
-                toast(getString(R.string.toast_saved_to, "Pictures/FaceFusion/" + name))
+                toast(getString(R.string.toast_saved_to, "Pictures/Potara Face Fission/" + name))
             }
              .onFailure {
                  status = getString(R.string.status_save_frame_failed, it.message ?: "")

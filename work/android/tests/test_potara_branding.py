@@ -1,0 +1,48 @@
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "app/src/main"
+JAVA = APP / "java/com/facefusion/mobile"
+
+
+class PotaraBrandingTests(unittest.TestCase):
+    def test_launcher_labels_use_potara_name_for_stable_and_dev_builds(self):
+        gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('"Potara Face Fission Dev" else "Potara Face Fission"', gradle)
+        self.assertIn('versionCode = 119', gradle)
+        self.assertIn('archivesBaseName", "potara-face-fission-$versionName', gradle)
+
+    def test_in_app_wordmark_displays_full_potara_name(self):
+        components = (JAVA / "ui/Components.kt").read_text(encoding="utf-8")
+        self.assertIn('append("POTARA ")', components)
+        self.assertIn('append("FACE FISSION")', components)
+
+    def test_gallery_destinations_use_potara_folder(self):
+        saver = (JAVA / "GallerySaver.kt").read_text(encoding="utf-8")
+        strings = (APP / "res/values/strings.xml").read_text(encoding="utf-8")
+        self.assertIn('DIRECTORY_MOVIES + "/Potara Face Fission"', saver)
+        self.assertIn('DIRECTORY_PICTURES + "/Potara Face Fission"', saver)
+        self.assertIn("Movies/Potara Face Fission", strings)
+        self.assertIn("Pictures/Potara Face Fission", strings)
+        main = (JAVA / "MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn('"Movies/Potara Face Fission/"', main)
+        self.assertIn('"Pictures/Potara Face Fission/"', main)
+        self.assertIn('"potara-face-fission_%d.png"', main)
+
+    def test_notifications_and_bug_reports_use_potara_name(self):
+        api = (JAVA / "ApiService.kt").read_text(encoding="utf-8")
+        report = (JAVA / "BugReport.kt").read_text(encoding="utf-8")
+        self.assertIn('setContentTitle("Potara Face Fission API is running")', api)
+        self.assertIn('Potara Face Fission bug report', report)
+        webui = (APP / "assets/webui.html").read_text(encoding="utf-8")
+        self.assertIn('<title>Potara Face Fission</title>', webui)
+
+    def test_upstream_facefusion_attribution_remains_explicit(self):
+        strings = (APP / "res/values/strings.xml").read_text(encoding="utf-8")
+        self.assertIn("Potara Face Fission is an offline port of FaceFusion", strings)
+        self.assertIn("FaceFusion (original) on GitHub", strings)
+
+
+if __name__ == "__main__":
+    unittest.main()

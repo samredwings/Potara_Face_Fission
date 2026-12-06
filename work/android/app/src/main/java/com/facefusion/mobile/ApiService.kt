@@ -108,7 +108,7 @@ class ApiService : Service() {
             // one impression this app should never give. A server is a connection, so the
             // icon is one.
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle("FaceFusion API is running")
+            .setContentTitle("Potara Face Fission API is running")
             .setContentText(text)
             .setOngoing(true)
             .setContentIntent(open)

@@ -267,14 +267,14 @@
     <string name="set_api_failed">无法启动：%1$s</string>
 
     <string name="set_about">关于</string>
-    <string name="set_about_body">本应用是 FaceFusion 默认换脸流程在高通 Hexagon NPU 上的离线移植版。处理流程、模型，以及各选项的名称、默认值和取值范围都来自 FaceFusion。</string>
+    <string name="set_about_body">Potara Face Fission 是 FaceFusion 默认换脸流程在高通 Hexagon NPU 上的离线移植版。处理流程、模型，以及各选项的名称、默认值和取值范围都来自 FaceFusion。</string>
     <string name="set_about_author">由 Henry Ruhs 创建。</string>
     <string name="set_link_project">本项目的 GitHub 页面</string>
     <string name="set_link_upstream">FaceFusion（原项目）的 GitHub 页面</string>
     <string name="set_link_licence">上游许可证（OpenRAIL-AS）</string>
     <string name="set_licence_note">各模型的许可证并不相同，也并非都是宽松许可：yoloface_8n 为 GPL-3.0，arcface_w600k_r50 和 inswapper_128 为非商业用途，hyperswap_1a_256 为 ResearchRAIL。</string>
     <string name="set_support">支持</string>
-    <string name="set_support_body">FaceFusion Mobile 是免费的，由我一个人开发。开发费用由我自己承担：Claude Code 以及用于转换、测试模型的硬件都很昂贵。您的捐助能帮助我保持快速开发。谢谢！</string>
+    <string name="set_support_body">Potara Face Fission 是免费的，由我一个人开发。开发费用由我自己承担：Claude Code 以及用于转换、测试模型的硬件都很昂贵。您的捐助能帮助我保持快速开发。谢谢！</string>
     <string name="set_support_coffee">请我喝杯咖啡</string>
     <string name="set_support_more">我的其他项目</string>
     <string name="set_support_nightmare">在手机 NPU 上离线生成图片和视频，用节点搭建流程。</string>
@@ -316,13 +316,13 @@
     <string name="status_target_ready_image">目标已就绪：%1$d x %2$d</string>
     <string name="status_cannot_read_video">无法读取视频：%1$s</string>
     <string name="status_cannot_read_image">无法读取图片</string>
-    <string name="status_saved_movies">已保存到 Movies/FaceFusion</string>
-    <string name="status_saved_pictures">已保存到 Pictures/FaceFusion</string>
+    <string name="status_saved_movies">已保存到 Movies/Potara Face Fission</string>
+    <string name="status_saved_pictures">已保存到 Pictures/Potara Face Fission</string>
     <string name="toast_saved_to">已保存到 %1$s</string>
     <string name="toast_models_ready">模型已就绪</string>
     <string name="toast_download_done">下载完成</string>
     <string name="toast_download_failed">下载失败：%1$s</string>
-    <string name="status_frame_saved">该帧已保存到 Pictures/FaceFusion</string>
+    <string name="status_frame_saved">该帧已保存到 Pictures/Potara Face Fission</string>
     <string name="status_save_failed">保存失败：%1$s</string>
     <string name="status_save_frame_failed">保存该帧失败：%1$s</string>
     <string name="status_save_first">请先保存到相册，然后再分享</string>
@@ -465,7 +465,7 @@
     <string name="status_reference_warming">正在准备预览，请稍后再次点按该人脸。</string>
     <string name="batch_autosave">自动保存到相册</string>
     <string name="batch_output_of">第 %1$d / %2$d 个片段，滑动切换</string>
-    <string name="swap_autosaved_to_gallery">已自动保存到 Movies/FaceFusion。</string>
+    <string name="swap_autosaved_to_gallery">已自动保存到 Movies/Potara Face Fission。</string>
     <string name="batch_delete_title">删除该片段？</string>
     <string name="batch_delete_body">%1$s 有一个尚未保存到相册的成品视频。删除片段会一并删除它。</string>
     <string name="batch_delete_confirm">删除</string>

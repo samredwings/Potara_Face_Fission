@@ -92,10 +92,10 @@ fun AppMark(size: Dp = 30.dp, modifier: Modifier = Modifier) {
 fun Wordmark(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onBackground) {
     Text(
         buildAnnotatedString {
-            withStyle(SpanStyle(fontWeight = FontWeight.Light)) { append("FACE") }
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("FUSION") }
+            withStyle(SpanStyle(fontWeight = FontWeight.Light)) { append("POTARA ") }
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("FACE FISSION") }
         },
-        style = WordmarkStyle,
+        style = WordmarkStyle.copy(fontSize = 18.sp, letterSpacing = 1.2.sp),
         color = color,
         modifier = modifier,
     )

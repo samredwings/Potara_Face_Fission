@@ -1,3 +1,8 @@
+## 0.9.41-mic-debug (versionCode 119)
+
+- Renamed the Android app's user-facing identity to **Potara Face Fission** across launcher labels, in-app wordmark, API page and notification, bug reports, localized save labels, saved-media folders, and debug APK filename.
+- Kept the Android application ID and upstream FaceFusion attribution unchanged for install compatibility and accurate source credit. The launcher artwork is unchanged in this name-only update.
+
 ## 0.9.41-mic-debug (versionCode 118)
 
 - Added an optional personal Hugging Face access token for hosted BFS Spaces. The token is encrypted at rest with Android Keystore, masked in Settings, and sent as a Bearer token only to the pinned Hugging Face Hub/Space HTTPS hosts.
