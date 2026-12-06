@@ -111,6 +111,5 @@ class HostedBfsMemoryLifecycleTests(unittest.TestCase):
         self.assertNotIn("preview = null", before_wait)
         self.assertNotIn("previewWarm = false", before_wait)
 
-
-if __name__ == "__main__":
+if __name__ == "__main__"
     unittest.main()
