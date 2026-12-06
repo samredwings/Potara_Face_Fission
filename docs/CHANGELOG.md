@@ -1,3 +1,8 @@
+## 0.9.41-mic-debug (versionCode 117)
+
+- Added a Live-screen gallery-video shortcut that opens the existing full-resolution per-frame video face-swap workflow.
+- Hosted BFS photo upload now reports byte-based progress for both selected photos instead of showing a static uploading label.
+
 # Changelog
 
 ## 2026-12-07

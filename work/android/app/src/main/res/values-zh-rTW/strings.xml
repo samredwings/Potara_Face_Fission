@@ -358,6 +358,7 @@
     <string name="live_ready">就緒</string>
     <string name="live_starting">正在啟動相機…</string>
     <string name="live_start">開始</string>
+    <string name="live_pick_video">從圖庫選擇影片並處理人臉</string>
     <string name="live_stop">停止</string>
     <string name="live_stat">%1$s fps   %2$s</string>
     <string name="live_faces">%1$d 張人臉</string>

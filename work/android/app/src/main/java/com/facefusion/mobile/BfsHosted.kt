@@ -69,8 +69,11 @@ internal object BfsHosted {
                 "BFS accepts photos up to 40 MB each"
             }
             checkActive()
-            onStatus("Uploading photos to Hugging Face…")
-            val paths = upload(reference, targetFile, isCancelled)
+            onStatus("Uploading photos to Hugging Face… 0%")
+            val paths = upload(reference, targetFile, isCancelled) { sent, total ->
+                val percent = if (total <= 0L) 100 else (sent * 100 / total).toInt()
+                onStatus("Uploading photos to Hugging Face… $percent% (${sent / 1_048_576} / ${total / 1_048_576} MB)")
+            }
             checkActive()
             onStatus("Running BFS on Hugging Face GPU…")
             val resultUrl = runJob(paths[0], paths[1], isCancelled)
@@ -215,8 +218,15 @@ internal object BfsHosted {
             "Hosted BFS service is not compatible with this app. No photos were uploaded. $detail"
         )
 
-    private fun upload(reference: File, target: File, isCancelled: () -> Boolean): List<String> {
+    private fun upload(
+        reference: File,
+        target: File,
+        isCancelled: () -> Boolean,
+        onUploadProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): List<String> {
         val boundary = "----PotaraBfs${UUID.randomUUID()}"
+        val totalUploadBytes = reference.length() + target.length()
+        var uploadedBytes = 0L
         val connection = open("/gradio_api/upload", "POST").apply {
             doOutput = true
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
@@ -230,7 +240,10 @@ internal object BfsHosted {
                     output.write("Content-Disposition: form-data; name=\"files\"; filename=\"${file.name}\"\r\n".toByteArray())
                     output.write("Content-Type: image/jpeg\r\n\r\n".toByteArray())
                     file.inputStream().use { input ->
-                        copyBounded(input, output, MAX_IMAGE_BYTES, isCancelled)
+                        copyBounded(input, output, MAX_IMAGE_BYTES, isCancelled) { count ->
+                            uploadedBytes += count
+                            onUploadProgress(uploadedBytes, totalUploadBytes)
+                        }
                     }
                     output.write("\r\n".toByteArray())
                 }
@@ -374,6 +387,7 @@ internal object BfsHosted {
         maxBytes: Long,
         isCancelled: () -> Boolean,
         requireNonEmpty: Boolean = true,
+        onBytesCopied: (Long) -> Unit = {},
     ) {
         val buffer = ByteArray(16 * 1024)
         var total = 0L
@@ -384,6 +398,7 @@ internal object BfsHosted {
             total += count
             require(total <= maxBytes) { "BFS image exceeds the 40 MB limit" }
             output.write(buffer, 0, count)
+            onBytesCopied(count.toLong())
         }
         if (requireNonEmpty) require(total > 0) { "BFS received an empty image" }
     }

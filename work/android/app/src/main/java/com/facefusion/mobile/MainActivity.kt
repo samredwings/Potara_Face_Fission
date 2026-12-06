@@ -2028,6 +2028,10 @@ class MainActivity : ComponentActivity() {
                                 activeSource = liveSourceIndex,
                                 onSelectSource = ::selectLiveSource,
                                 onPickSource = ::pickLiveSource,
+                                onPickGalleryVideo = {
+                                    screen = Screen.Swap
+                                    pickTarget.launch(arrayOf("video/*"))
+                                },
                                 onClearSource = {
                                     confirm(R.string.faces_remove_title,
                                             R.string.faces_remove_body,

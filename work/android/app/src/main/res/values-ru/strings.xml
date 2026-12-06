@@ -345,6 +345,7 @@
     <string name="live_ready">Готово</string>
     <string name="live_starting">Запуск камеры…</string>
     <string name="live_start">Пуск</string>
+    <string name="live_pick_video">Выбрать видео из галереи для обработки лиц</string>
     <string name="live_stop">Стоп</string>
     <string name="live_stat">%1$s fps   %2$s</string>
     <string name="live_faces">лиц: %1$d</string>

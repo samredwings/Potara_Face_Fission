@@ -113,3 +113,11 @@ class HostedBfsMemoryLifecycleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_upload_reports_bounded_byte_progress_for_both_photos(self):
+        upload = self.code.split("private fun upload(", 1)[1].split("private fun runJob(", 1)[0]
+        self.assertIn("onUploadProgress", upload)
+        self.assertIn("totalUploadBytes", upload)
+        self.assertIn("uploadedBytes", upload)
+        self.assertIn("onUploadProgress(uploadedBytes, totalUploadBytes)", upload)

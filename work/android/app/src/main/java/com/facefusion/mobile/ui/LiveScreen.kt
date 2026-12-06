@@ -83,6 +83,7 @@ fun LiveScreen(
     activeSource: Int = 0,
     onSelectSource: (Int) -> Unit = {},
     onPickSource: () -> Unit,
+    onPickGalleryVideo: () -> Unit = {},
     onClearSource: () -> Unit,
     onCaptureSource: () -> Unit,
     onSaveSource: () -> Unit = {},
@@ -512,6 +513,10 @@ fun LiveScreen(
                                     else R.string.live_rec_start),
                      color = if (recording) FfRed else Color.Unspecified)
             }
+        }
+
+        OutlinedButton(onClick = onPickGalleryVideo, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.live_pick_video))
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
