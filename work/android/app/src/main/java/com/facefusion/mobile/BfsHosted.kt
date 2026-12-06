@@ -70,9 +70,13 @@ internal object BfsHosted {
             }
             checkActive()
             onStatus("Uploading photos to Hugging Face… 0%")
+            var lastUploadPercent = -1
             val paths = upload(reference, targetFile, isCancelled) { sent, total ->
                 val percent = if (total <= 0L) 100 else (sent * 100 / total).toInt()
-                onStatus("Uploading photos to Hugging Face… $percent% (${sent / 1_048_576} / ${total / 1_048_576} MB)")
+                if (percent != lastUploadPercent) {
+                    lastUploadPercent = percent
+                    onStatus("Uploading photos to Hugging Face… $percent% (${sent / 1_048_576} / ${total / 1_048_576} MB)")
+                }
             }
             checkActive()
             onStatus("Running BFS on Hugging Face GPU…")

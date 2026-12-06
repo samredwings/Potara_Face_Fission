@@ -121,3 +121,4 @@ if __name__ == "__main__":
         self.assertIn("totalUploadBytes", upload)
         self.assertIn("uploadedBytes", upload)
         self.assertIn("onUploadProgress(uploadedBytes, totalUploadBytes)", upload)
+        self.assertIn("lastUploadPercent", self.code)
