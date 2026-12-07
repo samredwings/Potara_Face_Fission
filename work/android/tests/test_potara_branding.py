@@ -38,6 +38,13 @@ class PotaraBrandingTests(unittest.TestCase):
         webui = (APP / "assets/webui.html").read_text(encoding="utf-8")
         self.assertIn('<title>Potara Face Fission</title>', webui)
 
+    def test_launcher_icon_and_brand_mark_are_present(self):
+        res = APP / "res"
+        for resource in ("drawable/ic_potara_mark.xml", "drawable/ff_mark.xml", "drawable/ic_launcher_plate.xml", "mipmap-anydpi-v26/ic_launcher.xml", "mipmap-anydpi-v26/ic_launcher_round.xml"):
+            self.assertTrue((res / resource).is_file())
+        manifest = (APP / "AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertIn('android:icon="@drawable/ic_potara_mark"', manifest)
+
     def test_upstream_facefusion_attribution_remains_explicit(self):
         strings = (APP / "res/values/strings.xml").read_text(encoding="utf-8")
         self.assertIn("Potara Face Fission is an offline port of FaceFusion", strings)
