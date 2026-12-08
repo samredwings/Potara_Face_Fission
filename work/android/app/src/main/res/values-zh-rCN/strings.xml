@@ -471,6 +471,8 @@
     <string name="batch_delete_confirm">删除</string>
     <string name="status_batch_already_queued">这些片段已在队列中。</string>
     <string name="swap_output_settings">输出设置</string>
+    <string name="swap_fast_video_preset">应用手机快速预设</string>
+    <string name="swap_fast_video_preset_note">使用模型原生 256 像素，最高 720p/15 fps，每 4 帧重新检测人脸，并关闭人脸增强。处理更快，但细节和动作流畅度会降低。</string>
     <string name="swap_output_summary">%1$s，%2$s fps</string>
     <string name="swap_output_size">输出尺寸</string>
     <string name="swap_size_source">与源相同</string>
