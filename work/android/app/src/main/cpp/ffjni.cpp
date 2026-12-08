@@ -1384,18 +1384,20 @@ JNIEXPORT jbyteArray JNICALL
 Java_com_facefusion_mobile_NativePipe_argbToBgr(JNIEnv* env, jclass, jintArray jArgb,
                                                 jint w, jint h) {
   return ffjni::guarded(g_err, "NativePipe.argbToBgr", [&]() -> jbyteArray {
-  if (w <= 0 || h <= 0) {
-    ffjni::setErrorNoThrow(g_err, "NativePipe.argbToBgr", "invalid frame dimensions");
+  size_t pixelCount = 0;
+  if (!ffjni::checkedFramePixelCount(w, h, &pixelCount)) {
+    ffjni::setErrorNoThrow(g_err, "NativePipe.argbToBgr",
+                           "invalid or oversized frame dimensions (64M pixel limit)");
     return env->NewByteArray(0);
   }
-  jsize n = (jsize)w * h;
-  if (n <= 0 || !checkArrayLength(env, jArgb, static_cast<size_t>(n), "NativePipe.argbToBgr"))
+  if (!checkArrayLength(env, jArgb, pixelCount, "NativePipe.argbToBgr"))
     return env->NewByteArray(0);
-  std::vector<int32_t> px((size_t)n);
+  const jsize n = static_cast<jsize>(pixelCount);
+  std::vector<int32_t> px(pixelCount);
   env->GetIntArrayRegion(jArgb, 0, n, (jint*)px.data());
   if (!checkArrayRead(env, "NativePipe.argbToBgr")) return env->NewByteArray(0);
   jbyteArray out = env->NewByteArray(n * 3);
-  std::vector<uint8_t> bgr((size_t)n * 3);
+  std::vector<uint8_t> bgr(pixelCount * 3);
   for (jsize i = 0; i < n; ++i) {
     uint32_t v = (uint32_t)px[i];
     bgr[i * 3 + 0] = (uint8_t)(v & 0xFF);           // B
@@ -1553,19 +1555,27 @@ JNIEXPORT jintArray JNICALL
 Java_com_facefusion_mobile_NativePipe_bgrToArgb(JNIEnv* env, jclass, jbyteArray jBgr,
                                                 jint w, jint h, jint dstW, jint dstH) {
   return ffjni::guarded(g_err, "NativePipe.bgrToArgb", [&]() -> jintArray {
-  if (w <= 0 || h <= 0) {
-    ffjni::setErrorNoThrow(g_err, "NativePipe.bgrToArgb", "invalid frame dimensions");
+  size_t pixelCount = 0;
+  if (!ffjni::checkedFramePixelCount(w, h, &pixelCount)) {
+    ffjni::setErrorNoThrow(g_err, "NativePipe.bgrToArgb",
+                           "invalid or oversized frame dimensions (64M pixel limit)");
     return env->NewIntArray(0);
   }
-  const size_t inputBytes = static_cast<size_t>(w) * static_cast<size_t>(h) * 3;
+  const size_t inputBytes = pixelCount * 3;
   if (!checkArrayLength(env, jBgr, inputBytes, "NativePipe.bgrToArgb"))
     return env->NewIntArray(0);
   std::vector<uint8_t> bgr(inputBytes);
   env->GetByteArrayRegion(jBgr, 0, (jsize)bgr.size(), (jbyte*)bgr.data());
   if (!checkArrayRead(env, "NativePipe.bgrToArgb")) return env->NewIntArray(0);
   if (dstW <= 0 || dstH <= 0) { dstW = w; dstH = h; }
+  size_t outputPixelCount = 0;
+  if (!ffjni::checkedFramePixelCount(dstW, dstH, &outputPixelCount)) {
+    ffjni::setErrorNoThrow(g_err, "NativePipe.bgrToArgb",
+                           "invalid or oversized output dimensions (64M pixel limit)");
+    return env->NewIntArray(0);
+  }
 
-  std::vector<int32_t> out((size_t)dstW * dstH);
+  std::vector<int32_t> out(outputPixelCount);
   for (int y = 0; y < dstH; ++y) {
     int sy0 = (int)((int64_t)y * h / dstH), sy1 = (int)((int64_t)(y + 1) * h / dstH);
     if (sy1 <= sy0) sy1 = sy0 + 1;

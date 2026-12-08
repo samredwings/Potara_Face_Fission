@@ -51,5 +51,16 @@ int main() {
   assert(!ffjni::checkedBgrByteCount(715827883, 1, &frameBytes));
   assert(frameBytes == 1280u * 720u * 3u);
 
+  size_t framePixels = 999;
+  assert(ffjni::checkedFramePixelCount(1, 1, &framePixels));
+  assert(framePixels == 1);
+  assert(ffjni::checkedFramePixelCount(8192, 8192, &framePixels));
+  assert(framePixels == 64u * 1024u * 1024u);
+  assert(!ffjni::checkedFramePixelCount(8193, 8192, &framePixels));
+  assert(!ffjni::checkedFramePixelCount(0, 1, &framePixels));
+  assert(!ffjni::checkedFramePixelCount(1, -1, &framePixels));
+  assert(!ffjni::checkedFramePixelCount(2147483647, 2147483647, &framePixels));
+  assert(framePixels == 64u * 1024u * 1024u);
+
   return 0;
 }

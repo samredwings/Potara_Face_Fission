@@ -162,6 +162,48 @@ class JniExceptionGuardTests(unittest.TestCase):
             )
             subprocess.run([str(binary)], check=True, capture_output=True, text=True)
 
+    def test_argb_conversions_enforce_the_64m_pixel_cap_before_math_and_allocation(self):
+        source = CPP.read_text(encoding="utf-8")
+        exports = dict(jni_export_bodies(source))
+        cases = {
+            "Java_com_facefusion_mobile_NativePipe_argbToBgr": (
+                "checkedFramePixelCount(w, h",
+                ["GetIntArrayRegion(jArgb", "std::vector<int32_t> px"],
+            ),
+            "Java_com_facefusion_mobile_NativePipe_bgrToArgb": (
+                "checkedFramePixelCount(w, h",
+                ["GetByteArrayRegion(jBgr", "std::vector<uint8_t> bgr"],
+            ),
+        }
+        for name, (dimension_check, dependent_work) in cases.items():
+            with self.subTest(entrypoint=name):
+                body = exports[name]
+                check_at = body.index(dimension_check)
+                for token in dependent_work:
+                    self.assertGreater(body.index(token), check_at, f"{name}: {token} precedes the size check")
+        output_body = exports["Java_com_facefusion_mobile_NativePipe_bgrToArgb"]
+        self.assertLess(
+            output_body.index("checkedFramePixelCount(dstW, dstH"),
+            output_body.index("std::vector<int32_t> out"),
+        )
+        helper = (ROOT / "app/src/main/cpp/ffjni_buffer.h").read_text(encoding="utf-8")
+        self.assertIn("int64_t", helper)
+        self.assertIn("64ULL * 1024ULL * 1024ULL", helper)
+        self.assertIn("width <= 0 || height <= 0", helper)
+
+    def test_checked_frame_pixel_count_covers_boundary_and_large_overflow_inputs(self):
+        compiler = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
+        self.assertIsNotNone(compiler, "a C++ compiler is required for the native pixel-limit test")
+        with tempfile.TemporaryDirectory(prefix="potara-jni-pixels-") as temp_dir:
+            binary = Path(temp_dir) / "ffjni_pixel_test"
+            subprocess.run(
+                [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", str(GUARD_TEST), "-o", str(binary)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+
     def test_every_array_region_read_clears_a_pending_jni_exception(self):
         source = CPP.read_text(encoding="utf-8")
         reads = list(re.finditer(r"env->Get\w+ArrayRegion\s*\(", source))
