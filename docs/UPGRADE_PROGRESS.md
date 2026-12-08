@@ -98,3 +98,32 @@ The emulator test proves packaging, JNI/backend selection and startup survivabil
 4. **UPG-004:** reuse the existing native stage timers. Build a unified, privacy-safe runtime snapshot and benchmark capture rather than duplicating stage counters.
 5. **UPG-006/007/008:** keep PFLD, SCRFD and UltraFace experimental until the physical-device baseline, landmark/detection contracts, weights provenance and licensing are confirmed.
 6. **QNN remains unverified in this workspace:** no proprietary QAIRT SDK or Qualcomm HTP device was available for this CPU-only build.
+
+## Third implementation slice — CPU video workload, foreground lifetime and crash diagnostics
+
+### CPU workload controls
+
+- Added an opt-in Fast mobile preset to the existing Output settings accordion. It selects model-native 256px pixel boost, caps output at 720p and 15 fps, enables the existing four-frame detector tracking, and disables face enhancement. Existing stricter user-selected size/FPS caps are preserved; still-image settings are untouched.
+- This specifically addresses the supplied `boost 1024x1024` log: pixel boost 4 executes 16 HyperSwap graph passes per selected face. The native 256px setting executes one pass per face. The 30-to-15 fps cap halves the number of frames reaching inference, while the 720p cap reduces full-frame detector and paste-back work before inference.
+- The preset is an explicit trade-off, not a promise of a particular runtime: 256px may look softer than 512px/1024px, and 15 fps has less motion fluidity than 30 fps.
+
+### Foreground-only single video export
+
+- Single-clip export now sets a foreground-owned activity flag. `onStop()` requests cancellation on every Activity stop, including configuration changes. VideoSwapper checks between frames, so a synchronous native frame is not interrupted; it finishes that frame and then finalises the frames already encoded into a partial MP4.
+- Native teardown, `PipeGuard.release()`, activity busy state and the video flag are now protected by `try/finally`, including coroutine cancellation after the semaphore is acquired.
+
+### Durable diagnostics
+
+- `BugReport` stores a bounded 48 KiB last-run log in app-private files. New runs replace the old log; append failures are isolated from processing; oversized logs retain recent complete lines.
+- Every five seconds of progress (and at completion), the video path persists frame count, elapsed time, average FPS, ETA, the existing native per-stage timing snapshot, and process PSS/available/total memory. It does not record images, embeddings, user media or secrets.
+- Bug reports fall back to the saved run log when the Activity's in-memory log is empty after recreation/restart. Historical `ApplicationExitInfo` continues to supply crash reason and exit PSS/RSS.
+
+### Verification and remaining evidence
+
+| Check | Result | Limitation |
+|---|---|---|
+| Python regressions | **87/87 passed** | Includes foreground cancellation and durable diagnostic source contracts |
+| Kotlin/JUnit/Robolectric | **23/23 passed** | Includes fast-preset bounds, durable run-log recovery and log-size cap |
+| Android ARM64 CPU-only Debug APK | **BUILD SUCCESSFUL** | NCNN pinned CPU build; QNN and Vulkan disabled |
+| Physical realme C71 benchmark | **Not run here** | Must compare full-quality vs Fast mobile preset on the supplied clip; capture actual elapsed time, stage ms/frame, PSS/RSS and thermal state |
+| Output-quality evaluation | **Pending** | The report includes no exported result frame, so source likeness/alignment/blending cannot yet be measured |
