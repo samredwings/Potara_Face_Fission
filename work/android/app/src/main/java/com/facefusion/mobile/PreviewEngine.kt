@@ -264,8 +264,8 @@ class PreviewEngine {
     /** True when a pipeline is loaded AND a source face has been applied to it. */
     val isWarm: Boolean get() = loadedSwapper != null && appliedSlots.isNotEmpty()
 
-    fun invalidate() {
-        if (loadedSwapper != null) NativePipe.release()
+    fun invalidate(releaseNative: Boolean = true) {
+        if (releaseNative && loadedSwapper != null) NativePipe.release()
         loadedSwapper = null
         loadedOpts = null
         // ⚠ Cleared HERE too, not only where it is set. It is the claim "the pipeline is
@@ -444,8 +444,8 @@ class PreviewEngine {
     }
 
     /** Tear everything down. Safe to call repeatedly. */
-    fun release() {
-        invalidate()
+    fun release(releaseNative: Boolean = true) {
+        invalidate(releaseNative)
         closeTarget()
     }
 
