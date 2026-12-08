@@ -1,3 +1,11 @@
+## 0.9.45 (versionCode 123)
+
+- Fixed model export to shared storage: the Android folder picker returns a tree URI, while `DocumentsContract.createDocument()` requires the selected folder's document URI. Export now converts the URI before creating model files.
+- Export lists the destination once, avoids overwriting existing model backups, detects same-name size conflicts, verifies the copied byte count, and deletes a newly created partial destination after a failed copy so it can be retried.
+- Export feedback now includes copied bytes and the first concrete failure reason, including folder-provider access errors. Settings explains that app storage is the live inference location and shared export is a portable backup that can be restored with verified import.
+- Added Robolectric coverage for converting SAF tree URIs into parent document URIs and rejecting non-tree URIs, plus Python regressions for parent URI use, partial-file cleanup and useful export reporting.
+- Validation: 111/111 Python regressions; 36 Kotlin/Robolectric tests passed with the two unrelated, worktree-only API-server/PipeGuard test files temporarily excluded; ARM64 CPU-only Debug APK build passed. The unfiltered Kotlin test task remains blocked by those pre-existing test-source mismatches, not by the storage change.
+
 ## 0.9.44 (versionCode 122)
 
 - Added an explicit Fast mobile preset for local video swaps: native 256px pixel boost, maximum 720p and 15 fps (without raising any user-selected lower cap), face re-detection every four frames, and face enhancement off. The preset is opt-in and does not change still-image processing or alter settings until selected.
