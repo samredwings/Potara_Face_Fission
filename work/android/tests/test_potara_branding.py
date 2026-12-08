@@ -10,7 +10,7 @@ class PotaraBrandingTests(unittest.TestCase):
     def test_launcher_labels_use_potara_name_for_stable_and_dev_builds(self):
         gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('"Potara Face Fission Dev" else "Potara Face Fission"', gradle)
-        self.assertIn('versionCode = 119', gradle)
+        self.assertIn('versionCode = 120', gradle)
         self.assertIn('archivesBaseName", "potara-face-fission-$versionName', gradle)
 
     def test_in_app_wordmark_displays_full_potara_name(self):
@@ -43,7 +43,10 @@ class PotaraBrandingTests(unittest.TestCase):
         for resource in ("drawable/ic_potara_mark.xml", "drawable/ff_mark.xml", "drawable/ic_launcher_plate.xml", "mipmap-anydpi-v26/ic_launcher.xml", "mipmap-anydpi-v26/ic_launcher_round.xml"):
             self.assertTrue((res / resource).is_file())
         manifest = (APP / "AndroidManifest.xml").read_text(encoding="utf-8")
-        self.assertIn('android:icon="@drawable/ic_potara_mark"', manifest)
+        self.assertIn('android:icon="@mipmap/ic_launcher"', manifest)
+        self.assertIn('android:roundIcon="@mipmap/ic_launcher_round"', manifest)
+        adaptive = (res / "mipmap-anydpi-v26/ic_launcher.xml").read_text(encoding="utf-8")
+        self.assertIn('android:drawable="@drawable/ic_potara_mark"', adaptive)
 
     def test_upstream_facefusion_attribution_remains_explicit(self):
         strings = (APP / "res/values/strings.xml").read_text(encoding="utf-8")
