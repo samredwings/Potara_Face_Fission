@@ -74,6 +74,16 @@ class ApiServerSafetyTests(unittest.TestCase):
         self.assertIn("file.lastModified() < staleBefore", source)
         self.assertIn("STALE_VIDEO_TEMP_AGE_MS", source)
 
+    def test_api_warm_source_is_published_and_consumed_as_one_snapshot(self):
+        source = API.read_text()
+        self.assertIn("@Volatile private var warmSource: ApiWarmSource? = null", source)
+        self.assertNotIn("sourceBgr", source)
+        self.assertNotIn("sourceW", source)
+        self.assertNotIn("sourceH", source)
+        self.assertIn("sourceSnapshot: ApiWarmSource?", source)
+        self.assertIn("if (appliedSource !== snapshot)", source)
+        self.assertIn("val currentSource = warmSource", source)
+
     def test_video_storage_is_checked_before_input_and_output_writes_and_maps_to_507(self):
         source = API.read_text()
         self.assertIn("ApiVideoStoragePolicy.insufficientMessage(availableSpaceBytes(dir), requiredFreeBytes)", source)

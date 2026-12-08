@@ -186,10 +186,10 @@ class ApiServerHttpIntegrationTest {
     @Test fun outputTempIsDeletedWhenPipelineRejectsTheVideoJob() {
         val context = RuntimeEnvironment.getApplication() as Context
         val server = ApiServer(context, allowLan = false) {}
-        val sourceField = ApiServer::class.java.getDeclaredField("sourceBgr").apply {
+        val sourceField = ApiServer::class.java.getDeclaredField("warmSource").apply {
             isAccessible = true
         }
-        sourceField.set(server, byteArrayOf(1, 2, 3))
+        sourceField.set(server, ApiWarmSource(byteArrayOf(1, 2, 3), 1, 1))
         server.start()
         val tempDir = File(context.filesDir, "tmp")
         try {

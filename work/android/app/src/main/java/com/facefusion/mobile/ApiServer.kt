@@ -42,6 +42,13 @@ internal object ApiImageDecodePolicy {
 
 internal class ApiInsufficientStorage(message: String) : Exception(message)
 
+/** One immutable source-face generation; never publish its buffer and dimensions separately. */
+internal data class ApiWarmSource(
+    val bgr: ByteArray,
+    val width: Int,
+    val height: Int,
+)
+
 internal object ApiVideoStoragePolicy {
     private const val MIB = 1024L * 1024L
 
@@ -120,11 +127,10 @@ class ApiServer(
     // of its time there. So the source and the loaded options are kept, and reloaded only
     // when they are actually stale -- see PipeGuard.sequence for how "someone else used the
     // pipeline in between" is detected without asking every other caller to announce itself.
-    private var sourceBgr: ByteArray? = null
-    private var sourceW = 0
-    private var sourceH = 0
+    @Volatile private var warmSource: ApiWarmSource? = null
     private var loadedOpts: SwapOptions? = null
-    private var sourceApplied = false
+    // Accessed only while PipeGuard is held. Identity ties the native source to one snapshot.
+    private var appliedSource: ApiWarmSource? = null
     private var lastSeq = -2
 
     fun start(): Int {
@@ -152,7 +158,7 @@ class ApiServer(
             try {
                 if (loadedOpts != null) NativePipe.release()
             } finally {
-                loadedOpts = null; sourceApplied = false
+                loadedOpts = null; appliedSource = null
                 PipeGuard.release()
             }
         }
@@ -407,13 +413,14 @@ class ApiServer(
         val tier = ModelPaths.tier(ctx)
         val opts = SwapOptions.load(ctx)
         val missing = ModelPaths.missing(ctx, tier, opts.swapper)
+        val currentSource = warmSource
         respond(out, 200, "application/json", json(
             "ok" to true,
             "version" to appVersion(ctx),
             "tier" to tier,
             "models_missing" to missing,
             "ready" to missing.isEmpty(),
-            "source_set" to (sourceBgr != null),
+            "source_set" to (currentSource != null),
             "busy" to (PipeGuard.holder != null),
             "holder" to PipeGuard.holder,
             "enhancer" to ModelPaths.present(ModelPaths.dir(ctx), tier, "gpen"),
@@ -427,18 +434,25 @@ class ApiServer(
      */
     private fun source(req: Request, out: OutputStream) {
         val bmp = decode(req.body, out) ?: return
-        withPipeline(out, SwapOptions.load(ctx).overrides(req.query), applySource = false) { _ ->
+        withPipeline(
+            out,
+            SwapOptions.load(ctx).overrides(req.query),
+            sourceSnapshot = null,
+            applySource = false,
+        ) { _ ->
             val soft = bmp.asArgb8888()
             val px = IntArray(soft.width * soft.height)
             soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
             val bgr = NativePipe.argbToBgr(px, soft.width, soft.height)
+            appliedSource = null
             if (!NativePipe.setSource(bgr, soft.width, soft.height)) {
                 respond(out, 400, "application/json",
                         json("error" to "no face found in the source image"))
                 return@withPipeline
             }
-            sourceBgr = bgr; sourceW = soft.width; sourceH = soft.height
-            sourceApplied = true
+            val snapshot = ApiWarmSource(bgr, soft.width, soft.height)
+            warmSource = snapshot
+            appliedSource = snapshot
             respond(out, 200, "application/json",
                     json("ok" to true, "width" to soft.width, "height" to soft.height))
         }
@@ -446,10 +460,15 @@ class ApiServer(
 
     /** One still, swapped through the same native frame path used by the preview pane. */
     private fun swap(req: Request, out: OutputStream) {
-        if (sourceBgr == null)
+        val sourceSnapshot = warmSource
+        if (sourceSnapshot == null)
             return respond(out, 409, "application/json", json("error" to "POST /source first"))
         val bmp = decode(req.body, out) ?: return
-        withPipeline(out, SwapOptions.load(ctx).overrides(req.query)) { _ ->
+        withPipeline(
+            out,
+            SwapOptions.load(ctx).overrides(req.query),
+            sourceSnapshot = sourceSnapshot,
+        ) { _ ->
             val soft = bmp.asArgb8888()
             val w = soft.width; val h = soft.height
             val px = IntArray(w * h)
@@ -483,7 +502,8 @@ class ApiServer(
      * own timeouts raised -- documented in work/api/README.md.
      */
     private fun swapVideo(req: Request, out: OutputStream) {
-        if (sourceBgr == null)
+        val sourceSnapshot = warmSource
+        if (sourceSnapshot == null)
             return respond(out, 409, "application/json", json("error" to "POST /source first"))
         // Network requests already have a unique file from readRequest. Keep the fallback
         // isolated too, for internal callers that construct an in-memory Request.
@@ -504,7 +524,11 @@ class ApiServer(
             throw t
         }
         try {
-            withPipeline(out, SwapOptions.load(ctx).overrides(req.query)) { opts ->
+            withPipeline(
+                out,
+                SwapOptions.load(ctx).overrides(req.query),
+                sourceSnapshot = sourceSnapshot,
+            ) { opts ->
                 val t0 = System.currentTimeMillis()
                 var frames = 0
                 val r = VideoSwapper(
@@ -542,6 +566,7 @@ class ApiServer(
     private inline fun withPipeline(
         out: OutputStream,
         opts: SwapOptions,
+        sourceSnapshot: ApiWarmSource?,
         applySource: Boolean = true,
         block: (SwapOptions) -> Unit,
     ) {
@@ -552,7 +577,7 @@ class ApiServer(
         try {
             // Someone else held the pipeline since the last request, so what is loaded is
             // theirs: their options, their source face.
-            if (!PipeGuard.uninterrupted(lastSeq)) { loadedOpts = null; sourceApplied = false }
+            if (!PipeGuard.uninterrupted(lastSeq)) { loadedOpts = null; appliedSource = null }
             lastSeq = PipeGuard.sequence
 
             val tier = ModelPaths.tier(ctx)
@@ -575,22 +600,26 @@ class ApiServer(
                     return
                 }
                 loadedOpts = opts
-                sourceApplied = false
+                appliedSource = null
             }
-            if (applySource && !sourceApplied) {
-                val bgr = sourceBgr
-                if (bgr == null) {
+            if (applySource) {
+                val snapshot = sourceSnapshot
+                if (snapshot == null) {
                     respond(out, 409, "application/json", json("error" to "POST /source first"))
                     return
                 }
-                // Re-embedding what the client already sent, rather than making it upload
-                // the face again because the screen borrowed the NPU.
-                if (!NativePipe.setSource(bgr, sourceW, sourceH)) {
-                    respond(out, 500, "application/json",
-                            json("error" to "source no longer usable: " + NativePipe.lastError()))
-                    return
+                if (appliedSource !== snapshot) {
+                    // Re-embed the exact source snapshot captured by this request. A newer
+                    // /source request may have completed while this request waited for
+                    // PipeGuard; never combine one generation's buffer with another's size.
+                    appliedSource = null
+                    if (!NativePipe.setSource(snapshot.bgr, snapshot.width, snapshot.height)) {
+                        respond(out, 500, "application/json",
+                                json("error" to "source no longer usable: " + NativePipe.lastError()))
+                        return
+                    }
+                    appliedSource = snapshot
                 }
-                sourceApplied = true
             }
             block(opts)
         } finally {
