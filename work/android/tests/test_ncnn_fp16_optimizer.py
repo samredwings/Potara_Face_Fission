@@ -24,7 +24,7 @@ class NcnnFp16OptimizerTests(unittest.TestCase):
             "#!/usr/bin/env python3\n"
             "import pathlib, shutil, sys\n"
             "record = pathlib.Path(sys.argv[0] + '.args')\n"
-            "record.write_text('\\\\n'.join(sys.argv[1:]))\n"
+            "record.write_text('\\n'.join(sys.argv[1:]))\n"
             "src_param, src_bin, dst_param, dst_bin, flag = sys.argv[1:]\n"
             "assert flag == '1'\n"
             "shutil.copyfile(src_param, dst_param)\n"
