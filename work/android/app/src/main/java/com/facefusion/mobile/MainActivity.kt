@@ -1561,6 +1561,12 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra("lowmem")?.let {
             if (it == "auto" || it == "on" || it == "off") ModelPaths.setLowMemory(this, it)
         }
+        intent?.let { launchIntent ->
+            launchIntent.removeExtra("backend")
+            launchIntent.removeExtra("unit")
+            launchIntent.removeExtra("lowmem")
+            setIntent(launchIntent)
+        }
         ModelPaths.apply(this)
         forcedBackend = ModelPaths.forcedBackend(this)
         ncnnGpu = ModelPaths.ncnnGpu(this)
@@ -2330,10 +2336,14 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         scrubJob?.cancel()
         stopVoicePlayback()
-        // Before the preview's own teardown: the pump holds the pipeline this is about to
-        // release, and stop() is what makes it let go.
-        player.stop()
-        previews.release()
+        // The player owns the pipeline after its startup handoff. Its detached teardown
+        // survives lifecycleScope cancellation and releases only after the decode pump drains.
+        if (playerOpen) stopPlayer()
+        // Do not free a pipeline that an API request or camera pump currently owns.
+        if (PipeGuard.acquire("activity-destroy")) {
+            try { NativePipe.release() } finally { PipeGuard.release() }
+        }
+        previews.release(releaseNative = false)
     }
 
     private fun fmt(ms: Float): String {
@@ -2358,6 +2368,19 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra("api")
             toggleApi(on = true, lan = false, remember = false)
         }
+        intent.getStringExtra("backend")?.let {
+            val value = if (it == "auto") "" else it
+            if (value == "" || value == "qnn" || value == "ncnn") onForceBackend(value)
+        }
+        intent.getStringExtra("unit")?.let {
+            if (it == "auto" || it == "gpu" || it == "cpu") onNcnnGpu(it)
+        }
+        intent.getStringExtra("lowmem")?.let {
+            if (it == "auto" || it == "on" || it == "off") onLowMemory(it)
+        }
+        intent.removeExtra("backend")
+        intent.removeExtra("unit")
+        intent.removeExtra("lowmem")
         setIntent(intent)
     }
 
@@ -2376,53 +2399,107 @@ class MainActivity : ComponentActivity() {
      */
     private fun onForceBackend(value: String) {
         if (value == forcedBackend) return
-        NativePipe.release()
-        ModelPaths.setForcedBackend(this, value)
-        forcedBackend = value
-        deviceUi = DeviceUi()
-        probeDevice()
-        refreshModelsMissing()
-        refreshHostedFiles()
-        // Hard: the models behind the loaded pipeline are not merely stale, they are the
-        // other runtime's file format.
-        previewOptionsChanged(hard = true)
-        appendLog("runtime: " + (if (value.isEmpty()) "automatic" else value))
+        lifecycleScope.launch {
+            if (!withContext(Dispatchers.IO) { PipeGuard.acquire("runtime-settings", 5000) }) {
+                status = pipeBusyMessage()
+                return@launch
+            }
+            try {
+                // This replaces the process-global runtime; forget the preview's cache
+                // while the same lease protects the actual native release and policy write.
+                previews.invalidate(releaseNative = false)
+                previewWarm = false
+                withContext(Dispatchers.Default) {
+                    NativePipe.release()
+                    ModelPaths.setForcedBackend(this@MainActivity, value)
+                    ModelPaths.backend(this@MainActivity)
+                    ModelPaths.tierChain(this@MainActivity)
+                }
+                forcedBackend = value
+                deviceUi = probeDeviceLocked()
+                refreshModelsMissing(guarded = true)
+                refreshHostedFiles()
+                previewOptionsChanged(hard = true)
+                appendLog("runtime: " + (if (value.isEmpty()) "automatic" else value))
+            } finally {
+                PipeGuard.release()
+            }
+        }
     }
 
-    /**
-     * Pin which UNIT the ncnn backend runs on, or "auto" to let it check itself.
-     *
-     * Same order as [onForceBackend] and for the same reason: a model keeps the unit it was
-     * opened on, so the pipeline has to go before the setting changes under it. It does NOT
-     * touch the tier chain or the model set -- both units load the same ncnn files -- so
-     * unlike a runtime change there is nothing to re-download.
-     */
+    /** Pin the ncnn unit; changing it is serialized with every other global-pipeline owner. */
     private fun onNcnnGpu(value: String) {
         if (value == ncnnGpu) return
-        NativePipe.release()
-        ModelPaths.setNcnnGpu(this, value)
-        ncnnGpu = value
-        deviceUi = DeviceUi()
-        probeDevice()
-        previewOptionsChanged(hard = true)
-        appendLog("ncnn unit: $value")
+        lifecycleScope.launch {
+            if (!withContext(Dispatchers.IO) { PipeGuard.acquire("runtime-settings", 5000) }) {
+                status = pipeBusyMessage()
+                return@launch
+            }
+            try {
+                previews.invalidate(releaseNative = false)
+                previewWarm = false
+                withContext(Dispatchers.Default) {
+                    NativePipe.release()
+                    ModelPaths.setNcnnGpu(this@MainActivity, value)
+                    ModelPaths.backend(this@MainActivity)
+                    ModelPaths.tierChain(this@MainActivity)
+                }
+                ncnnGpu = value
+                deviceUi = probeDeviceLocked()
+                previewOptionsChanged(hard = true)
+                appendLog("ncnn unit: $value")
+            } finally {
+                PipeGuard.release()
+            }
+        }
     }
 
-    /** The low memory switch. Same order as [onNcnnGpu]: release, persist, re-probe. */
+    /** Change the ncnn low-memory profile only after the current graph owner has drained. */
     private fun onLowMemory(value: String) {
         if (value == lowMemory) return
-        NativePipe.release()
-        ModelPaths.setLowMemory(this, value)
-        lowMemory = value
-        previewOptionsChanged(hard = true)
-        appendLog("low memory: $value (" +
-                  (if (ModelPaths.lowMemoryOn(this)) "on" else "off") + ")")
+        lifecycleScope.launch {
+            if (!withContext(Dispatchers.IO) { PipeGuard.acquire("runtime-settings", 5000) }) {
+                status = pipeBusyMessage()
+                return@launch
+            }
+            try {
+                previews.invalidate(releaseNative = false)
+                previewWarm = false
+                withContext(Dispatchers.Default) {
+                    NativePipe.release()
+                    ModelPaths.setLowMemory(this@MainActivity, value)
+                    ModelPaths.backend(this@MainActivity)
+                    ModelPaths.tierChain(this@MainActivity)
+                }
+                lowMemory = value
+                previewOptionsChanged(hard = true)
+                appendLog("low memory: $value (" +
+                          (if (ModelPaths.lowMemoryOn(this@MainActivity)) "on" else "off") + ")")
+            } finally {
+                PipeGuard.release()
+            }
+        }
     }
 
     // ------------------------------------------------------------------ device
 
-    /** Measure the HTP once, off the main thread; the probe brings the backend up. */
-    private fun probeDevice() = lifecycleScope.launch(Dispatchers.Default) {
+    /** Serialize runtime probes with model loading; the JNI probe initializes global backends. */
+    private fun probeDevice() = lifecycleScope.launch {
+        if (!withContext(Dispatchers.IO) { PipeGuard.acquire("device-probe", 5000) }) return@launch
+        try {
+            deviceUi = probeDeviceLocked()
+            withContext(Dispatchers.Default) {
+                ModelPaths.backend(this@MainActivity)
+                ModelPaths.tierChain(this@MainActivity)
+            }
+            refreshModelsMissing(guarded = true)
+        } finally {
+            PipeGuard.release()
+        }
+    }
+
+    /** Caller must already hold PipeGuard; performs the expensive probes off the UI thread. */
+    private suspend fun probeDeviceLocked(): DeviceUi = withContext(Dispatchers.Default) {
         val lib = applicationInfo.nativeLibraryDir
         val raw = runCatching { NativePipe.probeDeviceInfo(lib, lib) }.getOrDefault("ok=0")
         val kv = raw.split(';').mapNotNull {
@@ -2431,20 +2508,18 @@ class MainActivity : ComponentActivity() {
         val fp16 = runCatching {
             NativePipe.probeFp16(lib, lib, canaryDir().absolutePath)
         }.getOrDefault("unknown")
-        withContext(Dispatchers.Main) {
-            deviceUi = DeviceUi(
-                ok = kv["ok"] == "1",
-                arch = kv["arch"]?.toIntOrNull() ?: 0,
-                vtcmMb = kv["vtcm"]?.toIntOrNull() ?: 0,
-                soc = kv["soc"]?.toIntOrNull() ?: 0,
-                tier = kv["tier"].orEmpty(),
-                fp16 = fp16,
-                // Reported even when ok=0: on a part with no Hexagon the HTP probe is
-                // MEANT to fail, and this is the row that says what is running instead.
-                backend = kv["backend"].orEmpty(),
-                gpu = kv["gpu"] == "1",
-            )
-        }
+        DeviceUi(
+            ok = kv["ok"] == "1",
+            arch = kv["arch"]?.toIntOrNull() ?: 0,
+            vtcmMb = kv["vtcm"]?.toIntOrNull() ?: 0,
+            soc = kv["soc"]?.toIntOrNull() ?: 0,
+            tier = kv["tier"].orEmpty(),
+            fp16 = fp16,
+            // Reported even when ok=0: on a part with no Hexagon the HTP probe is
+            // MEANT to fail, and this is the row that says what is running instead.
+            backend = kv["backend"].orEmpty(),
+            gpu = kv["gpu"] == "1",
+        )
     }
 
     /**
@@ -2466,8 +2541,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshHostedFiles() = lifecycleScope.launch(Dispatchers.IO) {
+        // tierChain may need to initialize QNN/NCNN on a first read after settings change.
+        // Hold the process-global permit only for that small native probe, never for the
+        // subsequent network request.
+        val chain = try {
+            if (!PipeGuard.acquire("model-manifest", 5000)) return@launch
+            try { ModelPaths.tierChain(this@MainActivity) }
+            finally { PipeGuard.release() }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        if (chain.isEmpty()) return@launch
         val entries = runCatching {
-            ModelDownload.manifestFor(tierChain.joinToString(",")).second
+            ModelDownload.manifestFor(chain.joinToString(",")).second
         }.getOrDefault(emptyList())
         val hosted = entries.associate { it.name to it.bytes }
         val hashes = entries.associate { it.name to it.sha256 }
@@ -2551,14 +2637,32 @@ class MainActivity : ComponentActivity() {
      * [ModelDownload.finished] so a delete or a completed download recomposes it.
      */
     /** Recompute from disk. Cheap: a handful of canRead() calls. */
-    private fun refreshModelsMissing() {
-        // ModelPaths, not a fourth copy of the same list, and NOT deviceUi.tier -- see the
-        // warning on ModelPaths.tier.
-        val absent = ModelPaths.missing(this, tier, opts.swapper)
-        val now = absent.isNotEmpty()
-        if (now != modelsMissing)
-            android.util.Log.i("ffmodels", "missing=" + now + " " + absent)
-        modelsMissing = now
+    private fun refreshModelsMissing(guarded: Boolean = false) {
+        fun publish(absent: List<String>) {
+            val now = absent.isNotEmpty()
+            if (now != modelsMissing)
+                android.util.Log.i("ffmodels", "missing=" + now + " " + absent)
+            modelsMissing = now
+        }
+        fun read() = ModelPaths.missing(this, tier, opts.swapper)
+
+        // Most calls are synchronous UI refreshes and the cached tier makes this cheap.
+        // A cold first read, however, can initialize the native runtime. The startup and
+        // resume paths therefore take a non-blocking permit or defer to IO; callers already
+        // inside a processing/session lease pass guarded=true to avoid nested acquisition.
+        if (guarded) {
+            publish(read())
+        } else {
+            lifecycleScope.launch(Dispatchers.IO) {
+                if (!PipeGuard.acquire("model-presence", 5000)) return@launch
+                try {
+                    val absent = withContext(Dispatchers.Default) { read() }
+                    withContext(Dispatchers.Main) { publish(absent) }
+                } finally {
+                    PipeGuard.release()
+                }
+            }
+        }
     }
 
     /**
@@ -2594,7 +2698,7 @@ class MainActivity : ComponentActivity() {
         appendLog("tier $bad will not execute on this device; falling back" +
                   (if (why.isNotBlank()) " ($why)" else ""))
         ModelPaths.rejectTier(this, bad, why)
-        refreshModelsMissing()
+        refreshModelsMissing(guarded = true)
     }
 
     /**
@@ -2813,7 +2917,7 @@ class MainActivity : ComponentActivity() {
      * the LAST target after picking a new one.
      */
     private fun invalidatePreview() {
-        previews.invalidate()
+        previews.invalidate(releaseNative = false)
         previewWarm = false
         clearPreviewFrames()
     }
@@ -2861,7 +2965,7 @@ class MainActivity : ComponentActivity() {
         // `hard` is for a model that went away underneath the loaded pipeline. Still not
         // while a swap is reading it: the redraw below re-checks the files and reports the
         // missing one, which is the useful half of tearing it down anyway.
-        if (hard && !previewBusy) previews.invalidate()
+        if (hard && !previewBusy) previews.invalidate(releaseNative = false)
         // Cold only when the pipeline really has to be rebuilt. `reloads` is false for a
         // per-frame option, whose new value refreshSwapped pushes to the warm pipeline --
         // going cold there would re-decode the source just to change a scalar option.
@@ -2955,38 +3059,41 @@ class MainActivity : ComponentActivity() {
                 previewNote = pipeBusyMessage()
                 return@launch
             }
-            // Someone else has had the pipeline since this screen last used it, so the warm
-            // flag describes their source, not ours.
-            if (!PipeGuard.uninterrupted(lastPipeSeq)) {
-                previews.invalidate()
-                previewWarm = false
-            }
-            lastPipeSeq = PipeGuard.sequence
-
-            previewBusy = true
-            previewNote = null
-            // Per-frame options onto the WARM pipeline, before the frame is swapped with
-            // them. No-ops when nothing is loaded or nothing changed; when the swapper
-            // changed it does nothing and ensureReady below does the reload instead.
-            previews.applyOptions(opts)
-            // Same reasoning, for the lip syncer's driving audio -- decoded once per voice
-            // file (see PreviewEngine.applyVoice), called on every refresh rather than only
-            // at cold warm-up so a voice picked or changed AFTER the preview is already
-            // warm still reaches it. The fps has to match what a real run would index
-            // frames at, or the preview and the eventual output disagree on which mouth
-            // belongs to which timestamp.
-            if (opts.lipSync) {
-                val previewFps = if (opts.outputFps in 1..inputFps) opts.outputFps else inputFps
-                // The SAME trim the run will use: the preview's mel windows must index the
-                // same part of the voice the output does, or the scrubbed mouth and the
-                // rendered mouth would disagree on every frame.
-                previews.applyVoice(voiceFile?.absolutePath,
-                                    (voiceTrimStartMs * 1000).toLong(),
-                                    if (voiceTrimEndMs >= voiceDurationMs) Long.MAX_VALUE
-                                    else (voiceTrimEndMs * 1000).toLong(),
-                                    previewFps.toDouble())
-            }
+            // The permit covers every operation below, including suspendable audio decode.
+            // Enter finally before doing any native or dispatcher work: cancellation during
+            // applyVoice used to bypass cleanup and strand the single pipeline permit.
             try {
+                // Someone else has had the pipeline since this screen last used it, so the warm
+                // flag describes their source, not ours.
+                if (!PipeGuard.uninterrupted(lastPipeSeq)) {
+                    previews.invalidate()
+                    previewWarm = false
+                }
+                lastPipeSeq = PipeGuard.sequence
+
+                previewBusy = true
+                previewNote = null
+                // Per-frame options onto the WARM pipeline, before the frame is swapped with
+                // them. No-ops when nothing is loaded or nothing changed; when the swapper
+                // changed it does nothing and ensureReady below does the reload instead.
+                previews.applyOptions(opts)
+                // Same reasoning, for the lip syncer's driving audio -- decoded once per voice
+                // file (see PreviewEngine.applyVoice), called on every refresh rather than only
+                // at cold warm-up so a voice picked or changed AFTER the preview is already
+                // warm still reaches it. The fps has to match what a real run would index
+                // frames at, or the preview and the eventual output disagree on which mouth
+                // belongs to which timestamp.
+                if (opts.lipSync) {
+                    val previewFps = if (opts.outputFps in 1..inputFps) opts.outputFps else inputFps
+                    // The SAME trim the run will use: the preview's mel windows must index the
+                    // same part of the voice the output does, or the scrubbed mouth and the
+                    // rendered mouth would disagree on every frame.
+                    previews.applyVoice(voiceFile?.absolutePath,
+                                        (voiceTrimStartMs * 1000).toLong(),
+                                        if (voiceTrimEndMs >= voiceDurationMs) Long.MAX_VALUE
+                                        else (voiceTrimEndMs * 1000).toLong(),
+                                        previewFps.toDouble())
+                }
                 val frame = originalFrame ?: previews.frameAt(previewAtMs)?.also {
                     originalFrame = it
                 } ?: run {
@@ -4176,139 +4283,151 @@ class MainActivity : ComponentActivity() {
             if (!PipeGuard.acquire("live", 5000)) {
                 liveNote = pipeBusyMessage(); return@launch
             }
-            // The preview holds a warm pipeline configured for the Swap screen. Live needs
-            // its own configuration, so the preview's is dropped rather than mutated --
-            // sharing it would leave the Swap screen warm for options Live had changed.
-            previews.invalidate()
-            previewWarm = false
+            var liveOwnsPipeline = false
+            try {
+                // The preview holds a warm pipeline configured for the Swap screen. Live needs
+                // its own configuration, so the preview's is dropped rather than mutated --
+                // sharing it would leave the Swap screen warm for options Live had changed.
+                previews.invalidate()
+                previewWarm = false
 
-            val base = SwapOptions.load(this@MainActivity)
-            // The forced preset. Tracking ON is the whole reason this is watchable; the
-            // enhancer and pixel boost are the two settings that most easily turn 25 fps
-            // into single digits, so they are pinned unless the override says otherwise.
-            val opts = (if (liveUseMySettings) base else base.copy(
-                faceEnhance = false, pixelBoost = 1, lipSync = false, trackPeriod = 4,
-            )).copy(largestOnly = liveLargestOnly,
-                    // Swap-only, whatever the Swap screen has on: ~150 ms a face for the
-                    // editor is single-digit fps, and the animator moves a still.
-                    faceEdit = false, faceAnimate = false, swapEnabled = true)
-            val startError = withContext(Dispatchers.Default) {
-                val models = modelDir()
-                val libDir = applicationInfo.nativeLibraryDir
-                if (!NativePipe.init(libDir, libDir, models.absolutePath, opts))
-                    return@withContext "init: ${NativePipe.lastError()}"
-                NativePipe.setTrackPeriod(opts.trackPeriod)
-                // EVERY source is registered, in list order, so the native slots stay
-                // aligned with the chips. The first version registered only the ACTIVE
-                // one, which made `setActiveSource(i)` point at the wrong slot -- or at
-                // nowhere at all -- as soon as the list held more than one face.
-                for ((i, ls) in sources.withIndex()) {
-                    val bmp = decodeOriented(ls.uri)
-                        ?: return@withContext "cannot read source ${i + 1}"
-                    val soft = bmp.asArgb8888()
-                    val px = IntArray(soft.width * soft.height)
-                    soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
-                    val bgr = NativePipe.argbToBgr(px, soft.width, soft.height)
-                    val okOne = if (i == 0)
-                                    NativePipe.setSource(bgr, soft.width, soft.height)
-                                else NativePipe.addSource(bgr, soft.width, soft.height) >= 0
-                    if (!okOne) return@withContext "no face in source ${i + 1}"
-                }
-                // A fresh pipeline defaults swapEnabled to true; the switch can be OFF
-                // before the pump ever ran, so the UI's value is pushed onto it here.
-                // setActiveSource restores the chip the user had selected; the assignment
-                // switch rides in the same way (OFF by default natively), and the
-                // largest-only selector with it (already in the init config, pushed again
-                // so the invariant is "the UI's value is what the pipeline has").
-                NativePipe.setSwapEnabled(liveSwapEnabled)
-                NativePipe.setActiveSource(liveSourceIndex)
-                NativePipe.setFaceAssignEnabled(liveAssignMode)
-                NativePipe.setSwapLargestOnly(liveLargestOnly)
-                null
-            }
-            if (startError != null) {
-                liveNote = startError
-                NativePipe.release(); PipeGuard.release(); return@launch
-            }
-            liveRunning = true
-            live.mirrorRecording = liveMirror
-            live.faceBoxesEnabled = liveAssignMode
-            clearLiveFacePreview()
-            // Source slots are installed when selected. Live camera frames go directly to
-            // the native swap pipeline; no content classification is performed here.
-            live.start(this@MainActivity, this@MainActivity) { shot ->
-                // The analyzer thread hands the result straight to Compose state, which is
-                // safe for snapshot state and avoids a per-frame main-thread post.
-                if (shot.error != null) liveNote = shot.error
-                if (shot.bitmap != null) {
-                    liveFrame = shot.bitmap
-                    liveFaces = shot.faces
-                    liveFps = shot.fps
-                }
-                if (liveAssignMode && liveRunning) {
-                    liveFaceBoxes = shot.faceBoxes
-                    // First get a cheap boxes-only result, then request one original camera
-                    // frame. This keeps full-resolution pre-swap pixels out of every Live
-                    // frame and guarantees that the thumbnails are real faces, not output.
-                    val detectedCount = shot.faceBoxes?.size?.div(5) ?: 0
-                    // A person can enter the camera after Assign mode was enabled.
-                    // Refresh only when the count grows; the normal frame path still
-                    // never creates thumbnails, and existing native assignments remain.
-                    if (detectedCount < livePersonSnapshotFaceCount)
-                        livePersonSnapshotFaceCount = detectedCount
-                    if (detectedCount > livePersonSnapshotFaceCount &&
-                        !liveFaceSnapshotPending) {
-                        liveFaceSnapshotPending = true
-                        live.requestFaceSnapshot()
+                val base = SwapOptions.load(this@MainActivity)
+                // The forced preset. Tracking ON is the whole reason this is watchable; the
+                // enhancer and pixel boost are the two settings that most easily turn 25 fps
+                // into single digits, so they are pinned unless the override says otherwise.
+                val opts = (if (liveUseMySettings) base else base.copy(
+                    faceEnhance = false, pixelBoost = 1, lipSync = false, trackPeriod = 4,
+                )).copy(largestOnly = liveLargestOnly,
+                        // Swap-only, whatever the Swap screen has on: ~150 ms a face for the
+                        // editor is single-digit fps, and the animator moves a still.
+                        faceEdit = false, faceAnimate = false, swapEnabled = true)
+                val startError = withContext(Dispatchers.Default) {
+                    val models = modelDir()
+                    val libDir = applicationInfo.nativeLibraryDir
+                    if (!NativePipe.init(libDir, libDir, models.absolutePath, opts))
+                        return@withContext "init: ${NativePipe.lastError()}"
+                    NativePipe.setTrackPeriod(opts.trackPeriod)
+                    // EVERY source is registered, in list order, so the native slots stay
+                    // aligned with the chips. The first version registered only the ACTIVE
+                    // one, which made `setActiveSource(i)` point at the wrong slot -- or at
+                    // nowhere at all -- as soon as the list held more than one face.
+                    for ((i, ls) in sources.withIndex()) {
+                        val bmp = decodeOriented(ls.uri)
+                            ?: return@withContext "cannot read source ${i + 1}"
+                        val soft = bmp.asArgb8888()
+                        val px = IntArray(soft.width * soft.height)
+                        soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
+                        val bgr = NativePipe.argbToBgr(px, soft.width, soft.height)
+                        val okOne = if (i == 0)
+                                        NativePipe.setSource(bgr, soft.width, soft.height)
+                                    else NativePipe.addSource(bgr, soft.width, soft.height) >= 0
+                        if (!okOne) return@withContext "no face in source ${i + 1}"
                     }
-                    val raw = shot.originalBgr
-                    val display = shot.bitmap
-                    val boxes = shot.faceBoxes
-                    if (raw != null && display != null && boxes?.isNotEmpty() == true) {
-                        val argb = NativePipe.bgrToArgb(
-                            raw, shot.originalW, shot.originalH,
-                            display.width, display.height,
-                        )
-                        val original = Bitmap.createBitmap(
-                            argb, display.width, display.height, Bitmap.Config.ARGB_8888)
-                        livePersonSnapshotBoxes = boxes
-                        livePersonSnapshotFaceCount = boxes.size / 5
-                        liveSelectedPerson = -1
-                        livePersonThumbs = boxes.asList().chunked(5).mapNotNull {
-                            cropPersonThumb(original, it)
+                    // A fresh pipeline defaults swapEnabled to true; the switch can be OFF
+                    // before the pump ever ran, so the UI's value is pushed onto it here.
+                    // setActiveSource restores the chip the user had selected; the assignment
+                    // switch rides in the same way (OFF by default natively), and the
+                    // largest-only selector with it (already in the init config, pushed again
+                    // so the invariant is "the UI's value is what the pipeline has").
+                    NativePipe.setSwapEnabled(liveSwapEnabled)
+                    NativePipe.setActiveSource(liveSourceIndex)
+                    NativePipe.setFaceAssignEnabled(liveAssignMode)
+                    NativePipe.setSwapLargestOnly(liveLargestOnly)
+                    null
+                }
+                if (startError != null) {
+                    liveNote = startError
+                    return@launch
+                }
+                liveRunning = true
+                live.mirrorRecording = liveMirror
+                live.faceBoxesEnabled = liveAssignMode
+                clearLiveFacePreview()
+                // Source slots are installed when selected. Live camera frames go directly to
+                // the native swap pipeline; no content classification is performed here.
+                live.start(this@MainActivity, this@MainActivity) { shot ->
+                    // The analyzer thread hands the result straight to Compose state, which is
+                    // safe for snapshot state and avoids a per-frame main-thread post.
+                    if (shot.error != null) liveNote = shot.error
+                    if (shot.bitmap != null) {
+                        liveFrame = shot.bitmap
+                        liveFaces = shot.faces
+                        liveFps = shot.fps
+                    }
+                    if (liveAssignMode && liveRunning) {
+                        liveFaceBoxes = shot.faceBoxes
+                        // First get a cheap boxes-only result, then request one original camera
+                        // frame. This keeps full-resolution pre-swap pixels out of every Live
+                        // frame and guarantees that the thumbnails are real faces, not output.
+                        val detectedCount = shot.faceBoxes?.size?.div(5) ?: 0
+                        // A person can enter the camera after Assign mode was enabled.
+                        // Refresh only when the count grows; the normal frame path still
+                        // never creates thumbnails, and existing native assignments remain.
+                        if (detectedCount < livePersonSnapshotFaceCount)
+                            livePersonSnapshotFaceCount = detectedCount
+                        if (detectedCount > livePersonSnapshotFaceCount &&
+                            !liveFaceSnapshotPending) {
+                            liveFaceSnapshotPending = true
+                            live.requestFaceSnapshot()
                         }
-                        liveFaceSnapshotPending = false
+                        val raw = shot.originalBgr
+                        val display = shot.bitmap
+                        val boxes = shot.faceBoxes
+                        if (raw != null && display != null && boxes?.isNotEmpty() == true) {
+                            val argb = NativePipe.bgrToArgb(
+                                raw, shot.originalW, shot.originalH,
+                                display.width, display.height,
+                            )
+                            val original = Bitmap.createBitmap(
+                                argb, display.width, display.height, Bitmap.Config.ARGB_8888)
+                            livePersonSnapshotBoxes = boxes
+                            livePersonSnapshotFaceCount = boxes.size / 5
+                            liveSelectedPerson = -1
+                            livePersonThumbs = boxes.asList().chunked(5).mapNotNull {
+                                cropPersonThumb(original, it)
+                            }
+                            liveFaceSnapshotPending = false
+                        }
                     }
-                }
-                // A pending assignment tap resolves on the frame after it was queued;
-                // this callback runs on the analyzer thread that liveFrame just ran on,
-                // so the result is taken here. Empty means the request is still in
-                // flight (a slow frame -- ncnn at full size is 240-540 ms); [-1] means
-                // it was consumed and the tap was on no face.
-                if (assignTapPending) {
-                    val box = NativePipe.takeAssignmentResult()
-                    if (box.size >= 5) {
-                        assignTapPending = false
-                        liveAssignBox = box
-                        liveAssignNonce++
-                        liveAssignCount++
-                        // A negative slot in the confirmation means "keeps their own
-                        // face" -- the one answer that is a choice and not an index.
-                        liveNote = if (box[4] < 0)
-                                       getString(R.string.live_assign_kept)
-                                   else getString(R.string.live_assign_set,
-                                                  (box[4].toInt() + 1))
-                    } else if (box.size == 1) {
-                        assignTapPending = false
-                        // The miss also DESELECTED the person (empty tap = deselect).
-                        liveNote = getString(R.string.live_assign_missed)
+                    // A pending assignment tap resolves on the frame after it was queued;
+                    // this callback runs on the analyzer thread that liveFrame just ran on,
+                    // so the result is taken here. Empty means the request is still in
+                    // flight (a slow frame -- ncnn at full size is 240-540 ms); [-1] means
+                    // it was consumed and the tap was on no face.
+                    if (assignTapPending) {
+                        val box = NativePipe.takeAssignmentResult()
+                        if (box.size >= 5) {
+                            assignTapPending = false
+                            liveAssignBox = box
+                            liveAssignNonce++
+                            liveAssignCount++
+                            // A negative slot in the confirmation means "keeps their own
+                            // face" -- the one answer that is a choice and not an index.
+                            liveNote = if (box[4] < 0)
+                                           getString(R.string.live_assign_kept)
+                                       else getString(R.string.live_assign_set,
+                                                      (box[4].toInt() + 1))
+                        } else if (box.size == 1) {
+                            assignTapPending = false
+                            // The miss also DESELECTED the person (empty tap = deselect).
+                            liveNote = getString(R.string.live_assign_missed)
+                        }
                     }
+                    // The selected person's highlight, polled every shot so it follows them.
+                    // Empty means no selection -- clear the stale box (person left, or a
+                    // session reset), never draw yesterday's person.
+                    val sel = NativePipe.takeSelectionBox()
+                    liveSelectionBox = if (sel.size >= 5) sel else null
                 }
-                // The selected person's highlight, polled every shot so it follows them.
-                // Empty means no selection -- clear the stale box (person left, or a
-                // session reset), never draw yesterday's person.
-                val sel = NativePipe.takeSelectionBox()
-                liveSelectionBox = if (sel.size >= 5) sel else null
+                // The pump now owns the permit; stopLive releases it only after the analyzer
+                // has drained. Before this point, every error/cancellation remains ours to clean.
+                liveOwnsPipeline = true
+            } finally {
+                if (!liveOwnsPipeline) {
+                    liveRunning = false
+                    NativePipe.release()
+                    PipeGuard.release()
+                }
             }
         }
     }
@@ -4362,62 +4481,75 @@ class MainActivity : ComponentActivity() {
             if (!PipeGuard.acquire("player", 5000)) {
                 status = pipeBusyMessage(); return@launch
             }
-            // The preview holds a warm pipeline configured for the Swap screen. The player
-            // needs its own, so the preview's is dropped rather than shared -- sharing it
-            // would leave the Swap screen warm for a pipeline the player had replaced.
-            previews.invalidate()
-            previewWarm = false
-            playerNote = null
-            playerFrame = null
-            playerPos = 0; playerFps = 0.0; playerFaces = 0; playerDropped = 0
-            playerSeeking = false
-            playerOpen = true
+            var playerOwnsPipeline = false
+            try {
+                // The preview holds a warm pipeline configured for the Swap screen. The player
+                // needs its own, so the preview's is dropped rather than shared -- sharing it
+                // would leave the Swap screen warm for a pipeline the player had replaced.
+                previews.invalidate()
+                previewWarm = false
+                playerNote = null
+                playerFrame = null
+                playerPos = 0; playerFps = 0.0; playerFaces = 0; playerDropped = 0
+                playerSeeking = false
 
-            // Swap-only, like Live: the editor at ~150 ms a face cannot keep up with playback.
-            val opts = SwapOptions.load(this@MainActivity)
-                .copy(faceEdit = false, faceAnimate = false, swapEnabled = true)
-            val err = withContext(Dispatchers.Default) {
-                val models = modelDir()
-                val libDir = applicationInfo.nativeLibraryDir
-                if (!NativePipe.init(libDir, libDir, models.absolutePath, opts))
-                    return@withContext "init: " + NativePipe.lastError()
-                NativePipe.setTrackPeriod(opts.trackPeriod)
-                val prepared = prepareSources()
-                    ?: return@withContext "cannot decode source image"
+                // Swap-only, like Live: the editor at ~150 ms a face cannot keep up with playback.
+                val opts = SwapOptions.load(this@MainActivity)
+                    .copy(faceEdit = false, faceAnimate = false, swapEnabled = true)
+                val err = withContext(Dispatchers.Default) {
+                    val models = modelDir()
+                    val libDir = applicationInfo.nativeLibraryDir
+                    if (!NativePipe.init(libDir, libDir, models.absolutePath, opts))
+                        return@withContext "init: " + NativePipe.lastError()
+                    NativePipe.setTrackPeriod(opts.trackPeriod)
+                    val prepared = prepareSources()
+                        ?: return@withContext "cannot decode source image"
 
-                // Sources are decoded and registered below; the target is processed by
-                // the same preview pipeline used during ordinary playback.
+                    // Sources are decoded and registered below; the target is processed by
+                    // the same preview pipeline used during ordinary playback.
 
-                registerSources(prepared)?.let { return@withContext it }
-                restoreSwapAssignments()
-                null
+                    registerSources(prepared)?.let { return@withContext it }
+                    restoreSwapAssignments()
+                    null
+                }
+                if (err != null) {
+                    status = getString(R.string.status_failed, err)
+                    return@launch
+                }
+                player.start(tgt.absolutePath) { shot ->
+                    // The pump thread writes snapshot state directly, which is what
+                    // LiveEngine's analyzer thread does and is safe for the same reason.
+                    //
+                    // ⚠ A null bitmap is a DROPPED frame, not a blank screen: the last picture
+                    // stays and only the position moves. See LivePlayer.Shot.
+                    shot.bitmap?.let { playerFrame = it }
+                    playerPos = shot.positionMs
+                    playerFps = shot.fps
+                    playerFaces = shot.faces
+                    playerDropped = shot.dropped
+                    playerSeeking = shot.seeking
+                    if (shot.error != null) playerNote = shot.error
+                    if (shot.ended) playerPlaying = false
+                }
+                playerDuration = player.durationMs
+                player.play()
+                playerPlaying = true
+                playerOpen = true
+                // stopPlayer now owns the player pump, native pipeline and permit.
+                playerOwnsPipeline = true
+            } finally {
+                if (!playerOwnsPipeline) {
+                    // start() can create its decode thread before a later startup step throws.
+                    // Drain it on a worker, even when lifecycleScope itself was cancelled.
+                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Default) {
+                        player.stop()
+                    }
+                    NativePipe.release()
+                    PipeGuard.release()
+                    playerOpen = false
+                    playerPlaying = false
+                }
             }
-            if (err != null) {
-                // The pipeline goes back before the overlay does, so a failed start cannot
-                // leave the guard held by a player that is not running.
-                NativePipe.release(); PipeGuard.release()
-                playerOpen = false
-                status = getString(R.string.status_failed, err)
-                return@launch
-            }
-            player.start(tgt.absolutePath) { shot ->
-                // The pump thread writes snapshot state directly, which is what
-                // LiveEngine's analyzer thread does and is safe for the same reason.
-                //
-                // ⚠ A null bitmap is a DROPPED frame, not a blank screen: the last picture
-                // stays and only the position moves. See LivePlayer.Shot.
-                shot.bitmap?.let { playerFrame = it }
-                playerPos = shot.positionMs
-                playerFps = shot.fps
-                playerFaces = shot.faces
-                playerDropped = shot.dropped
-                playerSeeking = shot.seeking
-                if (shot.error != null) playerNote = shot.error
-                if (shot.ended) playerPlaying = false
-            }
-            playerDuration = player.durationMs
-            player.play()
-            playerPlaying = true
         }
     }
 
@@ -4434,15 +4566,27 @@ class MainActivity : ComponentActivity() {
         if (!playerOpen) return
         playerOpen = false
         playerPlaying = false
-        lifecycleScope.launch {
-            withContext(Dispatchers.Default) { player.stop() }
-            playerFrame = null
-            NativePipe.release()
-            PipeGuard.release()
-            // The Swap screen's preview was invalidated on the way in and its pipeline is
-            // gone; this is what warms it again and redraws the swapped pane.
-            previewOptionsChanged()
-        }
+        playerFrame = null
+        // This is deliberately not lifecycleScope: onDestroy cancels that scope, but a
+        // pump already inside processFrame must drain before its native graph is released.
+        Thread({
+            try {
+                player.stop()
+            } finally {
+                try {
+                    NativePipe.release()
+                } finally {
+                    PipeGuard.release()
+                }
+            }
+            if (!isDestroyed) runOnUiThread {
+                if (!isDestroyed) {
+                    // The Swap screen's preview was invalidated on the way in and its
+                    // pipeline is gone; warm it again only while the Activity still lives.
+                    previewOptionsChanged()
+                }
+            }
+        }, "ffplayer-stop").apply { isDaemon = true; start() }
     }
 
     /**
@@ -5274,6 +5418,10 @@ class MainActivity : ComponentActivity() {
         val tag = "ffselftest"
         lifecycleScope.launch(Dispatchers.Default) {
             fun say(s: String) = android.util.Log.i(tag, s)
+            if (!PipeGuard.acquire("selftest", 5000)) {
+                say("SELFTEST BUSY: " + PipeGuard.busyMessage())
+                return@launch
+            }
             try {
                 val models = modelDir()
                 models.listFiles()?.forEach { say("  ${it.name} ${it.length()} readable=${it.canRead()}") }
@@ -5474,7 +5622,11 @@ class MainActivity : ComponentActivity() {
             } catch (t: Throwable) {
                 android.util.Log.e(tag, "SELFTEST EXCEPTION", t)
             } finally {
-                NativePipe.release()
+                try {
+                    NativePipe.release()
+                } finally {
+                    PipeGuard.release()
+                }
             }
         }
     }
