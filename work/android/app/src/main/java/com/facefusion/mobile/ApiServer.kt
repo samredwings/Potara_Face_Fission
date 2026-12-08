@@ -16,6 +16,30 @@ import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** A decoded API image would exceed the configured memory-safe pixel budget. */
+internal class ApiImageTooLarge(message: String) : Exception(message)
+
+/** Header-only image bounds checked before ImageDecoder allocates a pixel buffer. */
+internal object ApiImageDecodePolicy {
+    const val MAX_DECODE_EDGE = 4096
+    const val MAX_DECODE_PIXELS = 16_000_000L
+
+    fun sampleSize(width: Int, height: Int): Int {
+        require(width > 0 && height > 0) { "empty image" }
+        val w = width.toLong()
+        val h = height.toLong()
+        if (w * h > MAX_DECODE_PIXELS) {
+            throw ApiImageTooLarge("image too large: ${w}x${h}")
+        }
+        val edge = maxOf(w, h)
+        return if (edge > MAX_DECODE_EDGE) {
+            ((edge + MAX_DECODE_EDGE - 1) / MAX_DECODE_EDGE).toInt()
+        } else {
+            1
+        }
+    }
+}
+
 /**
  * The swap, over HTTP, so a PC can drive the phone's NPU.
  *
@@ -233,7 +257,7 @@ class ApiServer(
     private fun respond(out: OutputStream, code: Int, type: String, body: ByteArray) {
         val reason = when (code) {
             200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"
-            404 -> "Not Found"; 409 -> "Conflict"; 503 -> "Service Unavailable"
+            404 -> "Not Found"; 409 -> "Conflict"; 413 -> "Payload Too Large"; 503 -> "Service Unavailable"
             else -> "Internal Server Error"
         }
         val head = StringBuilder("HTTP/1.1 $code $reason\r\n")
@@ -340,8 +364,7 @@ class ApiServer(
      * embed it; a source with no usable face is rejected before it is stored.
      */
     private fun source(req: Request, out: OutputStream) {
-        val bmp = decode(req.body)
-            ?: return respond(out, 400, "application/json", json("error" to "cannot decode image"))
+        val bmp = decode(req.body, out) ?: return
         withPipeline(out, SwapOptions.load(ctx).overrides(req.query), applySource = false) { _ ->
             val soft = bmp.asArgb8888()
             val px = IntArray(soft.width * soft.height)
@@ -363,8 +386,7 @@ class ApiServer(
     private fun swap(req: Request, out: OutputStream) {
         if (sourceBgr == null)
             return respond(out, 409, "application/json", json("error" to "POST /source first"))
-        val bmp = decode(req.body)
-            ?: return respond(out, 400, "application/json", json("error" to "cannot decode image"))
+        val bmp = decode(req.body, out) ?: return
         withPipeline(out, SwapOptions.load(ctx).overrides(req.query)) { _ ->
             val soft = bmp.asArgb8888()
             val w = soft.width; val h = soft.height
@@ -504,12 +526,33 @@ class ApiServer(
      * request fails with "no face found". That bug was paid for once already on the source
      * picker; it is not being reintroduced on a second entry point.
      */
-    private fun decode(bytes: ByteArray): Bitmap? = runCatching {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, _, _ ->
-            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            d.isMutableRequired = true
+    private fun decode(bytes: ByteArray, out: OutputStream): Bitmap? {
+        // ImageDecoder can wrap exceptions from its header callback in DecodeException.
+        // Retain the typed policy error separately so the HTTP layer never misreports an
+        // over-budget image as an ordinary corrupt-image 400.
+        var tooLarge: ApiImageTooLarge? = null
+        return try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, info, _ ->
+                val sampleSize = try {
+                    ApiImageDecodePolicy.sampleSize(info.size.width, info.size.height)
+                } catch (error: ApiImageTooLarge) {
+                    tooLarge = error
+                    throw error
+                }
+                if (sampleSize > 1) d.setTargetSampleSize(sampleSize)
+                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                d.isMutableRequired = true
+            }
+        } catch (error: Throwable) {
+            val sizeError = tooLarge ?: (error as? ApiImageTooLarge)
+            if (sizeError != null) {
+                respond(out, 413, "application/json", json("error" to sizeError.message))
+            } else {
+                respond(out, 400, "application/json", json("error" to "cannot decode image"))
+            }
+            null
         }
-    }.getOrNull()
+    }
 
     companion object {
         const val PORT = 8760

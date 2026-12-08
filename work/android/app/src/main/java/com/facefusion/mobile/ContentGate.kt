@@ -13,7 +13,6 @@ import java.io.File
 object ContentGate {
     const val THRESHOLD = 0.25f
     const val QUANTISED_BIAS = 0f
-    const val MAX_IMAGE_DIM = 1280
 
     @Volatile
     var enabled: Boolean = false

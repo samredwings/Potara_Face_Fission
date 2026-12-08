@@ -30,6 +30,26 @@ class ApiServerSafetyTests(unittest.TestCase):
         self.assertIn("loopback by default", manifest)
         self.assertNotIn("The token is what", manifest)
 
+    def test_api_image_decode_checks_pixel_budget_in_header_callback(self):
+        source = API.read_text()
+        self.assertIn("ApiImageDecodePolicy.sampleSize(info.size.width, info.size.height)", source)
+        self.assertIn("d.setTargetSampleSize(sampleSize)", source)
+        self.assertIn("MAX_DECODE_PIXELS = 16_000_000L", source)
+        self.assertIn("MAX_DECODE_EDGE = 4096", source)
+
+    def test_oversized_image_decode_is_reported_as_http_413_at_both_endpoints(self):
+        source = API.read_text()
+        self.assertEqual(source.count("decode(req.body, out)"), 2)
+        self.assertIn("var tooLarge: ApiImageTooLarge? = null", source)
+        self.assertIn("tooLarge = error", source)
+        self.assertIn("val sizeError = tooLarge ?: (error as? ApiImageTooLarge)", source)
+        self.assertIn("respond(out, 413", source)
+        self.assertIn('413 -> "Payload Too Large"', source)
+
+    def test_dead_content_gate_image_dimension_constant_is_removed(self):
+        gate = (ANDROID / "app/src/main/java/com/facefusion/mobile/ContentGate.kt").read_text()
+        self.assertNotIn("MAX_IMAGE_DIM", gate)
+
     def test_lan_warning_discloses_unauthenticated_trusted_network_scope(self):
         strings = STRINGS.read_text()
         self.assertIn('no access token', strings)

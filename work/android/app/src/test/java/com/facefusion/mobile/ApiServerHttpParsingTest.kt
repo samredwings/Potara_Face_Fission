@@ -33,6 +33,31 @@ class ApiServerHttpParsingTest {
         }
     }
 
+    @Test fun apiImageDecodePolicyRejectsImagesAboveThePixelBudgetBeforeDecode() {
+        assertThrows(ApiImageTooLarge::class.java) {
+            ApiImageDecodePolicy.sampleSize(12_000, 12_000)
+        }
+        assertThrows(ApiImageTooLarge::class.java) {
+            ApiImageDecodePolicy.sampleSize(Int.MAX_VALUE, Int.MAX_VALUE)
+        }
+        assertEquals(16_000_000L, ApiImageDecodePolicy.MAX_DECODE_PIXELS)
+    }
+
+    @Test fun apiImageDecodePolicySamplesLongEdgesWithoutExceedingThePixelBudget() {
+        assertEquals(3, ApiImageDecodePolicy.sampleSize(12_000, 1_000))
+        assertEquals(1, ApiImageDecodePolicy.sampleSize(4_000, 4_000))
+        assertEquals(4_096, ApiImageDecodePolicy.MAX_DECODE_EDGE)
+    }
+
+    @Test fun apiImageDecodePolicyRejectsEmptyOrNegativeDimensions() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ApiImageDecodePolicy.sampleSize(0, 10)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ApiImageDecodePolicy.sampleSize(10, -1)
+        }
+    }
+
     @Test fun rejectsMalformedHeaderLinesAndObsoleteFolding() {
         assertThrows(IllegalArgumentException::class.java) {
             parseApiHeaders(listOf("Host localhost"))
