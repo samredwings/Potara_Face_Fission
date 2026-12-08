@@ -210,6 +210,26 @@ data class SwapOptions(
     val invocationsPerFace get() = pixelBoost * pixelBoost
 
     /**
+     * An explicit mobile-video speed preset. It never upscales a clip or raises its FPS,
+     * and it preserves any more restrictive output size/rate the user already selected.
+     * Pixel boost 1 is the model's native 256px pass; higher factors execute boost² passes.
+     */
+    fun fastVideoPreset(inputFps: Int, sourceShortEdge: Int): SwapOptions {
+        val currentShortEdge = if (outputMaxShortEdge in 1 until sourceShortEdge)
+            outputMaxShortEdge else sourceShortEdge
+        val shortEdge = minOf(currentShortEdge, 720)
+        val currentFps = if (outputFps in 1..inputFps) outputFps else inputFps
+        val fps = minOf(currentFps, 15)
+        return copy(
+            pixelBoost = 1,
+            trackPeriod = 4,
+            faceEnhance = false,
+            outputMaxShortEdge = if (shortEdge in 1 until sourceShortEdge) shortEdge else 0,
+            outputFps = if (fps in 1 until inputFps) fps else 0,
+        )
+    }
+
+    /**
      * ⚠ THE TARGET-DEPENDENT SETTINGS ARE NOT SAVED, deliberately.
      *
      * `outputFps` and `outputMaxShortEdge` are answers about ONE clip: "24 of this clip's
