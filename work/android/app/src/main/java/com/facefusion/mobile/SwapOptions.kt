@@ -314,6 +314,28 @@ data class SwapOptions(
             return v
         }
 
+        /** API-only parser: malformed, unknown, duplicate, or empty edits are rejected. */
+        fun parseEditorStrict(spec: String): List<Float> {
+            require(spec.isNotBlank()) { "edit must contain at least one slider assignment" }
+            val values = MutableList(EDITOR_SLIDERS.size) { 0f }
+            val seen = mutableSetOf<Int>()
+            for (assignment in spec.split(",")) {
+                require(assignment.isNotBlank()) { "empty editor slider assignment" }
+                val separator = assignment.indexOf('=')
+                require(separator > 0 && separator == assignment.lastIndexOf('=')) {
+                    "malformed editor slider assignment"
+                }
+                val name = assignment.substring(0, separator).trim()
+                val index = EDITOR_SLIDERS.indexOf(name)
+                require(index >= 0) { "unknown editor slider: $name" }
+                require(seen.add(index)) { "duplicate editor slider: $name" }
+                val parsed = assignment.substring(separator + 1).trim().toFloatOrNull()
+                require(parsed != null && parsed.isFinite()) { "invalid editor slider value: $name" }
+                values[index] = parsed.coerceIn(-1f, 1f)
+            }
+            return values
+        }
+
         private fun prefs(context: Context) =
             context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 

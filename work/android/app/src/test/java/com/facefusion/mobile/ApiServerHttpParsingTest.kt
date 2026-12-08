@@ -111,6 +111,81 @@ class ApiServerHttpParsingTest {
         ))
     }
 
+    @Test fun statusReasonsInclude422AndPreserveUnknownNumericCodes() {
+        assertEquals("Unprocessable Content", apiHttpReasonPhrase(422))
+        assertEquals("Payload Too Large", apiHttpReasonPhrase(413))
+        assertEquals("Insufficient Storage", apiHttpReasonPhrase(507))
+        assertEquals("Status 599", apiHttpReasonPhrase(599))
+    }
+
+    @Test fun jsonEscaperEncodesEveryControlCharacterWithoutDroppingData() {
+        val value = (0x00..0x1f).map(Int::toChar).joinToString("") + "\u007f"
+        val escaped = escapeApiJsonString(value)
+        assertFalse(escaped.any { it.code < 0x20 || it.code == 0x7f })
+        assertTrue(escaped.contains("\\u0000"))
+        assertTrue(escaped.contains("\\b"))
+        assertTrue(escaped.contains("\\t"))
+        assertTrue(escaped.contains("\\n"))
+        assertTrue(escaped.contains("\\f"))
+        assertTrue(escaped.contains("\\r"))
+        assertTrue(escaped.contains("\\u001f"))
+        assertTrue(escaped.contains("\\u007f"))
+    }
+
+    @Test fun requestTargetParserAllowsOnlyGetPostAndSafeOriginFormPaths() {
+        assertEquals(
+            ApiRequestTarget("GET", "/health", ""),
+            parseApiRequestTarget("GET /health HTTP/1.1"),
+        )
+        assertEquals(
+            ApiRequestTarget("POST", "/swap", "weight=0.5"),
+            parseApiRequestTarget("POST /swap?weight=0.5 HTTP/1.1"),
+        )
+        listOf(
+            "OPTIONS /health HTTP/1.1",
+            "GET /health",
+            "GET  /health HTTP/1.1",
+            "GET /health HTTP/1.1 extra",
+            "GET //attacker.example/health HTTP/1.1",
+            "GET /%2e%2e/health HTTP/1.1",
+            "GET /a/../health HTTP/1.1",
+            "GET /a//health HTTP/1.1",
+            "GET http://localhost/health HTTP/1.1",
+        ).forEach { line ->
+            assertThrows(IllegalArgumentException::class.java) { parseApiRequestTarget(line) }
+        }
+    }
+
+    @Test fun queryParametersArePercentDecodedExactlyOnceAndRejectAmbiguity() {
+        assertEquals(
+            "mouth_smile=0.25",
+            parseApiQuery("edit=mouth_smile%3D0.25")["edit"],
+        )
+        assertEquals(
+            "mouth_smile%3D0.25",
+            parseApiQuery("edit=mouth_smile%253D0.25")["edit"],
+        )
+        assertThrows(IllegalArgumentException::class.java) { parseApiQuery("edit=%GG") }
+        assertThrows(IllegalArgumentException::class.java) { parseApiQuery("edit=x=1&edit=y=2") }
+        assertThrows(IllegalArgumentException::class.java) { parseApiQuery("edit") }
+    }
+
+    @Test fun apiEditorOverrideMustParseBeforeItCanEnableTheEditor() {
+        val valid = SwapOptions().apiOverrides(mapOf("edit" to "mouth_smile=0.25"))
+        assertTrue(valid.faceEdit)
+        assertEquals(0.25f, valid.editor[SwapOptions.EDITOR_SLIDERS.indexOf("mouth_smile")], 0.0001f)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            SwapOptions().apiOverrides(mapOf("edit" to ""))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SwapOptions().apiOverrides(mapOf("edit" to "bogus"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SwapOptions().apiOverrides(mapOf("edit" to "mouth_smile=NaN"))
+        }
+    }
+
     @Test fun rejectsMalformedHeaderLinesAndObsoleteFolding() {
         assertThrows(IllegalArgumentException::class.java) {
             parseApiHeaders(listOf("Host localhost"))

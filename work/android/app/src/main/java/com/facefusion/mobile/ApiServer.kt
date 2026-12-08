@@ -342,22 +342,16 @@ class ApiServer(
         }
         val lines = head.toString("UTF-8").split("\r\n").filter { it.isNotEmpty() }
         if (lines.isEmpty()) return null
-        val parts = lines[0].split(" ")
-        if (parts.size < 2) return null
+        val target = parseApiRequestTarget(lines[0])
         val headers = parseApiHeaders(lines.drop(1))
+        val method = target.method
+        val path = target.path
 
-        val rawPath = parts[1]
-        val q = rawPath.indexOf('?')
-        val path = if (q < 0) rawPath else rawPath.substring(0, q)
-        val query = if (q < 0) emptyMap() else rawPath.substring(q + 1).split("&")
-            .mapNotNull {
-                val i = it.indexOf('=')
-                if (i <= 0) null else it.substring(0, i) to it.substring(i + 1)
-            }.toMap()
-
-        val method = parts[0].uppercase()
         // Validate authority and credentials before accepting a body or creating a temp file.
         val authenticated = authorizeRequest(method, path, headers)
+        val query = parseApiQuery(target.rawQuery)
+        // Validate editor syntax before a body is read or a video temp is created.
+        query["edit"]?.let { SwapOptions.parseEditorStrict(it) }
         val len = headers["content-length"]?.toLongOrNull() ?: 0L
 
         // A video goes to disk as it arrives and is never held whole.
@@ -445,12 +439,7 @@ class ApiServer(
     }
 
     private fun respond(out: OutputStream, code: Int, type: String, body: ByteArray) {
-        val reason = when (code) {
-            200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"
-            404 -> "Not Found"; 409 -> "Conflict"; 413 -> "Payload Too Large"; 503 -> "Service Unavailable"
-            507 -> "Insufficient Storage"
-            else -> "Internal Server Error"
-        }
+        val reason = apiHttpReasonPhrase(code)
         val head = StringBuilder("HTTP/1.1 $code $reason\r\n")
             .append("Content-Type: ").append(type).append("\r\n")
             .append("Content-Length: ").append(body.size).append("\r\n")
@@ -480,10 +469,10 @@ class ApiServer(
             val value = when (v) {
                 null -> "null"
                 is Number, is Boolean -> v.toString()
-                is List<*> -> v.joinToString(",", "[", "]") { "\"" + esc(it.toString()) + "\"" }
-                else -> "\"" + esc(v.toString()) + "\""
+                is List<*> -> v.joinToString(",", "[", "]") { "\"" + escapeApiJsonString(it.toString()) + "\"" }
+                else -> "\"" + escapeApiJsonString(v.toString()) + "\""
             }
-            "\"" + esc(k) + "\":" + value
+            "\"" + escapeApiJsonString(k) + "\":" + value
         }.toByteArray()
 
     /**
@@ -502,8 +491,6 @@ class ApiServer(
         return parts.joinToString(" <- ")
     }
 
-    private fun esc(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
-        .replace("\n", " ").replace("\r", " ")
 
     // ------------------------------------------------------------------ routes
 
@@ -563,7 +550,7 @@ class ApiServer(
         val bmp = decode(req.body, out) ?: return
         withPipeline(
             out,
-            SwapOptions.load(ctx).overrides(req.query),
+            SwapOptions.load(ctx).apiOverrides(req.query),
             sourceSnapshot = null,
             applySource = false,
         ) { _ ->
@@ -593,7 +580,7 @@ class ApiServer(
         val bmp = decode(req.body, out) ?: return
         withPipeline(
             out,
-            SwapOptions.load(ctx).overrides(req.query),
+            SwapOptions.load(ctx).apiOverrides(req.query),
             sourceSnapshot = sourceSnapshot,
         ) { _ ->
             val soft = bmp.asArgb8888()
@@ -653,7 +640,7 @@ class ApiServer(
         try {
             withPipeline(
                 out,
-                SwapOptions.load(ctx).overrides(req.query),
+                SwapOptions.load(ctx).apiOverrides(req.query),
                 sourceSnapshot = sourceSnapshot,
             ) { opts ->
                 val t0 = System.currentTimeMillis()
@@ -830,6 +817,97 @@ class ApiServer(
     }
 }
 
+internal data class ApiRequestTarget(
+    val method: String,
+    val path: String,
+    val rawQuery: String,
+)
+
+/** Parse only the origin-form HTTP/1.1 requests this local API actually supports. */
+internal fun parseApiRequestTarget(requestLine: String): ApiRequestTarget {
+    val parts = requestLine.split(" ", limit = 3)
+    require(parts.size == 3 && parts.all { it.isNotEmpty() }) {
+        "malformed HTTP request line"
+    }
+    val method = parts[0]
+    require(method == "GET" || method == "POST") { "unsupported HTTP method" }
+    require(parts[2] == "HTTP/1.1") { "unsupported HTTP version" }
+
+    val target = parts[1]
+    require(target.startsWith("/") && !target.startsWith("//")) {
+        "request target must use origin form"
+    }
+    require('#' !in target && target.none { it.code <= 0x20 || it.code == 0x7f }) {
+        "invalid character in request target"
+    }
+
+    val queryStart = target.indexOf('?')
+    val path = if (queryStart < 0) target else target.substring(0, queryStart)
+    require(path.isNotEmpty() && '%' !in path && ".." !in path && "//" !in path && '\\' !in path) {
+        "unsafe request path"
+    }
+    val rawQuery = if (queryStart < 0) "" else target.substring(queryStart + 1)
+    return ApiRequestTarget(method, path, rawQuery)
+}
+
+/** Percent-decode every query component once, rejecting malformed and ambiguous input. */
+internal fun parseApiQuery(rawQuery: String): Map<String, String> {
+    if (rawQuery.isEmpty()) return emptyMap()
+    val query = linkedMapOf<String, String>()
+    for (component in rawQuery.split('&')) {
+        require(component.isNotEmpty()) { "empty query component" }
+        val separator = component.indexOf('=')
+        require(separator > 0) { "malformed query component" }
+        val key = java.net.URLDecoder.decode(component.substring(0, separator), "UTF-8")
+        val value = java.net.URLDecoder.decode(component.substring(separator + 1), "UTF-8")
+        require(key.isNotEmpty()) { "empty query key" }
+        require(!query.containsKey(key)) { "duplicate query parameter: $key" }
+        query[key] = value
+    }
+    return query
+}
+
+/** Return the standard reason phrase for emitted API statuses. */
+internal fun apiHttpReasonPhrase(code: Int): String = when (code) {
+    200 -> "OK"
+    400 -> "Bad Request"
+    401 -> "Unauthorized"
+    403 -> "Forbidden"
+    404 -> "Not Found"
+    405 -> "Method Not Allowed"
+    409 -> "Conflict"
+    413 -> "Payload Too Large"
+    422 -> "Unprocessable Content"
+    500 -> "Internal Server Error"
+    503 -> "Service Unavailable"
+    507 -> "Insufficient Storage"
+    else -> "Status $code"
+}
+
+/** Escape JSON string contents without discarding any control characters. */
+internal fun escapeApiJsonString(value: String): String = buildString(value.length) {
+    for (character in value) {
+        when (character) {
+            '\\' -> { append('\\'); append('\\') }
+            '"' -> { append('\\'); append('"') }
+            '\b' -> { append('\\'); append('b') }
+            '\t' -> { append('\\'); append('t') }
+            '\n' -> { append('\\'); append('n') }
+            '\u000c' -> { append('\\'); append('f') }
+            '\r' -> { append('\\'); append('r') }
+            else -> {
+                if (character.code < 0x20 || character.code == 0x7f) {
+                    append('\\')
+                    append('u')
+                    append(character.code.toString(16).padStart(4, '0'))
+                } else {
+                    append(character)
+                }
+            }
+        }
+    }
+}
+
 /** Strict header parser for this deliberately small, Content-Length-only HTTP server. */
 internal fun parseApiHeaders(headerLines: List<String>): Map<String, String> {
     val headers = linkedMapOf<String, String>()
@@ -864,11 +942,12 @@ internal fun parseApiHeaders(headerLines: List<String>): Map<String, String> {
 }
 
 /** Per-request overrides, so a client can change a knob without touching the app. */
-private fun SwapOptions.overrides(q: Map<String, String>): SwapOptions {
+internal fun SwapOptions.apiOverrides(q: Map<String, String>): SwapOptions {
     if (q.isEmpty()) return this
     fun f(k: String) = q[k]?.toFloatOrNull()
     fun i(k: String) = q[k]?.toIntOrNull()
     fun b(k: String) = q[k]?.let { it == "1" || it.equals("true", true) }
+    val editorOverride = q["edit"]?.let { SwapOptions.parseEditorStrict(it) }
     return copy(
         weight = f("weight")?.coerceIn(0f, 1f) ?: weight,
         maskBlur = f("blur")?.coerceIn(0f, 1f) ?: maskBlur,
@@ -877,14 +956,10 @@ private fun SwapOptions.overrides(q: Map<String, String>): SwapOptions {
         largestOnly = b("largest") ?: largestOnly,
         faceEnhance = b("enhancer") ?: faceEnhance,
         lipSync = b("lip_sync") ?: lipSync,
-        // `edit=mouth_smile=1,head_yaw=-0.5` switches the face editor on with those sliders;
-        // `face_edit=0` switches it off. SwapOptions.parseEditor is the one parser.
-        // Decoded here because nothing else in this parser decodes: the other values are
-        // bare numbers, this one carries `=` and `,`, which a careful client escapes.
-        faceEdit = b("face_edit") ?: (q["edit"]?.let { true } ?: faceEdit),
-        editor = q["edit"]?.let {
-            SwapOptions.parseEditor(runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it))
-        } ?: editor,
+        // Query components are decoded once at the HTTP boundary. A valid editor spec
+        // is parsed strictly before the request body is read; invalid specs never enable it.
+        faceEdit = b("face_edit") ?: (editorOverride != null || faceEdit),
+        editor = editorOverride ?: editor,
         enhanceBlend = f("enhance_blend")?.coerceIn(0f, 1f) ?: enhanceBlend,
         outputFps = i("fps")?.coerceIn(0, 240) ?: outputFps,
         swapper = q["swapper"]?.takeIf { it == "hyperswap" || it == "hyperswap_1b" || it == "hyperswap_1c" } ?: swapper,

@@ -269,6 +269,16 @@ class ApiServerHttpIntegrationTest {
         val token = server.sessionToken ?: error("LAN session token was not generated")
         server.start()
         try {
+            val unauthenticatedMalformedEdit = request(
+                "POST /swap?edit=bogus HTTP/1.1\r\n" +
+                    "Host: 127.0.0.1:8760\r\nOrigin: http://127.0.0.1:8760\r\n" +
+                    "Content-Length: 4\r\n\r\n"
+            )
+            assertTrue(
+                unauthenticatedMalformedEdit,
+                unauthenticatedMalformedEdit.startsWith("HTTP/1.1 401 Unauthorized\r\n"),
+            )
+
             val missingOrigin = request(
                 "POST /source HTTP/1.1\r\nHost: 127.0.0.1:8760\r\n" +
                     "X-Auth-Token: $token\r\nContent-Length: 4\r\n\r\n1234"
@@ -319,6 +329,59 @@ class ApiServerHttpIntegrationTest {
                 "GET / HTTP/1.1\r\nHost: attacker.example:8760\r\n\r\n"
             )
             assertTrue(hostileHost, hostileHost.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun unsafeRequestLinesAndPathsReturn400AtTheSocketBoundary() {
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        server.start()
+        try {
+            val invalidLines = listOf(
+                "OPTIONS /health HTTP/1.1",
+                "GET /health",
+                "GET  /health HTTP/1.1",
+                "GET /health HTTP/1.1 extra",
+                "GET //attacker.example/health HTTP/1.1",
+                "GET /%2e%2e/health HTTP/1.1",
+                "GET /a/../health HTTP/1.1",
+                "GET /a//health HTTP/1.1",
+                "GET http://127.0.0.1/health HTTP/1.1",
+            )
+            invalidLines.forEach { line ->
+                val response = request("$line\r\nHost: 127.0.0.1\r\n\r\n")
+                assertTrue("line=$line response=$response", response.startsWith("HTTP/1.1 400 Bad Request\r\n"))
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun invalidEditQueryIsRejectedBeforePipelineOrImageDecode() {
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        server.start()
+        try {
+            listOf(
+                "/swap?edit=bogus",
+                "/swap?edit=",
+                "/swap?edit=mouth_smile%253D0.25",
+            ).forEach { target ->
+                val response = request(
+                    "POST $target HTTP/1.1\r\n" +
+                        "Host: 127.0.0.1\r\nContent-Length: 0\r\n\r\n"
+                )
+                assertTrue("target=$target response=$response",
+                    response.startsWith("HTTP/1.1 400 Bad Request\r\n"))
+            }
+
+            // A single decode makes this valid edit syntax. With no warm source, routing
+            // reaches the ordinary source-required response instead of rejecting the query.
+            val valid = request(
+                "POST /swap?edit=mouth_smile%3D0.25 HTTP/1.1\r\n" +
+                    "Host: 127.0.0.1\r\nContent-Length: 0\r\n\r\n"
+            )
+            assertTrue(valid, valid.startsWith("HTTP/1.1 409 Conflict\r\n"))
         } finally {
             server.stop()
         }
