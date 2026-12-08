@@ -156,7 +156,7 @@ class NcnnFp16OptimizerTests(unittest.TestCase):
             "a,b,c,d,flag=sys.argv[1:]\nshutil.copyfile(a,c)\nshutil.copyfile(b,d)\n"
         )
         self.optimizer.chmod(0o755)
-        with self.assertRaisesRegex(OptimizationError, "did not reduce total model bytes"):
+        with self.assertRaisesRegex(OptimizationError, "FP16 conversion did not reduce weight bytes"):
             self.run_optimizer()
         self.assertFalse(self.output.exists())
 
