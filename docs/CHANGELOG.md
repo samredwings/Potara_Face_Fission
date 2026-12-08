@@ -4,7 +4,7 @@
 - Export lists the destination once, avoids overwriting existing model backups, detects same-name size conflicts, verifies the copied byte count, and deletes a newly created partial destination after a failed copy so it can be retried.
 - Export feedback now includes copied bytes and the first concrete failure reason, including folder-provider access errors. Settings explains that app storage is the live inference location and shared export is a portable backup that can be restored with verified import.
 - Added Robolectric coverage for converting SAF tree URIs into parent document URIs and rejecting non-tree URIs, plus Python regressions for parent URI use, partial-file cleanup and useful export reporting.
-- Validation: 111/111 Python regressions; 36 Kotlin/Robolectric tests passed with the two unrelated, worktree-only API-server/PipeGuard test files temporarily excluded; ARM64 CPU-only Debug APK build passed. The unfiltered Kotlin test task remains blocked by those pre-existing test-source mismatches, not by the storage change.
+- Validation: 111/111 Python regressions, 48/48 Kotlin/Robolectric tests on the committed-main source set, and the ARM64 CPU-only Debug APK build passed. Two unrelated untracked API/PipeGuard test files in the shared worktree were kept out of this release.
 
 ## 0.9.44 (versionCode 122)
 
