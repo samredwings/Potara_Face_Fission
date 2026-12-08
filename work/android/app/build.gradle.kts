@@ -499,9 +499,11 @@ android {
         // 115 = models can download from hf-mirror.com (issue #18).
         // 116 = hosted BFS releases any warm local native pipeline first; historical
         //        low-memory exit reports now include Android-recorded PSS and RSS.
-        // 120 = verified model import and shared-storage export.
-        versionCode = 120
-        versionName = "0.9.42$variantTag"    // "-dev" marks the explicit developer identity
+        // 120 = 0.9.42: verified model import and shared-storage export.
+        // 121 = 0.9.43: native graph ownership, shared-pipeline serialization,
+        //        cancellation-safe startup/teardown and player-thread draining.
+        versionCode = 121
+        versionName = "0.9.43$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
