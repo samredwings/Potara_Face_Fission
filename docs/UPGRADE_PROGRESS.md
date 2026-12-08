@@ -24,14 +24,15 @@ Two older branding assertions were stale relative to the current application res
 
 | Check | Result | Scope / limitation |
 |---|---|---|
-| Lifecycle Python regression | 2/2 passed | Static source contract for ten graph handles and re-init owner |
-| Full Python source regression suite | 69/69 passed | \`python3 -m unittest discover -s work/android/tests -p 'test_*.py' -v\` |
+| Native graph lifecycle regression | 2/2 passed | Static source contract for ten graph handles and re-init owner |
+| PipeGuard / session lifecycle regression | 13/13 passed | Preview, live/player startup, stop/drain, runtime settings, probe and intent ownership |
+| Full Python source regression suite | 82/82 passed | \`python3 -m unittest discover -s work/android/tests -p 'test_*.py' -v\` |
 | Kotlin/JUnit/Robolectric | 18/18 passed | \`:app:testDebugUnitTest -x qnnStage --no-daemon\`; 18 cases in Gradle XML |
 | Host C++ syntax check | Passed | \`c++ -std=c++17 -fsyntax-only .../ffpipe.cpp\`; this is syntax validation, not an Android ABI build |
 | Android ARM64 CPU-only Debug APK | \`BUILD SUCCESSFUL\` | Pinned NCNN \`e8a008917ed6e477b14abf48ccb3a95fe6a778f6\`, \`NCNN_OPENMP=ON\`, \`NCNN_VULKAN=OFF\`, \`FF_QNN=OFF\`, \`FF_NCNN=ON\` |
 | APK SHA-256 | \`1fa252d4641d29e34b55ea1efeddd8267fd16a82a86447d5c05bbaa56177374b\` | \`potara-face-fission-0.9.42-debug.apk\` |
 | Packaged native dependencies | Verified | \`libffnative.so\` is arm64-v8a; no QNN or Vulkan shared library dependencies in the APK |
-| Android 15 Pixel 9 emulator install/launch | Passed | App process remained alive after install and launch |
+| Android 15 Pixel 9 emulator install/launch | Passed | Fresh install, app launch and live runtime-settings intent; process remained alive with no fatal/JNI errors |
 | Forced ncnn CPU self-test | JNI/backend init reached | Reported \`backend: ncnn (forced)\`, Vulkan unavailable, CPU pin; model open then failed because the emulator had no \`yoloface_8n_b1.ncnn.param\` file installed |
 
 The forced self-test deliberately did not download models or upload/process user images. It verifies that the APK can enter the JNI native path and select/init the CPU NCNN backend; it does **not** verify graph inference or output quality.
@@ -54,3 +55,46 @@ The hosted BFS path also already releases the local native pipeline before uploa
 ## Next implementation order
 
 Continue with the full native lifecycle map and diagnostic snapshot, then capture the target-device low-memory baseline. Keep the existing model chain as the reference until measured results justify a candidate-model experiment.
+
+
+## Second implementation slice — shared pipeline permit and teardown
+
+The native pipeline is a process-global JNI object. This slice closes several paths that could leak its semaphore permit, mutate runtime globals while another feature owns the pipeline, or free a graph while a player thread is still executing.
+
+### Permit acquisition and ownership transfer
+
+- **Preview refresh:** the `try/finally` now begins immediately after the preview permit is acquired. Cache invalidation, native option changes, suspendable voice decoding and frame work are all inside the protected region, so cancellation during voice decode cannot strand the permit.
+- **Live-camera startup:** setup is protected from the moment the permit is acquired. Before the camera pump takes ownership, any error or cancellation releases the native pipeline and permit. After startup succeeds, the pump/`stopLive` path owns release.
+- **Video-player startup:** uses the same explicit ownership transfer. If setup fails or is cancelled after a decode thread was created, the player is drained from a non-cancellable worker before the native graph and permit are released.
+- **Player shutdown:** the former 1.5-second bounded join was not proof that `processFrame` had stopped. `LivePlayer.stop()` now waits until the pump thread actually exits before returning. `stopPlayer()` performs that drain off the UI/lifecycle scope and releases `NativePipe` before returning the permit. Activity destruction no longer directly stops/frees a player-owned pipeline or another active API/live owner.
+- **Preview invalidation:** `PreviewEngine.invalidate()` and `release()` accept an explicit `releaseNative` flag. Call sites that do not own `PipeGuard` can clear preview cache state without freeing the global native pipeline; the actual release happens under the permit.
+
+### Runtime settings, probes and startup
+
+- Backend, NCNN unit and low-memory changes now acquire `PipeGuard` off the UI thread before releasing the native pipeline or changing process-global runtime policy.
+- Device/FP16 probes are serialized with model loading. The scripted self-test now owns the same permit until native teardown.
+- `ModelPaths.apply()` tracks the applied runtime configuration and skips native reconfiguration/cache invalidation when preferences are unchanged. This prevents an Activity recreation from needlessly resetting runtime globals while the API service keeps the process alive.
+- Cold model-presence and tier-chain reads are serialized and dispatched off the main thread. The manifest tier probe releases the permit before the network request begins.
+- Backend/unit/low-memory launch extras are consumed after persistence. Live `onNewIntent` updates route through the same guarded settings handlers, so an old launch intent cannot replay a stale runtime preference on Activity recreation.
+
+## Latest verification
+
+| Check | Result | Scope / limitation |
+|---|---|---|
+| Full Python source regression suite | **82/82 passed** | Includes 13 new PipeGuard/session lifecycle assertions |
+| Kotlin/JUnit/Robolectric | **18/18 passed** | `:app:testDebugUnitTest -x qnnStage --no-daemon` |
+| Android ARM64 CPU-only Debug APK | **BUILD SUCCESSFUL** | Existing pinned NCNN CPU/OpenMP archive; QNN and Vulkan intentionally disabled for this package |
+| APK SHA-256 | `727518000adc0dfe720f540d62432b2f369e378062df47cc9666aaa59ca33230` | `potara-face-fission-0.9.42-debug.apk`, approximately 41 MB |
+| Android 15 Pixel 9 emulator | **Passed** | Fresh install/launch and live runtime settings intent; process remained alive, no fatal exception or JNI linkage errors |
+| Forced NCNN CPU self-test | **Backend reached; model open intentionally incomplete** | Reported `backend: ncnn (forced)`, Vulkan unavailable, CPU pin; no detector weight file was installed on the emulator, so no graph inference was attempted |
+
+The emulator test proves packaging, JNI/backend selection and startup survivability for the CPU-only NCNN build. It does **not** prove face detection/swap quality, sustained thermal performance or memory headroom on the target phone.
+
+## Updated next actions
+
+1. **UPG-001 / UPG-005 remain P0:** collect three or more repeated PSS/RSS, latency, thermal and process-survival measurements on the physical realme C71 with the actual model set installed. The Pixel emulator is not a substitute.
+2. **UPG-002 remains partially open:** the specific graph-handle, preview permit, live/player startup, player-drain, settings/probe and Activity teardown hazards in this slice are addressed. Continue checking all API, cancellation, background and process-death transitions on the handset before calling the lifecycle audit complete.
+3. **UPG-003:** hosted BFS already releases local native resources before upload and the source regression still passes; measure the actual memory drop and reverse hosted-to-local transition on the C71.
+4. **UPG-004:** reuse the existing native stage timers. Build a unified, privacy-safe runtime snapshot and benchmark capture rather than duplicating stage counters.
+5. **UPG-006/007/008:** keep PFLD, SCRFD and UltraFace experimental until the physical-device baseline, landmark/detection contracts, weights provenance and licensing are confirmed.
+6. **QNN remains unverified in this workspace:** no proprietary QAIRT SDK or Qualcomm HTP device was available for this CPU-only build.
