@@ -1,3 +1,11 @@
+## 0.9.44 (versionCode 122)
+
+- Added an explicit Fast mobile preset for local video swaps: native 256px pixel boost, maximum 720p and 15 fps (without raising any user-selected lower cap), face re-detection every four frames, and face enhancement off. The preset is opt-in and does not change still-image processing or alter settings until selected.
+- Single-video swaps now request cancellation whenever the Activity leaves the foreground. The in-flight native frame is allowed to finish, then VideoSwapper finalises the already-encoded partial MP4 instead of continuing in the background.
+- Wrapped native pipeline teardown and `PipeGuard` release in `finally` so Activity cancellation cannot leave the shared pipeline locked.
+- Persisted a bounded 48 KiB run log, with frame count, elapsed time, average FPS, ETA, existing native stage timings, and process PSS/available-memory snapshots every five seconds of progress. Bug reports recover this log after Activity/process recreation.
+- Validation: 87/87 Python regressions, 23/23 Kotlin/Robolectric tests, and CPU-only ARM64 Debug APK build passed. No measured realme C71 speedup, memory reduction, output-quality improvement, or full on-device inference is claimed; the physical phone still needs an A/B run with the supplied clip.
+
 ## 0.9.43 (versionCode 121)
 
 - Fixed native graph ownership so all ten graph handles are released on pipeline destruction and reinitialization.
