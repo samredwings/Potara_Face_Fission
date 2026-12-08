@@ -500,10 +500,11 @@ android {
         // 116 = hosted BFS releases any warm local native pipeline first; historical
         //        low-memory exit reports now include Android-recorded PSS and RSS.
         // 120 = 0.9.42: verified model import and shared-storage export.
-        // 121 = 0.9.43: native graph ownership, shared-pipeline serialization,
-        //        cancellation-safe startup/teardown and player-thread draining.
-        versionCode = 121
-        versionName = "0.9.43$variantTag"    // "-dev" marks the explicit developer identity
+        // 121 = 0.9.43: native graph ownership and shared-pipeline lifecycle hardening.
+        // 122 = 0.9.44: fast CPU-video preset, foreground-only cancellation, and crash-durable
+        //        run progress, native stage timings and bounded process-memory diagnostics.
+        versionCode = 122
+        versionName = "0.9.44$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
