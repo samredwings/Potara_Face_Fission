@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "net.h"
+#include "datareader.h"
 #include "ffnn_mapped_file.h"
 
 #ifdef __ANDROID__
