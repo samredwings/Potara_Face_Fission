@@ -145,7 +145,11 @@ def optimize_manifest(
     staging = Path(tempfile.mkdtemp(prefix=".ncnn-fp16-", dir=output_parent))
     output_files: list[dict[str, Any]] = []
     input_bytes = sum(size for _, size, _ in verified.values())
+    input_weight_bytes = sum(
+        size for name, (_, size, _) in verified.items() if name.endswith(".ncnn.bin")
+    )
     output_bytes = 0
+    output_weight_bytes = 0
 
     try:
         optimized_dir = staging / "ncnn_fp16"
@@ -177,15 +181,21 @@ def optimize_manifest(
                     )
                 size = out_path.stat().st_size
                 output_bytes += size
+                if kind == "bin":
+                    output_weight_bytes += size
                 output_files.append({
                     "name": f"ncnn_fp16/{out_path.name}",
                     "bytes": size,
                     "sha256": _sha256_file(out_path),
                 })
 
-        if output_bytes >= input_bytes:
+        # Parameter graphs can shrink during ordinary NCNN fusion even when no weight
+        # precision changes. Do not mistake that small graph-only delta for FP16 savings.
+        if output_weight_bytes >= input_weight_bytes:
             raise OptimizationError(
-                f"FP16 conversion did not reduce total model bytes: {input_bytes} -> {output_bytes}"
+                "FP16 conversion did not reduce weight bytes: "
+                f"{input_weight_bytes} -> {output_weight_bytes}; "
+                "the source weights may already use FP16 storage"
             )
 
         output_document = copy.deepcopy(document)
@@ -208,6 +218,8 @@ def optimize_manifest(
             "files": len(output_files),
             "input_bytes": input_bytes,
             "output_bytes": output_bytes,
+            "input_weight_bytes": input_weight_bytes,
+            "output_weight_bytes": output_weight_bytes,
         }
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)
