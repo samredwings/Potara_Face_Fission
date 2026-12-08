@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -597,6 +598,8 @@ class MainActivity : ComponentActivity() {
      * and the downloader that would act on it cannot disagree.
      */
     private var hostedFiles by mutableStateOf<Map<String, Long>>(emptyMap())
+    /** Trusted SHA-256 values from the same hosted-manifest snapshot. */
+    private var hostedHashes by mutableStateOf<Map<String, String>>(emptyMap())
 
     /**
      * Where the pipeline was, last time this screen had it.
@@ -1308,6 +1311,18 @@ class MainActivity : ComponentActivity() {
     private val pickDriver = registerForActivityResult(
         ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) loadDriver(uri)
+    }
+
+    /** Import model artifacts already present in shared storage. */
+    private val pickModelImports = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!uris.isNullOrEmpty()) importModelFiles(uris)
+    }
+
+    /** Export installed weights into a folder selected through Android SAF. */
+    private val pickModelExportFolder = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) exportModelFiles(uri)
     }
 
     /** Copy the driver to a real path, as targets and voices are, and check it has video. */
@@ -2089,6 +2104,8 @@ class MainActivity : ComponentActivity() {
                             Screen.Settings -> SettingsScreen(
                                 sections = modelSections(),
                                 modelDirPath = modelDir().absolutePath,
+                                onImportModels = { pickModelImports.launch(arrayOf("*/*")) },
+                                onExportModels = { pickModelExportFolder.launch(null) },
                                 device = deviceUi,
                                 // The ROW's files, not the required set. This is the whole
                                 // of the 0.7.0 regression: the button was wired to the bulk
@@ -2449,11 +2466,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshHostedFiles() = lifecycleScope.launch(Dispatchers.IO) {
-        val hosted = runCatching {
-            ModelDownload.manifestFor(tierChain.joinToString(","))
-                .second.associate { it.name to it.bytes }
-        }.getOrDefault(emptyMap())
-        withContext(Dispatchers.Main) { hostedFiles = hosted }
+        val entries = runCatching {
+            ModelDownload.manifestFor(tierChain.joinToString(",")).second
+        }.getOrDefault(emptyList())
+        val hosted = entries.associate { it.name to it.bytes }
+        val hashes = entries.associate { it.name to it.sha256 }
+        withContext(Dispatchers.Main) {
+            hostedFiles = hosted
+            hostedHashes = hashes
+        }
     }
 
     // ------------------------------------------------------------------ remote API
@@ -3071,6 +3092,119 @@ class MainActivity : ComponentActivity() {
      * `OpenableColumns.DISPLAY_NAME` is the column every provider is required to answer
      * correctly; the segment is only a fallback for the rare URI a query fails on.
      */
+    /**
+     * Import only exact manifest-published model artifacts. Stage, verify size and SHA-256,
+     * then atomically replace the installed file so a failed import cannot corrupt weights.
+     */
+    private fun importModelFiles(uris: List<Uri>) {
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                var accepted = 0
+                var rejected = 0
+                val dir = modelDir()
+                for (uri in uris.distinct()) {
+                    var staging: File? = null
+                    try {
+                        val name = displayName(uri)?.substringAfterLast('/') ?: error("No filename")
+                        val expectedBytes = hostedFiles[name] ?: error("Not published for this device tier")
+                        val expectedHash = hostedHashes[name] ?: error("No trusted hash available")
+                        val target = File(dir, name)
+                        val temp = File(dir, ".$name.importing")
+                        staging = temp
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            temp.outputStream().buffered().use { output -> input.copyTo(output) }
+                        } ?: error("Provider did not open the file")
+                        val actualBytes = temp.length()
+                        val actualHash = temp.inputStream().buffered().use { input ->
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                digest.update(buffer, 0, n)
+                            }
+                            digest.digest().joinToString("") { "%02x".format(it) }
+                        }
+                        if (actualBytes != expectedBytes || !actualHash.equals(expectedHash, true)) {
+                            temp.delete()
+                            error("Size/hash mismatch")
+                        }
+                        try {
+                            java.nio.file.Files.move(temp.toPath(), target.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                                java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                        } catch (_: Exception) {
+                            java.nio.file.Files.move(temp.toPath(), target.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                        }
+                        staging = null
+                        accepted++
+                    } catch (e: Exception) {
+                        staging?.delete()
+                        rejected++
+                        android.util.Log.w("ffmodels", "model import rejected", e)
+                    }
+                }
+                accepted to rejected
+            }
+            if (result.first > 0) {
+                modelsVersion++
+                previewOptionsChanged(hard = true)
+            }
+            android.widget.Toast.makeText(this@MainActivity,
+                "Imported ${result.first} verified file(s); rejected ${result.second}.",
+                android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Copy app-owned model files into a shared folder selected by the user. */
+    private fun exportModelFiles(treeUri: Uri) {
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                var copied = 0
+                var failed = 0
+                val files = modelDir().listFiles()?.filter {
+                    it.isFile && it.length() > 0L && !it.name.startsWith(".") &&
+                        !it.name.endsWith(".importing")
+                }.orEmpty()
+                for (file in files) {
+                    try {
+                        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+                            treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+                        contentResolver.query(childrenUri,
+                            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                                    DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                            null, null, null)?.use { cursor ->
+                            val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                            val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                            while (cursor.moveToNext()) {
+                                if (cursor.getString(nameCol) == file.name) {
+                                    val existing = DocumentsContract.buildDocumentUriUsingTree(treeUri,
+                                        cursor.getString(idCol))
+                                    DocumentsContract.deleteDocument(contentResolver, existing)
+                                    break
+                                }
+                            }
+                        }
+                        val dest = DocumentsContract.createDocument(contentResolver, treeUri,
+                            "application/octet-stream", file.name) ?: error("Could not create destination")
+                        contentResolver.openOutputStream(dest, "w")?.use { output ->
+                            file.inputStream().buffered().use { input -> input.copyTo(output) }
+                        } ?: error("Could not open destination")
+                        copied++
+                    } catch (e: Exception) {
+                        failed++
+                        android.util.Log.w("ffmodels", "model export failed: ${file.name}", e)
+                    }
+                }
+                copied to failed
+            }
+            android.widget.Toast.makeText(this@MainActivity,
+                "Exported ${result.first} model file(s); failed ${result.second}.",
+                android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun displayName(uri: Uri): String? {
         val queried = runCatching {
             contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
