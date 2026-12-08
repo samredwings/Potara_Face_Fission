@@ -52,12 +52,14 @@ class ApiService : Service() {
             // Almost always "Address already in use": a previous process still holds it.
             log = (log + "could not start: " + e.message + "\n").takeLast(4000)
             error = e.message
+            authToken = null
             running = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
         server = s
+        authToken = s.sessionToken
         error = null
         allowLan = lan
         address = if (lan) ApiServer.lanUrl(applicationContext)
@@ -90,6 +92,7 @@ class ApiService : Service() {
     private fun shutdown() {
         server?.stop()
         server = null
+        authToken = null
         running = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -138,6 +141,7 @@ class ApiService : Service() {
         var running by mutableStateOf(false); private set
         var address by mutableStateOf(""); private set
         var allowLan by mutableStateOf(false); private set
+        var authToken by mutableStateOf<String?>(null); private set
         var error by mutableStateOf<String?>(null); private set
         var log by mutableStateOf(""); private set
 

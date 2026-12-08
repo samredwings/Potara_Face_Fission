@@ -7,12 +7,17 @@ import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
+import java.util.Base64
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URI
 import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -41,6 +46,66 @@ internal object ApiImageDecodePolicy {
 }
 
 internal class ApiInsufficientStorage(message: String) : Exception(message)
+
+internal class ApiRequestRejected(
+    val statusCode: Int,
+    message: String,
+) : Exception(message)
+
+/** LAN authentication and authority checks, isolated for deterministic regression tests. */
+internal object ApiLanSecurityPolicy {
+    private val random = SecureRandom()
+
+    fun newSessionToken(): String {
+        val bytes = ByteArray(32)
+        random.nextBytes(bytes)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
+    fun tokenMatches(expected: String, supplied: String?): Boolean {
+        if (supplied == null || supplied.length != expected.length) return false
+        return MessageDigest.isEqual(
+            expected.toByteArray(Charsets.US_ASCII),
+            supplied.toByteArray(Charsets.US_ASCII),
+        )
+    }
+
+    fun hostAllowed(hostHeader: String?, allowedHosts: Set<String>, port: Int): Boolean {
+        val uri = authorityUri(hostHeader) ?: return false
+        val host = uri.host?.removeSurrounding("[", "]")?.lowercase(Locale.ROOT) ?: return false
+        val effectivePort = if (uri.port < 0) port else uri.port
+        return effectivePort == port &&
+            uri.rawUserInfo == null &&
+            uri.rawPath.isNullOrEmpty() &&
+            uri.rawQuery == null &&
+            uri.rawFragment == null &&
+            host in allowedHosts
+    }
+
+    fun sameOrigin(origin: String?, hostHeader: String, port: Int): Boolean {
+        if (origin.isNullOrBlank()) return false
+        val hostUri = authorityUri(hostHeader) ?: return false
+        val originUri = runCatching { URI(origin) }.getOrNull() ?: return false
+        val requestHost = hostUri.host?.removeSurrounding("[", "]")?.lowercase(Locale.ROOT)
+            ?: return false
+        val originHost = originUri.host?.removeSurrounding("[", "]")?.lowercase(Locale.ROOT)
+            ?: return false
+        val requestPort = if (hostUri.port < 0) port else hostUri.port
+        return originUri.scheme.equals("http", ignoreCase = true) &&
+            originUri.port == port &&
+            originUri.rawUserInfo == null &&
+            originUri.rawPath.isNullOrEmpty() &&
+            originUri.rawQuery == null &&
+            originUri.rawFragment == null &&
+            requestPort == port &&
+            requestHost == originHost
+    }
+
+    private fun authorityUri(authority: String?): URI? {
+        if (authority.isNullOrBlank()) return null
+        return runCatching { URI("http://$authority") }.getOrNull()
+    }
+}
 
 /** One immutable source-face generation; never publish its buffer and dimensions separately. */
 internal data class ApiWarmSource(
@@ -79,7 +144,7 @@ internal object ApiVideoStoragePolicy {
  *
  * ```
  * GET  /                           -> the web UI, a single self-contained page
- * GET  /health                      -> JSON: tier, arch, models, whether a source is set
+ * GET  /health                      -> minimal liveness JSON without a token; detail with token
  * POST /source   <image bytes>      -> JSON: validates and sets the face to swap FROM
  * POST /swap     <image bytes>      -> image/png, the swapped still
  * POST /swap_video <mp4 bytes>      -> video/mp4, the whole clip (blocks; can take minutes)
@@ -102,14 +167,17 @@ internal object ApiVideoStoragePolicy {
 class ApiServer(
     private val ctx: Context,
     /**
-     * 0.0.0.0 rather than loopback. Off by default. LAN mode has no bearer-token
-     * authentication: the Settings warning makes this an explicit trusted-network opt-in,
-     * and callers must treat every reachable peer as authorized. Loopback mode remains
+     * 0.0.0.0 rather than loopback. Off by default. LAN mode creates a fresh 256-bit
+     * session token on each start; protected routes require it. Host and POST Origin are
+     * validated before the request body is accepted. Loopback mode remains
      * available for local clients and `adb forward`.
      */
     private val allowLan: Boolean,
     private val log: (String) -> Unit,
 ) {
+
+    /** Ephemeral credential for this server instance; never written to disk or logs. */
+    val sessionToken: String? = if (allowLan) ApiLanSecurityPolicy.newSessionToken() else null
 
     // Injectable so disk-full handling can be exercised deterministically in Robolectric.
     internal var availableSpaceBytes: (File) -> Long = { it.usableSpace }
@@ -194,6 +262,7 @@ class ApiServer(
          * exactly like the server hanging up.
          */
         val bodyFile: File? = null,
+        val authenticated: Boolean,
     )
 
     private fun handle(conn: Socket) {
@@ -202,6 +271,9 @@ class ApiServer(
             val out = c.getOutputStream()
             val req = try { readRequest(BufferedInputStream(c.getInputStream())) } catch (e: ApiInsufficientStorage) {
                 respond(out, 507, "application/json", json("error" to e.message))
+                return
+            } catch (e: ApiRequestRejected) {
+                respond(out, e.statusCode, "application/json", json("error" to e.message))
                 return
             } catch (e: Exception) {
                 respond(out, 400, "text/plain", ("bad request: " + e.message).toByteArray())
@@ -284,6 +356,8 @@ class ApiServer(
             }.toMap()
 
         val method = parts[0].uppercase()
+        // Validate authority and credentials before accepting a body or creating a temp file.
+        val authenticated = authorizeRequest(method, path, headers)
         val len = headers["content-length"]?.toLongOrNull() ?: 0L
 
         // A video goes to disk as it arrives and is never held whole.
@@ -303,7 +377,7 @@ class ApiServer(
                         left -= n
                     }
                 }
-                return Request(method, path, query, headers, ByteArray(0), f)
+                return Request(method, path, query, headers, ByteArray(0), f, authenticated)
             } catch (t: Throwable) {
                 f.delete()
                 throw t
@@ -318,7 +392,56 @@ class ApiServer(
             if (n < 0) throw IllegalStateException("client closed after $read of $len bytes")
             read += n
         }
-        return Request(method, path, query, headers, body)
+        return Request(method, path, query, headers, body, authenticated = authenticated)
+    }
+
+    private fun authorizeRequest(
+        method: String,
+        path: String,
+        headers: Map<String, String>,
+    ): Boolean {
+        val host = headers["host"]
+            ?: throw ApiRequestRejected(403, "Host header is required")
+        if (!ApiLanSecurityPolicy.hostAllowed(host, allowedHostNames(), PORT)) {
+            throw ApiRequestRejected(403, "Host header is not a local address")
+        }
+
+        val presented = headers["x-auth-token"]
+        val expected = sessionToken
+        val authenticated = !allowLan ||
+            (expected != null && ApiLanSecurityPolicy.tokenMatches(expected, presented))
+        if (allowLan && presented != null && !authenticated) {
+            throw ApiRequestRejected(401, "invalid API session token")
+        }
+
+        // The landing page is intentionally public, and F-21 keeps health useful as a
+        // minimal liveness probe without disclosing device or model information.
+        val publicLandingPage = method == "GET" && path == "/"
+        val publicHealth = method == "GET" && path == "/health"
+        if (!authenticated && !publicLandingPage && !publicHealth) {
+            throw ApiRequestRejected(401, "API session token required")
+        }
+
+        if (allowLan && method == "POST" &&
+            !ApiLanSecurityPolicy.sameOrigin(headers["origin"], host, PORT)
+        ) {
+            throw ApiRequestRejected(403, "POST Origin must match the Host header")
+        }
+        return authenticated
+    }
+
+    private fun allowedHostNames(): Set<String> {
+        val hosts = mutableSetOf("localhost", "127.0.0.1", "::1")
+        if (!allowLan) return hosts
+        val localAddresses = runCatching {
+            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                .filter { it.isUp }
+                .flatMap { it.inetAddresses.toList() }
+                .mapNotNull { it.hostAddress?.substringBefore('%')?.lowercase(Locale.ROOT) }
+                .toSet()
+        }.getOrDefault(emptySet())
+        hosts.addAll(localAddresses)
+        return hosts
     }
 
     private fun respond(out: OutputStream, code: Int, type: String, body: ByteArray) {
@@ -386,7 +509,7 @@ class ApiServer(
 
     private fun route(req: Request, out: OutputStream) = when {
         req.method == "GET" && req.path == "/" -> page(out)
-        req.method == "GET" && req.path == "/health" -> health(out)
+        req.method == "GET" && req.path == "/health" -> health(req, out)
         req.method == "POST" && req.path == "/source" -> source(req, out)
         req.method == "POST" && req.path == "/swap" -> swap(req, out)
         req.method == "POST" && req.path == "/swap_video" -> swapVideo(req, out)
@@ -409,7 +532,11 @@ class ApiServer(
         respond(out, 200, "text/html; charset=utf-8", html)
     }
 
-    private fun health(out: OutputStream) {
+    private fun health(req: Request, out: OutputStream) {
+        if (!req.authenticated) {
+            respond(out, 200, "application/json", json("ok" to true))
+            return
+        }
         val tier = ModelPaths.tier(ctx)
         val opts = SwapOptions.load(ctx)
         val missing = ModelPaths.missing(ctx, tier, opts.swapper)

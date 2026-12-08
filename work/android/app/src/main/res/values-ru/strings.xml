@@ -265,9 +265,11 @@
     <string name="set_api_title">Использовать с компьютера</string>
     <string name="set_api_body">Включите это и откройте адрес ниже в браузере на компьютере. Всё по-прежнему выполняется на этом телефоне.</string>
     <string name="set_api_lan_title">Разрешить подключение другим устройствам</string>
-    <string name="set_api_lan_on">Включено. Любой, кто может достучаться до этого телефона в вашей сети, может открыть страницу и менять лица.</string>
+    <string name="set_api_lan_on">Включено. Другим устройствам нужен токен сеанса, показанный ниже. HTTP не шифруется; используйте только доверенную сеть.</string>
     <string name="set_api_lan_on_pending">Включено. Пока никто не слушает; заработает, когда вы включите сервер выше.</string>
     <string name="set_api_lan_off">Выключено. Только этот телефон или компьютер, подключённый по USB.</string>
+    <string name="set_api_token">Токен сеанса (меняется при перезапуске сервера)</string>
+    <string name="set_api_copy_token">Скопировать токен</string>
     <string name="set_api_open_this">Откройте это</string>
     <string name="set_api_over_usb">Или по USB</string>
     <string name="set_api_failed">Не удалось запустить: %1$s</string>

@@ -117,9 +117,10 @@
 
         <!--
             exported=false controls only Android component intents, not socket access.
-            ApiServer has no bearer authentication. It binds loopback by default; Settings
-            exposes an explicit, warned LAN opt-in (0.0.0.0). Use only on trusted networks
-            or through adb forward. Do not treat this manifest flag as socket protection.
+            ApiServer enforces a per-start bearer token on LAN routes and validates Host
+            plus POST Origin before reading request bodies. It binds loopback by default;
+            Settings exposes an explicit, warned LAN opt-in (0.0.0.0). Exported=false only
+            controls Android intents; it is not a substitute for socket-level protection.
         -->
         <service
             android:name=".ApiService"

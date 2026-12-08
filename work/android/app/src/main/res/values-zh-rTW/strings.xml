@@ -262,9 +262,11 @@
     <string name="set_api_title">在電腦上使用</string>
     <string name="set_api_body">開啟這個開關，然後在電腦的瀏覽器中開啟下面的位址。所有處理仍然在這支手機上進行。</string>
     <string name="set_api_lan_title">允許其他裝置連線</string>
-    <string name="set_api_lan_on">已開啟。同一網路中能連到這支手機的任何人都可以開啟該頁面並用它換臉。</string>
+    <string name="set_api_lan_on">已開啟。其他裝置必須使用下方顯示的工作階段權杖。HTTP 未加密，請只在可信任的網路中使用。</string>
     <string name="set_api_lan_on_pending">已開啟。目前還沒有開始監聽 ， 在上面啟動伺服器後才會生效。</string>
     <string name="set_api_lan_off">已關閉。僅限本機，或透過 USB 連接的電腦。</string>
+    <string name="set_api_token">工作階段權杖（伺服器重新啟動後會變更）</string>
+    <string name="set_api_copy_token">複製權杖</string>
     <string name="set_api_open_this">開啟這個位址</string>
     <string name="set_api_over_usb">或透過 USB</string>
     <string name="set_api_failed">無法啟動：%1$s</string>

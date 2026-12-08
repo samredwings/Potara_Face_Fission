@@ -1,5 +1,8 @@
 package com.facefusion.mobile.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -14,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -194,6 +198,8 @@ fun SettingsScreen(
     onDownloadSource: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val appContext = LocalContext.current
+    val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     var confirming by remember { mutableStateOf<ModelRow?>(null) }
     var hfTokenInput by rememberSaveable { mutableStateOf("") }
     var hfTokenMessage by rememberSaveable { mutableStateOf("") }
@@ -683,6 +689,33 @@ fun SettingsScreen(
 
                 if (ApiService.running)
                     InfoRow(stringResource(R.string.set_api_open_this), ApiService.address)
+                if (ApiService.running && ApiService.allowLan) {
+                    val token = ApiService.authToken
+                    if (token != null) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(R.string.set_api_token),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    token,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+                            TextButton(onClick = {
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Potara API token", token))
+                            }) {
+                                Text(stringResource(R.string.set_api_copy_token))
+                            }
+                        }
+                    }
+                }
                 if (!ApiService.allowLan) InfoRow(
                     stringResource(R.string.set_api_over_usb), "adb forward tcp:8760 tcp:8760")
                 ApiService.error?.let {

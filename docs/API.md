@@ -1,0 +1,49 @@
+# Potara Face Fission Remote API
+
+The API listens on port `8760`. It can run on loopback for clients on the phone or
+through `adb forward`, or bind to the LAN when the user explicitly enables that
+option in Settings.
+
+## Loopback
+
+Loopback mode accepts requests without a session token. It validates the `Host`
+header against the local loopback names/addresses.
+
+For USB forwarding:
+
+```sh
+adb forward tcp:8760 tcp:8760
+curl http://127.0.0.1:8760/health
+```
+
+## LAN mode
+
+Every LAN server start creates a new cryptographically random 256-bit session
+token. The active token is shown in Settings beside the LAN URL and can be copied
+there. Restarting the service invalidates the old token.
+
+Send the token in `X-Auth-Token` on every protected request. The request `Host`
+must be the phone's local interface address on port `8760`. Every `POST` must
+also include an `Origin` matching the same `http://host:8760` authority. Browsers
+send this header automatically for same-origin requests; command-line clients
+must set it explicitly.
+
+```sh
+export POTARA_API_URL='http://192.168.1.20:8760'
+export POTARA_API_TOKEN='copy-the-current-token-from-Settings'
+
+curl \
+  -H "X-Auth-Token: $POTARA_API_TOKEN" \
+  -H "Origin: $POTARA_API_URL" \
+  -F file=@source.jpg \
+  "$POTARA_API_URL/source"
+```
+
+`GET /` remains public so the browser interface can load and ask for the token.
+An unauthenticated `GET /health` returns only `{"ok":true}`; detailed device and
+model status requires the token. All other LAN API routes require the token.
+
+The LAN API uses cleartext HTTP, not TLS. The token protects against unauthenticated
+network peers but does not protect it from an observer who can read traffic on the
+same network. Enable LAN mode only on a trusted network and stop the service when
+finished.

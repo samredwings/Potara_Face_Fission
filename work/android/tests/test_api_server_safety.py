@@ -12,23 +12,25 @@ class ApiServerSafetyTests(unittest.TestCase):
         self.assertIn('InetAddress.getByName("0.0.0.0")', source)
         self.assertIn('InetAddress.getByName("127.0.0.1")', source)
         self.assertIn('const val MAX_UPLOAD = 256L * 1024 * 1024', source)
-        self.assertIn('no bearer-token', source)
+        self.assertIn("sessionToken: String?", source)
+        self.assertIn("authorizeRequest(method, path, headers)", source)
 
     def test_manifest_network_comment_acknowledges_all_online_features(self):
         manifest = MANIFEST.read_text()
         self.assertIn('optional hosted BFS still-image processing', manifest)
         self.assertNotIn('nothing else here talks to the network', manifest)
 
-    def test_activity_docs_do_not_claim_api_authentication_exists(self):
+    def test_activity_documents_loopback_and_lan_token_security(self):
         activity = (ANDROID / "app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text()
-        self.assertIn("no bearer token: loopback", activity)
-        self.assertNotIn("required either way", activity)
+        self.assertIn("loopback needs no token", activity)
+        self.assertIn("per-start session token", activity)
 
-    def test_manifest_does_not_claim_socket_token_authentication(self):
+    def test_manifest_documents_socket_level_lan_authentication(self):
         manifest = (ANDROID / "app/src/main/AndroidManifest.xml").read_text()
-        self.assertIn("ApiServer has no bearer authentication", manifest)
+        self.assertIn("per-start bearer token on LAN routes", manifest)
+        self.assertIn("validates Host", manifest)
         self.assertIn("loopback by default", manifest)
-        self.assertNotIn("The token is what", manifest)
+        self.assertNotIn("ApiServer has no bearer authentication", manifest)
 
     def test_api_image_decode_checks_pixel_budget_in_header_callback(self):
         source = API.read_text()
@@ -74,6 +76,35 @@ class ApiServerSafetyTests(unittest.TestCase):
         self.assertIn("file.lastModified() < staleBefore", source)
         self.assertIn("STALE_VIDEO_TEMP_AGE_MS", source)
 
+    def test_lan_api_uses_ephemeral_token_host_allowlist_and_origin_check(self):
+        source = API.read_text()
+        self.assertIn("SecureRandom()", source)
+        self.assertIn("MessageDigest.isEqual", source)
+        self.assertIn('headers["x-auth-token"]', source)
+        self.assertIn("hostAllowed(host, allowedHostNames(), PORT)", source)
+        self.assertIn('sameOrigin(headers["origin"], host, PORT)', source)
+        self.assertIn("authorizeRequest(method, path, headers)", source)
+
+    def test_unauthenticated_health_discloses_only_liveness(self):
+        source = API.read_text()
+        branch = source.split("private fun health(req: Request, out: OutputStream)", 1)[1]
+        self.assertIn('json("ok" to true)', branch)
+        self.assertIn("if (!req.authenticated)", branch)
+
+    def test_api_guide_documents_lan_token_origin_and_cleartext_limits(self):
+        guide = (ANDROID.parents[1] / "docs/API.md").read_text()
+        self.assertIn("X-Auth-Token", guide)
+        self.assertIn("Origin", guide)
+        self.assertIn('`{"ok":true}`', guide)
+        self.assertIn("cleartext HTTP, not TLS", guide)
+
+    def test_browser_prompts_for_token_and_never_embeds_server_secret(self):
+        page = (ANDROID / "app/src/main/assets/webui.html").read_text()
+        self.assertIn('id="apiToken"', page)
+        self.assertIn("'X-Auth-Token': apiToken", page)
+        self.assertIn("apiToken = $('#apiToken').value.trim()", page)
+        self.assertNotIn("sessionToken", page)
+
     def test_api_warm_source_is_published_and_consumed_as_one_snapshot(self):
         source = API.read_text()
         self.assertIn("@Volatile private var warmSource: ApiWarmSource? = null", source)
@@ -98,9 +129,10 @@ class ApiServerSafetyTests(unittest.TestCase):
         gate = (ANDROID / "app/src/main/java/com/facefusion/mobile/ContentGate.kt").read_text()
         self.assertNotIn("MAX_IMAGE_DIM", gate)
 
-    def test_lan_warning_discloses_unauthenticated_trusted_network_scope(self):
+    def test_lan_warning_explains_session_token_and_cleartext_scope(self):
         strings = STRINGS.read_text()
-        self.assertIn('no access token', strings)
+        self.assertIn('session token shown below', strings)
+        self.assertIn('HTTP is not encrypted', strings)
         self.assertIn('trusted network', strings)
 
 if __name__ == "__main__":

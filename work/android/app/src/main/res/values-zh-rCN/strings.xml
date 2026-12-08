@@ -259,9 +259,11 @@
     <string name="set_api_title">在电脑上使用</string>
     <string name="set_api_body">打开此开关，然后在电脑的浏览器中访问下面的地址。所有处理仍然在这台手机上进行。</string>
     <string name="set_api_lan_title">允许其他设备连接</string>
-    <string name="set_api_lan_on">已开启。同一网络中能访问到这台手机的任何人都可以打开该页面并用它换脸。</string>
+    <string name="set_api_lan_on">已开启。其他设备需要使用下方显示的会话令牌。HTTP 未加密，请仅在可信网络中使用。</string>
     <string name="set_api_lan_on_pending">已开启。目前还没有开始监听 ， 在上面启动服务后才会生效。</string>
     <string name="set_api_lan_off">已关闭。仅限本机，或通过 USB 连接的电脑。</string>
+    <string name="set_api_token">会话令牌（服务器重启后会更换）</string>
+    <string name="set_api_copy_token">复制令牌</string>
     <string name="set_api_open_this">访问地址</string>
     <string name="set_api_over_usb">或通过 USB</string>
     <string name="set_api_failed">无法启动：%1$s</string>

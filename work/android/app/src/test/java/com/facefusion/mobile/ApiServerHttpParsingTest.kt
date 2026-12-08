@@ -1,6 +1,8 @@
 package com.facefusion.mobile
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,6 +68,47 @@ class ApiServerHttpParsingTest {
         assertTrue(message?.contains("512 MiB") == true)
         assertTrue(message?.contains("have 512 MiB available") == true)
         assertTrue(ApiVideoStoragePolicy.insufficientMessage(0, required)?.contains("have 0 MiB") == true)
+    }
+
+    @Test fun lanSessionTokenIsRandomUrlSafeAndRequiresAnExactConstantTimeMatch() {
+        val first = ApiLanSecurityPolicy.newSessionToken()
+        val second = ApiLanSecurityPolicy.newSessionToken()
+        assertEquals(43, first.length)
+        assertTrue(first.matches(Regex("[A-Za-z0-9_-]{43}")))
+        assertNotEquals(first, second)
+        assertTrue(ApiLanSecurityPolicy.tokenMatches(first, first))
+        assertFalse(ApiLanSecurityPolicy.tokenMatches(first, second))
+        assertFalse(ApiLanSecurityPolicy.tokenMatches(first, first.dropLast(1)))
+        assertFalse(ApiLanSecurityPolicy.tokenMatches(first, null))
+    }
+
+    @Test fun hostAllowListRejectsRemoteAuthoritiesAndBadPorts() {
+        val allowed = setOf("127.0.0.1", "localhost", "192.168.1.20")
+        assertTrue(ApiLanSecurityPolicy.hostAllowed("127.0.0.1:8760", allowed, 8760))
+        assertTrue(ApiLanSecurityPolicy.hostAllowed("192.168.1.20", allowed, 8760))
+        assertFalse(ApiLanSecurityPolicy.hostAllowed("attacker.example:8760", allowed, 8760))
+        assertFalse(ApiLanSecurityPolicy.hostAllowed("192.168.1.20:80", allowed, 8760))
+        assertFalse(ApiLanSecurityPolicy.hostAllowed("user@192.168.1.20:8760", allowed, 8760))
+        assertFalse(ApiLanSecurityPolicy.hostAllowed(null, allowed, 8760))
+    }
+
+    @Test fun postOriginMustBeHttpSameHostAndSamePort() {
+        assertTrue(ApiLanSecurityPolicy.sameOrigin(
+            "http://192.168.1.20:8760", "192.168.1.20:8760", 8760,
+        ))
+        assertFalse(ApiLanSecurityPolicy.sameOrigin(null, "192.168.1.20:8760", 8760))
+        assertFalse(ApiLanSecurityPolicy.sameOrigin(
+            "http://attacker.example:8760", "192.168.1.20:8760", 8760,
+        ))
+        assertFalse(ApiLanSecurityPolicy.sameOrigin(
+            "https://192.168.1.20:8760", "192.168.1.20:8760", 8760,
+        ))
+        assertFalse(ApiLanSecurityPolicy.sameOrigin(
+            "http://192.168.1.20:80", "192.168.1.20:8760", 8760,
+        ))
+        assertFalse(ApiLanSecurityPolicy.sameOrigin(
+            "http://192.168.1.20:8760/path", "192.168.1.20:8760", 8760,
+        ))
     }
 
     @Test fun rejectsMalformedHeaderLinesAndObsoleteFolding() {

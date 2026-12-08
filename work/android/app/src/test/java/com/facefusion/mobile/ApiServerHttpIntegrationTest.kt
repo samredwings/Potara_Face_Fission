@@ -2,6 +2,7 @@ package com.facefusion.mobile
 
 import android.content.Context
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
@@ -203,6 +204,121 @@ class ApiServerHttpIntegrationTest {
                     it.name.startsWith("api_in_") || it.name.startsWith("api_out_")
                 },
             )
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun lanModeProtectsApiRoutesAndOnlyExposesMinimalUnauthenticatedHealth() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = ApiServer(context, allowLan = true) { logs.add(it) }
+        val token = server.sessionToken ?: error("LAN session token was not generated")
+        assertTrue("session token should contain 256 bits of URL-safe secret", token.length == 43)
+        server.start()
+        try {
+            val page = request(
+                "GET / HTTP/1.1\r\nHost: 127.0.0.1:8760\r\n\r\n"
+            )
+            assertTrue(page, page.startsWith("HTTP/1.1 200 OK\r\n"))
+
+            val publicHealth = request(
+                "GET /health HTTP/1.1\r\nHost: 127.0.0.1:8760\r\n\r\n"
+            )
+            val publicHealthBody = publicHealth.substringAfter("\r\n\r\n")
+            assertTrue(publicHealth, publicHealth.startsWith("HTTP/1.1 200 OK\r\n"))
+            assertTrue(publicHealthBody, publicHealthBody == "{\"ok\":true}")
+            assertFalse(publicHealthBody.contains("tier"))
+            assertFalse(publicHealthBody.contains("version"))
+            assertFalse(publicHealthBody.contains("holder"))
+
+            val protected = request(
+                "POST /source HTTP/1.1\r\nHost: 127.0.0.1:8760\r\n" +
+                    "Origin: http://127.0.0.1:8760\r\nContent-Length: 4\r\n\r\n1234"
+            )
+            assertTrue(protected, protected.startsWith("HTTP/1.1 401 Unauthorized\r\n"))
+
+            val wrongHost = request(
+                "GET /health HTTP/1.1\r\nHost: attacker.example:8760\r\n\r\n"
+            )
+            assertTrue(wrongHost, wrongHost.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+
+            val invalidToken = request(
+                "GET /health HTTP/1.1\r\nHost: 127.0.0.1:8760\r\n" +
+                    "X-Auth-Token: wrong\r\n\r\n"
+            )
+            assertTrue(invalidToken, invalidToken.startsWith("HTTP/1.1 401 Unauthorized\r\n"))
+
+            val detailedHealth = request(
+                "GET /health HTTP/1.1\r\nHost: 127.0.0.1:8760\r\n" +
+                    "X-Auth-Token: $token\r\n\r\n"
+            )
+            // A valid token must get past auth. Robolectric has no real device probe, so
+            // ModelPaths.backend may return a 500 before detailed health can be assembled.
+            assertFalse("response=$detailedHealth logs=$logs", detailedHealth.startsWith("HTTP/1.1 401 Unauthorized\r\n"))
+            assertFalse("response=$detailedHealth logs=$logs", detailedHealth.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun lanPostRequiresValidTokenAndSameOriginBeforeReadingItsBody() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = ApiServer(context, allowLan = true) { logs.add(it) }
+        val token = server.sessionToken ?: error("LAN session token was not generated")
+        server.start()
+        try {
+            val missingOrigin = request(
+                "POST /source HTTP/1.1\r\nHost: 127.0.0.1:8760\r\n" +
+                    "X-Auth-Token: $token\r\nContent-Length: 4\r\n\r\n1234"
+            )
+            assertTrue(missingOrigin, missingOrigin.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+
+            val wrongOrigin = request(
+                "POST /source HTTP/1.1\r\nHost: 127.0.0.1:8760\r\n" +
+                    "Origin: http://attacker.example:8760\r\nX-Auth-Token: $token\r\n" +
+                    "Content-Length: 4\r\n\r\n1234"
+            )
+            assertTrue(wrongOrigin, wrongOrigin.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+
+            val wrongHost = request(
+                "POST /source HTTP/1.1\r\nHost: attacker.example:8760\r\n" +
+                    "Origin: http://attacker.example:8760\r\nX-Auth-Token: $token\r\n" +
+                    "Content-Length: 4\r\n\r\n1234"
+            )
+            assertTrue(wrongHost, wrongHost.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+
+            val accepted = request(
+                "POST /source HTTP/1.1\r\nHost: 127.0.0.1:8760\r\n" +
+                    "Origin: http://127.0.0.1:8760\r\nX-Auth-Token: $token\r\n" +
+                    "Content-Length: 4\r\n\r\n1234"
+            )
+            // Invalid image bytes reach image decoding only after the token and Origin pass.
+            assertFalse("response=$accepted logs=$logs", accepted.startsWith("HTTP/1.1 401 Unauthorized\r\n"))
+            assertFalse("response=$accepted logs=$logs", accepted.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun loopbackModeDoesNotRequireTokenOrPostOriginButStillChecksHost() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = ApiServer(context, allowLan = false) { logs.add(it) }
+        assertTrue(server.sessionToken == null)
+        server.start()
+        try {
+            val localPost = request(
+                "POST /source HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 4\r\n\r\n1234"
+            )
+            assertFalse("response=$localPost logs=$logs", localPost.startsWith("HTTP/1.1 401 Unauthorized\r\n"))
+            assertFalse("response=$localPost logs=$logs", localPost.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+
+            val hostileHost = request(
+                "GET / HTTP/1.1\r\nHost: attacker.example:8760\r\n\r\n"
+            )
+            assertTrue(hostileHost, hostileHost.startsWith("HTTP/1.1 403 Forbidden\r\n"))
         } finally {
             server.stop()
         }
