@@ -133,6 +133,18 @@ class NcnnFp16OptimizerTests(unittest.TestCase):
             self.run_optimizer()
         self.assertFalse(self.output.exists())
 
+    def test_rejects_param_shrink_when_weight_bytes_are_unchanged(self):
+        self.optimizer.write_text(
+            "#!/usr/bin/env python3\nimport pathlib, shutil, sys\n"
+            "src_param,src_bin,dst_param,dst_bin,flag=sys.argv[1:]\n"
+            "pathlib.Path(dst_param).write_bytes(pathlib.Path(src_param).read_bytes()[:1])\n"
+            "shutil.copyfile(src_bin,dst_bin)\n"
+        )
+        self.optimizer.chmod(0o755)
+        with self.assertRaisesRegex(OptimizationError, "FP16 conversion did not reduce weight bytes"):
+            self.run_optimizer()
+        self.assertFalse(self.output.exists())
+
     def test_refuses_to_overwrite_an_existing_output_directory(self):
         self.output.mkdir()
         with self.assertRaisesRegex(OptimizationError, "output directory already exists"):
