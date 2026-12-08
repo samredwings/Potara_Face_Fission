@@ -23,4 +23,29 @@ class SwapOptionsTest {
         assertEquals(0f, parsed[SwapOptions.EDITOR_SLIDERS.indexOf("eye_gaze_horizontal")])
         assertTrue(parsed.all { it in -1f..1f })
     }
+    @Test fun fastVideoPresetCapsExpensiveSettingsWithoutUpscalingOrRaisingFps() {
+        val fast = SwapOptions(pixelBoost = 4, faceEnhance = true)
+            .fastVideoPreset(inputFps = 30, sourceShortEdge = 1080)
+        assertEquals(1, fast.pixelBoost)
+        assertEquals(4, fast.trackPeriod)
+        assertEquals(720, fast.outputMaxShortEdge)
+        assertEquals(15, fast.outputFps)
+        assertEquals(false, fast.faceEnhance)
+        assertEquals(0.5f, fast.weight)
+    }
+
+    @Test fun fastVideoPresetPreservesMoreAggressiveUserLimitsAndSmallSources() {
+        val fast = SwapOptions(pixelBoost = 3, outputMaxShortEdge = 480,
+                               outputFps = 10, faceEnhance = false)
+            .fastVideoPreset(inputFps = 30, sourceShortEdge = 720)
+        assertEquals(480, fast.outputMaxShortEdge)
+        assertEquals(10, fast.outputFps)
+        assertEquals(1, fast.pixelBoost)
+        assertEquals(4, fast.trackPeriod)
+
+        val small = SwapOptions().fastVideoPreset(inputFps = 12, sourceShortEdge = 600)
+        assertEquals(0, small.outputMaxShortEdge)
+        assertEquals(0, small.outputFps)
+    }
+
 }
