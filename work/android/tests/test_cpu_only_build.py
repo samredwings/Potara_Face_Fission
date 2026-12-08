@@ -24,6 +24,29 @@ class CpuOnlyBuildTests(unittest.TestCase):
         self.assertIn('target_sources(ffnative PRIVATE ffnn_ncnn.cpp)', cmake)
         self.assertIn('At least one inference backend must be enabled', cmake)
 
+    def test_ci_has_a_pinned_arm64_native_compile_job_with_backend_stubs(self):
+        workflow = (ANDROID.parents[1] / ".github/workflows/android-ci.yml").read_text()
+        cmake = (CPP / "CMakeLists.txt").read_text()
+        gradle = (ANDROID / "app/build.gradle.kts").read_text()
+        self.assertIn("'cmake;3.22.1'", workflow)
+        self.assertIn("'ndk;27.2.12479018'", workflow)
+        self.assertIn("Native C++ compile (ARM64, backend stubs)", workflow)
+        self.assertIn("-DFF_QNN=OFF", workflow)
+        self.assertIn("-DFF_NCNN=OFF", workflow)
+        self.assertIn("-DFF_COMPILE_ONLY=ON", workflow)
+        self.assertIn('"$CMAKE" --build', workflow)
+        self.assertIn('option(FF_COMPILE_ONLY "Compile native JNI/pipeline with backend stubs (CI)" OFF)', cmake)
+        self.assertIn("if(NOT FF_QNN AND NOT FF_NCNN AND NOT FF_COMPILE_ONLY)", cmake)
+        self.assertIn("abortOnError = true", gradle)
+
+    def test_compile_only_mode_keeps_jni_and_pipeline_sources_with_qnn_stubs(self):
+        cmake = (CPP / "CMakeLists.txt").read_text()
+        self.assertIn("ffjni.cpp ffpipe.cpp ffcv.cpp ffnn.cpp ffaudio.cpp ffportrait.cpp", cmake)
+        self.assertIn("list(APPEND FFNATIVE_SOURCES ffqnn_stub.cpp ffnn_qnn_stub.cpp)", cmake)
+        self.assertIn("if(FF_NCNN)", cmake)
+        self.assertIn("target_sources(ffnative PRIVATE ffnn_ncnn.cpp)", cmake)
+        self.assertIn("FF_COMPILE_ONLY is only for backend-stub CI builds", cmake)
+
     def test_cpu_only_qnn_stubs_do_not_include_proprietary_sdk_headers(self):
         for name in ("ffqnn_stub.cpp", "ffnn_qnn_stub.cpp"):
             source = (CPP / name).read_text()

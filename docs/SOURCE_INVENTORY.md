@@ -78,7 +78,7 @@ See [CONTENT_GATE_REMOVAL.md](CONTENT_GATE_REMOVAL.md) for the behavior-level ch
 
 ## Current regression suites (2026-12-08)
 
-- Python source/behavior regression modules: 15 files, **95 tests**.
+- Python source/behavior regression modules: 15 files, **97 tests**.
 - Kotlin/Robolectric behavior tests: 7 test classes, **23 tests**.
 - These test counts are separate from the original 109-file import snapshot; subsequent
   native, UI, resource, build, and test additions account for the current 142 tracked

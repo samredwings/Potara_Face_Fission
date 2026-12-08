@@ -21,9 +21,15 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v4
       - name: Install Android compile SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;27.2.12479018'
       - name: Python regressions
         run: python3 -m unittest discover -s work/android/tests -p 'test_*.py'
+      - name: Native C++ compile (ARM64, backend stubs)
+        run: |
+          NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          CMAKE="$ANDROID_HOME/cmake/3.22.1/bin/cmake"
+          "$CMAKE" -S work/android/app/src/main/cpp -B "$RUNNER_TEMP/potara-native-ci" -DCMAKE_TOOLCHAIN_FILE="$NDK_HOME/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-23 -DFF_QNN=OFF -DFF_NCNN=OFF -DFF_COMPILE_ONLY=ON
+          "$CMAKE" --build "$RUNNER_TEMP/potara-native-ci" --parallel 2
       - name: Kotlin/Robolectric tests, lint, and Release Kotlin compilation
         working-directory: work/android
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:compileReleaseKotlin -x qnnStage --no-daemon

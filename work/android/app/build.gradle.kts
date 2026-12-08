@@ -134,6 +134,10 @@ if (cpuOnlyBuild) {
 }
 
 android {
+    lint {
+        abortOnError = true
+    }
+
     namespace = "com.facefusion.mobile"
     // ⚠ compileSdk tracks targetSdk (35), which is what the manifest and the behaviour
     // changes are written against.  It was moved DOWN to 34 in #3 because that PR's build
