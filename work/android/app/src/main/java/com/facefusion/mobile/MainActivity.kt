@@ -3163,6 +3163,7 @@ class MainActivity : ComponentActivity() {
             val result = withContext(Dispatchers.IO) {
                 var copied = 0
                 var failed = 0
+                var skipped = 0
                 val files = modelDir().listFiles()?.filter {
                     it.isFile && it.length() > 0L && !it.name.startsWith(".") &&
                         !it.name.endsWith(".importing")
@@ -3171,21 +3172,17 @@ class MainActivity : ComponentActivity() {
                     try {
                         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
                             treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+                        var exists = false
                         contentResolver.query(childrenUri,
-                            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                                    DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
                             null, null, null)?.use { cursor ->
-                            val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                             val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                             while (cursor.moveToNext()) {
-                                if (cursor.getString(nameCol) == file.name) {
-                                    val existing = DocumentsContract.buildDocumentUriUsingTree(treeUri,
-                                        cursor.getString(idCol))
-                                    DocumentsContract.deleteDocument(contentResolver, existing)
-                                    break
-                                }
+                                if (cursor.getString(nameCol) == file.name) { exists = true; break }
                             }
                         }
+                        // Preserve prior copies; never delete a backup as part of exporting.
+                        if (exists) { skipped++; continue }
                         val dest = DocumentsContract.createDocument(contentResolver, treeUri,
                             "application/octet-stream", file.name) ?: error("Could not create destination")
                         contentResolver.openOutputStream(dest, "w")?.use { output ->
@@ -3197,10 +3194,10 @@ class MainActivity : ComponentActivity() {
                         android.util.Log.w("ffmodels", "model export failed: ${file.name}", e)
                     }
                 }
-                copied to failed
+                Triple(copied, failed, skipped)
             }
             android.widget.Toast.makeText(this@MainActivity,
-                "Exported ${result.first} model file(s); failed ${result.second}.",
+                "Exported ${result.first}; skipped existing ${result.third}; failed ${result.second}.",
                 android.widget.Toast.LENGTH_LONG).show()
         }
     }
