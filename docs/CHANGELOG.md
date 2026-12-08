@@ -35,6 +35,13 @@
 
 # Changelog
 
+## 2026-12-08
+
+- Closed audit finding F-03: all 65 NativePipe JNI exports now execute behind a non-throwing native exception boundary. std::bad_alloc, standard exceptions, and unknown C++ exceptions are converted to a per-entrypoint lastError() diagnostic and the method's established failure result; no C++ exception can unwind through JNIEXPORT.
+- Checked and cleared pending Java exceptions immediately after all 28 Get*ArrayRegion reads, including the shared options and face-editor copies. JNI string acquisition now clears allocation exceptions and releases acquired UTF chars during C++ unwinding.
+- Added a host-compiled C++ regression for success, allocation failure, standard/unknown exceptions, return fallbacks, and void methods, plus source checks that every export and array-region read is guarded.
+- Verification: 91/91 Python regressions; ./gradlew :app:testDebugUnitTest -PcpuOnly=true --no-daemon (BUILD SUCCESSFUL); ./gradlew :app:assembleDebug -PcpuOnly=true --no-daemon (BUILD SUCCESSFUL, ARM64 native CMake build). The CPU-only build skips QNN staging. No physical-device OOM/fault-injection test was run.
+
 ## 2026-12-07
 
 - Investigated the supplied realme RMX5303 / Android 16 report for build `0.9.41-mic-debug` (versionCode 115). It confirms optional hosted BFS returned a 1248 × 1888 result and the app saved to Pictures/FaceFusion; Android later recorded a low-memory process exit at 18:23:18. The supplied excerpt does not include PSS/RSS at exit, so it does not identify the exact allocation or prove the local NCNN pipeline caused the kill.

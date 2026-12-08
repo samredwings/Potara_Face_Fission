@@ -18,6 +18,8 @@
 #include <string>
 #include <vector>
 
+#include "ffjni_guard.h"
+
 #include "ffcv.h"
 #include "ffpipe.h"
 #include "ffnn.h"
@@ -27,6 +29,15 @@ namespace {
 
 std::unique_ptr<ffpipe::Pipeline> g_pipe;
 std::string g_err;
+
+// Array-region reads can raise a Java exception instead of returning an error code.
+// Clear it before making any further JNI call, and leave a diagnostic for lastError().
+bool checkArrayRead(JNIEnv* env, const char* operation) noexcept {
+  if (!env->ExceptionCheck()) return true;
+  env->ExceptionClear();
+  ffjni::setErrorNoThrow(g_err, operation, "JNI array read failed");
+  return false;
+}
 std::string g_rejectedTier;
 std::string g_rejectedWhy;
 std::vector<std::string> g_skipTiers;
@@ -87,9 +98,18 @@ static bool g_assignEnabled = false;
 std::string jstr(JNIEnv* env, jstring s) {
   if (!s) return {};
   const char* c = env->GetStringUTFChars(s, nullptr);
-  std::string out(c ? c : "");
-  env->ReleaseStringUTFChars(s, c);
-  return out;
+  if (env->ExceptionCheck()) {
+    env->ExceptionClear();
+    throw std::bad_alloc();
+  }
+  if (!c) throw std::bad_alloc();
+  struct UtfCharsRelease {
+    JNIEnv* env;
+    jstring value;
+    const char* chars;
+    ~UtfCharsRelease() { env->ReleaseStringUTFChars(value, chars); }
+  } release{env, s, c};
+  return std::string(c);
 }
 
 inline uint8_t clamp8(int v) { return (uint8_t)(v < 0 ? 0 : (v > 255 ? 255 : v)); }
@@ -118,10 +138,10 @@ void applyFaceEditor(ffpipe::Config& cfg) {
   for (int i = 0; i < 14; ++i) cfg.faceEditor[i] = g_faceEditor[i];
 }
 
-void tunables(JNIEnv* env, ffpipe::Config& cfg, jfloat weight, jfloat maskBlur,
+bool tunables(JNIEnv* env, ffpipe::Config& cfg, jfloat weight, jfloat maskBlur,
               jintArray jPadding, jfloat detScore, jfloat lmkScore, jint pixelBoost,
               jboolean largestOnly, jboolean faceEnhance, jfloat enhanceBlend,
-              jfloat lipSyncWeight, jfloat referenceDistance) {
+              jfloat lipSyncWeight, jfloat referenceDistance, const char* operation) {
   cfg.swapperWeight = std::fmin(1.f, std::fmax(0.f, weight));
   cfg.maskBlur = std::fmin(1.f, std::fmax(0.f, maskBlur));
   cfg.detectorScore = std::fmin(1.f, std::fmax(0.f, detScore));
@@ -139,9 +159,11 @@ void tunables(JNIEnv* env, ffpipe::Config& cfg, jfloat weight, jfloat maskBlur,
   if (jPadding && env->GetArrayLength(jPadding) == 4) {
     jint pad[4];
     env->GetIntArrayRegion(jPadding, 0, 4, pad);
+    if (!checkArrayRead(env, operation)) return false;
     for (int i = 0; i < 4; ++i)
       cfg.maskPadding[i] = pad[i] < 0 ? 0 : (pad[i] > 100 ? 100 : (int)pad[i]);
   }
+  return true;
 }
 
 }  // namespace
@@ -150,7 +172,10 @@ extern "C" {
 
 JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_lastError(JNIEnv* env, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.lastError", [&]() -> jstring {
   return env->NewStringUTF(g_err.c_str());
+
+  }, [&]() -> jstring { return nullptr; });
 }
 
 JNIEXPORT jboolean JNICALL
@@ -163,6 +188,7 @@ Java_com_facefusion_mobile_NativePipe_initEx(JNIEnv* env, jclass, jstring jLib, 
                                              jboolean faceEnhance, jfloat enhanceBlend,
                                              jfloat lipSyncWeight,
                                              jfloat referenceDistance) {
+  return ffjni::guarded(g_err, "NativePipe.initEx", [&]() -> jboolean {
   g_pipe.reset(new ffpipe::Pipeline());
   ffpipe::Config cfg;
   std::string swapper = jstr(env, jSwapper);
@@ -170,8 +196,9 @@ Java_com_facefusion_mobile_NativePipe_initEx(JNIEnv* env, jclass, jstring jLib, 
     cfg.swapSize = 128; cfg.swapMean = 0.f; cfg.swapStd = 1.f;
     cfg.swapDenorm = false; cfg.swapperIsHyperswap = false;
   }
-  tunables(env, cfg, weight, maskBlur, jPadding, detScore, lmkScore, pixelBoost,
-           largestOnly, faceEnhance, enhanceBlend, lipSyncWeight, referenceDistance);
+  if (!tunables(env, cfg, weight, maskBlur, jPadding, detScore, lmkScore, pixelBoost,
+                largestOnly, faceEnhance, enhanceBlend, lipSyncWeight, referenceDistance,
+                "NativePipe.initEx")) return JNI_FALSE;
 
   // PUSHED, not passed. There are four paths into init -- preview, runSwap, self-test and
   // API -- and a per-call-site argument can be omitted by a future caller. Keep the rejected
@@ -198,6 +225,8 @@ Java_com_facefusion_mobile_NativePipe_initEx(JNIEnv* env, jclass, jstring jLib, 
     if (e.size() == 512) g_pipe->addLipReferenceEmbedding(e.data());
   }
   return JNI_TRUE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 /**
@@ -220,12 +249,16 @@ Java_com_facefusion_mobile_NativePipe_setOptionsEx(JNIEnv* env, jclass,
                                                    jfloat enhanceBlend,
                                                    jfloat lipSyncWeight,
                                                    jfloat referenceDistance) {
+  return ffjni::guarded(g_err, "NativePipe.setOptionsEx", [&]() -> jboolean {
   if (!g_pipe) return JNI_FALSE;
   ffpipe::Config cfg;
-  tunables(env, cfg, weight, maskBlur, jPadding, detScore, lmkScore, pixelBoost,
-           largestOnly, faceEnhance, enhanceBlend, lipSyncWeight, referenceDistance);
+  if (!tunables(env, cfg, weight, maskBlur, jPadding, detScore, lmkScore, pixelBoost,
+                largestOnly, faceEnhance, enhanceBlend, lipSyncWeight, referenceDistance,
+                "NativePipe.setOptionsEx")) return JNI_FALSE;
   g_pipe->updateConfig(cfg);
   return JNI_TRUE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 /**
@@ -237,9 +270,11 @@ Java_com_facefusion_mobile_NativePipe_setOptionsEx(JNIEnv* env, jclass,
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setFaceEditor(JNIEnv* env, jclass, jboolean enabled,
                                                     jfloatArray jSliders) {
+  ffjni::guardedVoid(g_err, "NativePipe.setFaceEditor", [&]() {
   g_faceEdit = false;
   if (enabled == JNI_TRUE && jSliders && env->GetArrayLength(jSliders) == 14) {
     env->GetFloatArrayRegion(jSliders, 0, 14, g_faceEditor);
+    if (!checkArrayRead(env, "NativePipe.setFaceEditor")) return;
     for (float& v : g_faceEditor) v = std::isfinite(v) ? std::fmin(1.f, std::fmax(-1.f, v)) : 0.f;
     g_faceEdit = true;
   }
@@ -248,31 +283,45 @@ Java_com_facefusion_mobile_NativePipe_setFaceEditor(JNIEnv* env, jclass, jboolea
     applyFaceEditor(cfg);
     g_pipe->updateConfig(cfg);
   }
+
+  });
 }
 
 // Whether the face editor's set loaded AND executed at init (Pipeline::hasFaceEditor).
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_hasFaceEditor(JNIEnv*, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.hasFaceEditor", [&]() -> jboolean {
   return (g_pipe && g_pipe->hasFaceEditor()) ? JNI_TRUE : JNI_FALSE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 // Why it did not, or "" -- "not installed", a missing MLP file, or a graph this HTP refused.
 JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_faceEditorError(JNIEnv* env, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.faceEditorError", [&]() -> jstring {
   return env->NewStringUTF(g_pipe ? g_pipe->faceEditorError().c_str() : "");
+
+  }, [&]() -> jstring { return nullptr; });
 }
 
 // The tier that loaded and would not execute, or "". Survives the failed init that
 // produced it, which is the only reason it is a global here rather than read off g_pipe.
 JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_rejectedTier(JNIEnv* env, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.rejectedTier", [&]() -> jstring {
   return env->NewStringUTF(g_rejectedTier.c_str());
+
+  }, [&]() -> jstring { return nullptr; });
 }
 
 // Why that tier was refused, or "". The same lifetime as g_rejectedTier.
 JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_rejectedReason(JNIEnv* env, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.rejectedReason", [&]() -> jstring {
   return env->NewStringUTF(g_rejectedWhy.c_str());
+
+  }, [&]() -> jstring { return nullptr; });
 }
 
 // Frames between real face detections; 0 disables tracking. Set ONLY around a sequential
@@ -281,7 +330,10 @@ Java_com_facefusion_mobile_NativePipe_rejectedReason(JNIEnv* env, jclass) {
 // clears the period in its cleanup, which can run after release() on a cancelled job.
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setTrackPeriod(JNIEnv*, jclass, jint frames) {
+  ffjni::guardedVoid(g_err, "NativePipe.setTrackPeriod", [&]() {
   if (g_pipe) g_pipe->setTrackPeriod((int)frames);
+
+  });
 }
 
 // ---- Live per-person assignment ------------------------------------------
@@ -297,9 +349,12 @@ JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_requestFaceAssignment(JNIEnv*, jclass,
                                                             jfloat x, jfloat y, jint source,
                                                             jboolean keepOriginal) {
+  ffjni::guardedVoid(g_err, "NativePipe.requestFaceAssignment", [&]() {
   g_assignReq.x = (float)x; g_assignReq.y = (float)y; g_assignReq.source = (int)source;
   g_assignReq.keepOriginal = keepOriginal == JNI_TRUE;
   g_assignReq.pending = true;    // LAST: the consumer reads a fully-written request only
+
+  });
 }
 
 // One SELECTED live person, re-brushed without another tap -- the counterpart of
@@ -307,7 +362,10 @@ Java_com_facefusion_mobile_NativePipe_requestFaceAssignment(JNIEnv*, jclass,
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setSelectedFaceKeepOriginal(JNIEnv*, jclass,
                                                                   jboolean keep) {
+  ffjni::guardedVoid(g_err, "NativePipe.setSelectedFaceKeepOriginal", [&]() {
   if (g_pipe) g_pipe->setSelectedFaceKeepOriginal(keep == JNI_TRUE);
+
+  });
 }
 
 // ---- Swap-screen per-person assignment -----------------------------------
@@ -323,6 +381,7 @@ Java_com_facefusion_mobile_NativePipe_assignFaceAt(JNIEnv* env, jclass,
                                                    jbyteArray jBgr, jint w, jint h,
                                                    jfloat x, jfloat y, jint source,
                                                    jboolean keepOriginal) {
+  return ffjni::guarded(g_err, "NativePipe.assignFaceAt", [&]() -> jfloatArray {
   if (!g_pipe) { g_err = "pipeline not initialised"; return env->NewFloatArray(0); }
   if (w <= 0 || h <= 0) { g_err = "assignFaceAt: bad frame size"; return env->NewFloatArray(0); }
   ffcv::Image img(w, h, 3);
@@ -331,6 +390,7 @@ Java_com_facefusion_mobile_NativePipe_assignFaceAt(JNIEnv* env, jclass,
     return env->NewFloatArray(0);
   }
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+  if (!checkArrayRead(env, "NativePipe.assignFaceAt")) return env->NewFloatArray(0);
   float embedding[512] = {0};
   if (!g_pipe->setFaceSourceAt(img, x, y, (int)source, keepOriginal == JNI_TRUE,
                                nullptr, embedding)) {
@@ -340,6 +400,8 @@ Java_com_facefusion_mobile_NativePipe_assignFaceAt(JNIEnv* env, jclass,
   jfloatArray out = env->NewFloatArray(512);
   if (out) env->SetFloatArrayRegion(out, 0, 512, embedding);
   return out;
+
+  }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
 }
 
 // Put one remembered identity back on a pipeline that was just built.
@@ -348,6 +410,7 @@ Java_com_facefusion_mobile_NativePipe_restoreFaceAssignment(JNIEnv* env, jclass,
                                                             jfloatArray jEmbedding,
                                                             jint source,
                                                             jboolean keepOriginal) {
+  return ffjni::guarded(g_err, "NativePipe.restoreFaceAssignment", [&]() -> jboolean {
   if (!g_pipe) { g_err = "pipeline not initialised"; return JNI_FALSE; }
   if (!jEmbedding || env->GetArrayLength(jEmbedding) != 512) {
     g_err = "restoreFaceAssignment: embedding is not 512 floats";
@@ -355,12 +418,15 @@ Java_com_facefusion_mobile_NativePipe_restoreFaceAssignment(JNIEnv* env, jclass,
   }
   float embedding[512] = {0};
   env->GetFloatArrayRegion(jEmbedding, 0, 512, embedding);
+  if (!checkArrayRead(env, "NativePipe.restoreFaceAssignment")) return JNI_FALSE;
   if (!g_pipe->restoreFaceAssignment(embedding, (int)source,
                                      keepOriginal == JNI_TRUE)) {
     g_err = g_pipe->error();
     return JNI_FALSE;
   }
   return JNI_TRUE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 // The result of the last CONSUMED request, exactly once: FIVE floats (x0, y0, x1, y1,
@@ -370,6 +436,7 @@ Java_com_facefusion_mobile_NativePipe_restoreFaceAssignment(JNIEnv* env, jclass,
 // well past any wall-clock timeout, so Kotlin never guesses between those two).
 JNIEXPORT jfloatArray JNICALL
 Java_com_facefusion_mobile_NativePipe_takeAssignmentResult(JNIEnv* env, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.takeAssignmentResult", [&]() -> jfloatArray {
   if (!g_assignResult.consumed) return env->NewFloatArray(0);
   g_assignResult.consumed = false;
   if (!g_assignResult.have) {
@@ -386,14 +453,19 @@ Java_com_facefusion_mobile_NativePipe_takeAssignmentResult(JNIEnv* env, jclass) 
     env->SetFloatArrayRegion(out, 0, 5, five);
   }
   return out;
+
+  }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
 }
 
 // The mode switch. OFF is the default behaviour -- every face uses the active slot --
 // exactly what the user asked for when they turn the feature off.
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setFaceAssignEnabled(JNIEnv*, jclass, jboolean enabled) {
+  ffjni::guardedVoid(g_err, "NativePipe.setFaceAssignEnabled", [&]() {
   g_assignEnabled = enabled == JNI_TRUE;
   if (g_pipe) g_pipe->setFaceAssignEnabled(g_assignEnabled);
+
+  });
 }
 
 // The SELECTED person (assign mode): the last one tapped, who follows the source chip
@@ -403,6 +475,7 @@ Java_com_facefusion_mobile_NativePipe_setFaceAssignEnabled(JNIEnv*, jclass, jboo
 // EMPTY when nobody is selected. A pure query: it does not consume anything.
 JNIEXPORT jfloatArray JNICALL
 Java_com_facefusion_mobile_NativePipe_takeSelectionBox(JNIEnv* env, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.takeSelectionBox", [&]() -> jfloatArray {
   if (!g_pipe) return env->NewFloatArray(0);
   float raw[4]; int source = -1;
   if (!g_pipe->selectedFaceBox(raw, &source)) return env->NewFloatArray(0);
@@ -413,17 +486,23 @@ Java_com_facefusion_mobile_NativePipe_takeSelectionBox(JNIEnv* env, jclass) {
     env->SetFloatArrayRegion(out, 0, 5, five);
   }
   return out;
+
+  }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
 }
 
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_clearFaceSourceAssignments(JNIEnv*, jclass) {
+  ffjni::guardedVoid(g_err, "NativePipe.clearFaceSourceAssignments", [&]() {
   if (g_pipe) g_pipe->clearFaceSourceAssignments();
+
+  });
 }
 
 // Comma-separated, because a JNI array of strings costs three more calls and this list is
 // at most three short tokens long. Applied to every subsequent init; "" clears it.
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setSkipTiers(JNIEnv* env, jclass, jstring jTiers) {
+  ffjni::guardedVoid(g_err, "NativePipe.setSkipTiers", [&]() {
   g_skipTiers.clear();
   std::string s = jstr(env, jTiers);
   size_t start = 0;
@@ -435,10 +514,17 @@ Java_com_facefusion_mobile_NativePipe_setSkipTiers(JNIEnv* env, jclass, jstring 
     if (comma == std::string::npos) break;
     start = comma + 1;
   }
+
+  });
 }
 
 JNIEXPORT void JNICALL
-Java_com_facefusion_mobile_NativePipe_release(JNIEnv*, jclass) { g_pipe.reset(); }
+Java_com_facefusion_mobile_NativePipe_release(JNIEnv*, jclass) {
+  ffjni::guardedVoid(g_err, "NativePipe.release", [&]() {
+    g_pipe.reset();
+
+  });
+}
 
 // Legacy JNI compatibility endpoint. Pipeline::checkContent now returns ALLOW with score
 // zero and does not load or execute a content-classification model. Retained so existing
@@ -446,6 +532,7 @@ Java_com_facefusion_mobile_NativePipe_release(JNIEnv*, jclass) { g_pipe.reset();
 JNIEXPORT jfloat JNICALL
 Java_com_facefusion_mobile_NativePipe_contentScore(JNIEnv* env, jclass, jbyteArray jBgr,
                                                    jint w, jint h) {
+  return ffjni::guarded(g_err, "NativePipe.contentScore", [&]() -> jfloat {
   if (!g_pipe) { g_err = "pipeline not initialised"; return NAN; }
   ffcv::Image img(w, h, 3);
   if ((size_t)env->GetArrayLength(jBgr) != img.data.size()) {
@@ -453,9 +540,12 @@ Java_com_facefusion_mobile_NativePipe_contentScore(JNIEnv* env, jclass, jbyteArr
     return NAN;
   }
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+  if (!checkArrayRead(env, "NativePipe.contentScore")) return NAN;
   ffpipe::ContentVerdict v = g_pipe->checkContent(img);
   if (!v.ok) { g_err = g_pipe->error(); return NAN; }
   return v.score;
+
+  }, [&]() -> jfloat { return NAN; });
 }
 
 // Which faces are in this frame, as boxes -- five floats each: x0, y0, x1, y1, score.
@@ -474,6 +564,7 @@ Java_com_facefusion_mobile_NativePipe_contentScore(JNIEnv* env, jclass, jbyteArr
 JNIEXPORT jfloatArray JNICALL
 Java_com_facefusion_mobile_NativePipe_detectFaces(JNIEnv* env, jclass, jbyteArray jBgr,
                                                   jint w, jint h) {
+  return ffjni::guarded(g_err, "NativePipe.detectFaces", [&]() -> jfloatArray {
   if (!g_pipe) { g_err = "pipeline not initialised"; return env->NewFloatArray(0); }
   ffcv::Image img(w, h, 3);
   if ((size_t)env->GetArrayLength(jBgr) != img.data.size()) {
@@ -481,6 +572,7 @@ Java_com_facefusion_mobile_NativePipe_detectFaces(JNIEnv* env, jclass, jbyteArra
     return env->NewFloatArray(0);
   }
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+  if (!checkArrayRead(env, "NativePipe.detectFaces")) return env->NewFloatArray(0);
   std::vector<ffpipe::Face> faces = g_pipe->analyse(img, /*boxesOnly=*/true);
 
   std::vector<float> flat;
@@ -494,6 +586,8 @@ Java_com_facefusion_mobile_NativePipe_detectFaces(JNIEnv* env, jclass, jbyteArra
   if (out && !flat.empty())
     env->SetFloatArrayRegion(out, 0, (jsize)flat.size(), flat.data());
   return out;
+
+  }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
 }
 
 // Point at a face and swap only that one -- upstream's face_selector_mode = reference.
@@ -510,6 +604,7 @@ JNIEXPORT jfloatArray JNICALL
 Java_com_facefusion_mobile_NativePipe_setReferenceFaceAt(JNIEnv* env, jclass,
                                                          jbyteArray jBgr, jint w, jint h,
                                                          jfloat x, jfloat y) {
+  return ffjni::guarded(g_err, "NativePipe.setReferenceFaceAt", [&]() -> jfloatArray {
   if (!g_pipe) { g_err = "pipeline not initialised"; return env->NewFloatArray(0); }
   ffcv::Image img(w, h, 3);
   if ((size_t)env->GetArrayLength(jBgr) != img.data.size()) {
@@ -517,6 +612,7 @@ Java_com_facefusion_mobile_NativePipe_setReferenceFaceAt(JNIEnv* env, jclass,
     return env->NewFloatArray(0);
   }
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+  if (!checkArrayRead(env, "NativePipe.setReferenceFaceAt")) return env->NewFloatArray(0);
   float box[4] = {0, 0, 0, 0};
   if (!g_pipe->setReferenceFaceAt(img, x, y, box)) {
     g_err = g_pipe->error();
@@ -529,21 +625,29 @@ Java_com_facefusion_mobile_NativePipe_setReferenceFaceAt(JNIEnv* env, jclass,
   jfloatArray out = env->NewFloatArray(4);
   if (out) env->SetFloatArrayRegion(out, 0, 4, box);
   return out;
+
+  }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
 }
 
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_clearReferenceFace(JNIEnv*, jclass) {
+  ffjni::guardedVoid(g_err, "NativePipe.clearReferenceFace", [&]() {
   // BOTH copies. Clearing only the pipeline's would let the next init put it straight back.
   g_refEmbedding.clear();
   if (g_pipe) g_pipe->clearReferenceFace();
+
+  });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_hasReferenceFace(JNIEnv*, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.hasReferenceFace", [&]() -> jboolean {
   // The KEPT copy, not the pipeline's: this is asked while no pipeline is loaded (a target
   // change releases it), and answering "no" then would drop a selection that is still set.
   return (!g_refEmbedding.empty() || (g_pipe && g_pipe->hasReferenceFace()))
              ? JNI_TRUE : JNI_FALSE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 // Lips targets: who gets the lip sync, as a list. Tapping faces adds them,
@@ -552,6 +656,7 @@ JNIEXPORT jfloatArray JNICALL
 Java_com_facefusion_mobile_NativePipe_addLipReferenceFaceAt(JNIEnv* env, jclass,
                                                             jbyteArray jBgr, jint w, jint h,
                                                             jfloat x, jfloat y) {
+  return ffjni::guarded(g_err, "NativePipe.addLipReferenceFaceAt", [&]() -> jfloatArray {
   if (!g_pipe) { g_err = "pipeline not initialised"; return env->NewFloatArray(0); }
   ffcv::Image img(w, h, 3);
   if ((size_t)env->GetArrayLength(jBgr) != img.data.size()) {
@@ -559,6 +664,7 @@ Java_com_facefusion_mobile_NativePipe_addLipReferenceFaceAt(JNIEnv* env, jclass,
     return env->NewFloatArray(0);
   }
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+  if (!checkArrayRead(env, "NativePipe.addLipReferenceFaceAt")) return env->NewFloatArray(0);
   float box[4] = {0, 0, 0, 0};
   int index = -1;
   if (!g_pipe->addLipReferenceFaceAt(img, x, y, box, &index)) {
@@ -586,10 +692,13 @@ Java_com_facefusion_mobile_NativePipe_addLipReferenceFaceAt(JNIEnv* env, jclass,
     env->SetFloatArrayRegion(out, 0, 5, five);
   }
   return out;
+
+  }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_removeLipReferenceAt(JNIEnv*, jclass, jint index) {
+  return ffjni::guarded(g_err, "NativePipe.removeLipReferenceAt", [&]() -> jboolean {
   if (!g_pipe) { g_err = "pipeline not initialised"; return JNI_FALSE; }
   if (!g_pipe->removeLipReferenceAt((int)index)) {
     g_err = g_pipe->error();
@@ -606,18 +715,26 @@ Java_com_facefusion_mobile_NativePipe_removeLipReferenceAt(JNIEnv*, jclass, jint
     }
   }
   return JNI_TRUE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_clearLipReferenceFace(JNIEnv*, jclass) {
+  ffjni::guardedVoid(g_err, "NativePipe.clearLipReferenceFace", [&]() {
   g_lipRefEmbeddings.clear();
   if (g_pipe) g_pipe->clearLipReferenceFace();
+
+  });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_hasLipReferenceFace(JNIEnv*, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.hasLipReferenceFace", [&]() -> jboolean {
   return (!g_lipRefEmbeddings.empty() || (g_pipe && g_pipe->hasLipReferenceFace()))
              ? JNI_TRUE : JNI_FALSE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 // The lips identity for Kotlin to keep across inits -- the same pattern as
@@ -626,6 +743,7 @@ Java_com_facefusion_mobile_NativePipe_hasLipReferenceFace(JNIEnv*, jclass) {
 JNIEXPORT jfloatArray JNICALL
 Java_com_facefusion_mobile_NativePipe_lipReferenceEmbedding(JNIEnv* env, jclass,
                                                             jint index) {
+  return ffjni::guarded(g_err, "NativePipe.lipReferenceEmbedding", [&]() -> jfloatArray {
   if (!g_pipe) { g_err = "pipeline not initialised"; return env->NewFloatArray(0); }
   float embedding[512] = {0};
   if (!g_pipe->lipReferenceEmbedding((int)index, embedding)) {
@@ -635,6 +753,8 @@ Java_com_facefusion_mobile_NativePipe_lipReferenceEmbedding(JNIEnv* env, jclass,
   jfloatArray out = env->NewFloatArray(512);
   if (out) env->SetFloatArrayRegion(out, 0, 512, embedding);
   return out;
+
+  }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
 }
 
 /**
@@ -648,6 +768,7 @@ Java_com_facefusion_mobile_NativePipe_lipReferenceEmbedding(JNIEnv* env, jclass,
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_setLipReferences(JNIEnv* env, jclass,
                                                        jfloatArray jFlat, jint n) {
+  return ffjni::guarded(g_err, "NativePipe.setLipReferences", [&]() -> jboolean {
   if (!g_pipe) { g_err = "pipeline not initialised"; return JNI_FALSE; }
   if (n < 0) { g_err = "setLipReferences: negative count"; return JNI_FALSE; }
   if (n == 0) {
@@ -660,15 +781,21 @@ Java_com_facefusion_mobile_NativePipe_setLipReferences(JNIEnv* env, jclass,
   }
   std::vector<float> flat((size_t)n * 512);
   env->GetFloatArrayRegion(jFlat, 0, n * 512, (jfloat*)flat.data());
+  if (!checkArrayRead(env, "NativePipe.setLipReferences")) return JNI_FALSE;
   g_pipe->clearLipReferenceFace();
   for (int i = 0; i < n; ++i)
     g_pipe->addLipReferenceEmbedding(flat.data() + (size_t)i * 512);
   return JNI_TRUE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_contentGateIsQuantised(JNIEnv*, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.contentGateIsQuantised", [&]() -> jboolean {
   return (g_pipe && g_pipe->contentGateIsQuantised()) ? JNI_TRUE : JNI_FALSE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 // Whether gpen_<tier>.bin was present at init. Drives whether the switch is OFFERED, so it
@@ -676,7 +803,10 @@ Java_com_facefusion_mobile_NativePipe_contentGateIsQuantised(JNIEnv*, jclass) {
 // direction: the UI hides a control rather than showing one that cannot work.
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_hasEnhancer(JNIEnv*, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.hasEnhancer", [&]() -> jboolean {
   return (g_pipe && g_pipe->hasEnhancer()) ? JNI_TRUE : JNI_FALSE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 // Which context-binary tier this chip needs. Callable BEFORE any model exists, which is
@@ -685,6 +815,7 @@ Java_com_facefusion_mobile_NativePipe_hasEnhancer(JNIEnv*, jclass) {
 JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_probeTier(JNIEnv* env, jclass, jstring jLib,
                                                 jstring jSkel) {
+  return ffjni::guarded(g_err, "NativePipe.probeTier", [&]() -> jstring {
   std::string lib = jstr(env, jLib);
   if (!ffqnn::init(lib + "/libQnnHtp.so", lib + "/libQnnSystem.so", jstr(env, jSkel))) {
     g_err = ffqnn::lastError();
@@ -693,6 +824,8 @@ Java_com_facefusion_mobile_NativePipe_probeTier(JNIEnv* env, jclass, jstring jLi
     return env->NewStringUTF(ffqnn::pickTier(ffqnn::DeviceInfo{}).c_str());
   }
   return env->NewStringUTF(ffqnn::pickTier(ffqnn::deviceInfo()).c_str());
+
+  }, [&]() -> jstring { return nullptr; });
 }
 
 // Every tier this chip can load, best first, comma-joined: "v81,v73,v68".
@@ -705,6 +838,7 @@ Java_com_facefusion_mobile_NativePipe_probeTier(JNIEnv* env, jclass, jstring jLi
 JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_probeTierChain(JNIEnv* env, jclass, jstring jLib,
                                                      jstring jSkel) {
+  return ffjni::guarded(g_err, "NativePipe.probeTierChain", [&]() -> jstring {
   std::string lib = jstr(env, jLib);
   // Ask the SEAM first, because on a non-Qualcomm part the answer is not an arch tier at
   // all -- it is "ncnn", one variant, and the downloader must fetch a completely different
@@ -738,6 +872,8 @@ Java_com_facefusion_mobile_NativePipe_probeTierChain(JNIEnv* env, jclass, jstrin
     out += t;
   }
   return env->NewStringUTF(out.c_str());
+
+  }, [&]() -> jstring { return nullptr; });
 }
 
 // "yes" | "no" | "unknown".  A String rather than a tri-state enum because "unknown" has
@@ -746,6 +882,7 @@ Java_com_facefusion_mobile_NativePipe_probeTierChain(JNIEnv* env, jclass, jstrin
 JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_probeFp16(JNIEnv* env, jclass, jstring jLib,
                                                 jstring jSkel, jstring jCanaryDir) {
+  return ffjni::guarded(g_err, "NativePipe.probeFp16", [&]() -> jstring {
   std::string lib = jstr(env, jLib);
   if (!ffqnn::init(lib + "/libQnnHtp.so", lib + "/libQnnSystem.so", jstr(env, jSkel))) {
     g_err = ffqnn::lastError();
@@ -758,6 +895,8 @@ Java_com_facefusion_mobile_NativePipe_probeFp16(JNIEnv* env, jclass, jstring jLi
       g_err = ffqnn::lastError();
       return env->NewStringUTF("unknown");
   }
+
+  }, [&]() -> jstring { return nullptr; });
 }
 
 // What the HTP actually reports, as `key=value;` pairs.
@@ -769,6 +908,7 @@ Java_com_facefusion_mobile_NativePipe_probeFp16(JNIEnv* env, jclass, jstring jLi
 JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_probeDeviceInfo(JNIEnv* env, jclass, jstring jLib,
                                                        jstring jSkel) {
+  return ffjni::guarded(g_err, "NativePipe.probeDeviceInfo", [&]() -> jstring {
   std::string lib = jstr(env, jLib);
   // The RUNTIME first, and OUTSIDE the ok=0 early returns below. `ok` describes the HTP
   // probe, and on a part with no Hexagon that probe is *supposed* to fail -- reporting only
@@ -805,6 +945,8 @@ Java_com_facefusion_mobile_NativePipe_probeDeviceInfo(JNIEnv* env, jclass, jstri
   s += ";dlbc=" + std::to_string(d.dlbc ? 1 : 0);
   s += ";tier=" + ffqnn::pickTier(d);
   return env->NewStringUTF(s.c_str());
+
+  }, [&]() -> jstring { return nullptr; });
 }
 
 // Was the ncnn backend LINKED into this build?
@@ -815,20 +957,26 @@ Java_com_facefusion_mobile_NativePipe_probeDeviceInfo(JNIEnv* env, jclass, jstri
 // binary is a control that silently does nothing.
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_hasNcnnBackend(JNIEnv*, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.hasNcnnBackend", [&]() -> jboolean {
 #ifdef FFNN_HAVE_NCNN
   return JNI_TRUE;
 #else
   return JNI_FALSE;
 #endif
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_hasNcnnVulkanBackend(JNIEnv*, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.hasNcnnVulkanBackend", [&]() -> jboolean {
 #ifdef FFNN_NCNN_HAVE_VULKAN
   return JNI_TRUE;
 #else
   return JNI_FALSE;
 #endif
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 // Force a backend for the rest of the process, or "" to go back to Auto.
@@ -844,9 +992,12 @@ Java_com_facefusion_mobile_NativePipe_hasNcnnVulkanBackend(JNIEnv*, jclass) {
 // but a pipeline half-built on the other runtime is still not a thing to keep.
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setForcedBackend(JNIEnv* env, jclass, jstring jName) {
+  ffjni::guardedVoid(g_err, "NativePipe.setForcedBackend", [&]() {
   std::string name = jstr(env, jName);
   if (name.empty()) unsetenv("FFBACKEND");
   else setenv("FFBACKEND", name.c_str(), 1);
+
+  });
 }
 
 // Whether the ncnn backend may use the GPU: "auto", "gpu" or "cpu".
@@ -861,17 +1012,23 @@ Java_com_facefusion_mobile_NativePipe_setForcedBackend(JNIEnv* env, jclass, jstr
 // so: models already open keep the unit they were opened on.
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setNcnnGpu(JNIEnv* env, jclass, jstring jMode) {
+  ffjni::guardedVoid(g_err, "NativePipe.setNcnnGpu", [&]() {
   std::string mode = jstr(env, jMode);
   ffnn::setGpuPolicy(mode == "gpu" ? ffnn::GpuPolicy::Force
                      : mode == "cpu" ? ffnn::GpuPolicy::Off
                                      : ffnn::GpuPolicy::Auto);
+
+  });
 }
 
 // ncnn without Winograd, for phones that cannot hold the transformed weights. See
 // ffnn::setLowMemory. Same rule as setNcnnGpu: release the pipeline first.
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setNcnnLowMemory(JNIEnv*, jclass, jboolean on) {
+  ffjni::guardedVoid(g_err, "NativePipe.setNcnnLowMemory", [&]() {
   ffnn::setLowMemory(on == JNI_TRUE);
+
+  });
 }
 
 // One line about the runtime that is actually running, for the log box and the bug report.
@@ -882,8 +1039,11 @@ Java_com_facefusion_mobile_NativePipe_setNcnnLowMemory(JNIEnv*, jclass, jboolean
 // anything else the app already prints.
 JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_runtimeNote(JNIEnv* env, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.runtimeNote", [&]() -> jstring {
   ffnn::DeviceInfo d = ffnn::deviceInfo(ffnn::active());
   return env->NewStringUTF(d.name.c_str());
+
+  }, [&]() -> jstring { return nullptr; });
 }
 
 // Which RUNTIME will this device use, asked before anything is downloaded.
@@ -899,6 +1059,7 @@ Java_com_facefusion_mobile_NativePipe_runtimeNote(JNIEnv* env, jclass) {
 JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_probeBackend(JNIEnv* env, jclass, jstring jLib,
                                                    jstring jSkel) {
+  return ffjni::guarded(g_err, "NativePipe.probeBackend", [&]() -> jstring {
   std::string lib = jstr(env, jLib);
   ffnn::InitSpec spec;
   spec.libDir = lib;
@@ -909,35 +1070,51 @@ Java_com_facefusion_mobile_NativePipe_probeBackend(JNIEnv* env, jclass, jstring 
     return env->NewStringUTF("none");
   }
   return env->NewStringUTF(ffnn::active() == ffnn::Backend::Qnn ? "qnn" : "ncnn");
+
+  }, [&]() -> jstring { return nullptr; });
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_setSource(JNIEnv* env, jclass, jbyteArray jBgr,
                                                 jint w, jint h) {
+  return ffjni::guarded(g_err, "NativePipe.setSource", [&]() -> jboolean {
   if (!g_pipe) { g_err = "pipeline not initialised"; return JNI_FALSE; }
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+  if (!checkArrayRead(env, "NativePipe.setSource")) return JNI_FALSE;
   if (!g_pipe->setSource(img)) { g_err = g_pipe->error(); return JNI_FALSE; }
   return JNI_TRUE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 JNIEXPORT jint JNICALL
 Java_com_facefusion_mobile_NativePipe_addSource(JNIEnv* env, jclass, jbyteArray jBgr,
                                                 jint w, jint h) {
+  return ffjni::guarded(g_err, "NativePipe.addSource", [&]() -> jint {
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+  if (!checkArrayRead(env, "NativePipe.addSource")) return -1;
   return (jint)g_pipe->addSource(img);
+
+  }, [&]() -> jint { return -1; });
 }
 
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setActiveSource(JNIEnv* env, jclass, jint index) {
+  ffjni::guardedVoid(g_err, "NativePipe.setActiveSource", [&]() {
   if (g_pipe) g_pipe->setActiveSource(index);
+
+  });
 }
 
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setSwapEnabled(JNIEnv* env, jclass, jboolean enabled) {
+  ffjni::guardedVoid(g_err, "NativePipe.setSwapEnabled", [&]() {
   if (g_pipe) g_pipe->setSwapEnabled(enabled);
+
+  });
 }
 
 // The `one`-face selector at runtime, WITHOUT a pipeline restart -- swapAll and enhance
@@ -945,7 +1122,10 @@ Java_com_facefusion_mobile_NativePipe_setSwapEnabled(JNIEnv* env, jclass, jboole
 // every face assignment of the live session.
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setSwapLargestOnly(JNIEnv* env, jclass, jboolean enabled) {
+  ffjni::guardedVoid(g_err, "NativePipe.setSwapLargestOnly", [&]() {
   if (g_pipe) g_pipe->setSwapLargestOnly(enabled);
+
+  });
 }
 
 /**
@@ -956,11 +1136,15 @@ Java_com_facefusion_mobile_NativePipe_setSwapLargestOnly(JNIEnv* env, jclass, jb
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_setPortrait(JNIEnv* env, jclass, jbyteArray jBgr,
                                                   jint w, jint h) {
+  return ffjni::guarded(g_err, "NativePipe.setPortrait", [&]() -> jboolean {
   if (!g_pipe) { g_err = "pipeline not initialised"; return JNI_FALSE; }
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+  if (!checkArrayRead(env, "NativePipe.setPortrait")) return JNI_FALSE;
   if (!g_pipe->setPortrait(img)) { g_err = g_pipe->error(); return JNI_FALSE; }
   return JNI_TRUE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 /**
@@ -974,15 +1158,18 @@ JNIEXPORT jint JNICALL
 Java_com_facefusion_mobile_NativePipe_portraitFrame(JNIEnv* env, jclass, jbyteArray jDriver,
                                                     jint dw, jint dh, jbyteArray jFrame,
                                                     jint w, jint h, jint frameIndex) {
+  return ffjni::guarded(g_err, "NativePipe.portraitFrame", [&]() -> jint {
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
   ffcv::Image img(w, h, 3);
   if (jDriver) {
     ffcv::Image d(dw, dh, 3);
     env->GetByteArrayRegion(jDriver, 0, (jsize)d.data.size(), (jbyte*)d.data.data());
+    if (!checkArrayRead(env, "NativePipe.portraitFrame")) return -1;
     if (!g_pipe->animate(d, img)) { g_err = g_pipe->error(); return -1; }
     if (img.w != w || img.h != h) { g_err = "portrait size changed"; return -1; }
   } else {
     env->GetByteArrayRegion(jFrame, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+    if (!checkArrayRead(env, "NativePipe.portraitFrame")) return -1;
   }
   // noTrack: these frames are not a filmed sequence the tracker could follow.
   auto faces = g_pipe->analyse(img, false, /*noTrack=*/true);
@@ -997,15 +1184,19 @@ Java_com_facefusion_mobile_NativePipe_portraitFrame(JNIEnv* env, jclass, jbyteAr
   }
   env->SetByteArrayRegion(jFrame, 0, (jsize)img.data.size(), (const jbyte*)img.data.data());
   return (jint)faces.size();
+
+  }, [&]() -> jint { return -1; });
 }
 
 /** Swap every face in a BGR frame, in place.  Returns the face count, or -1 on error. */
 JNIEXPORT jint JNICALL
 Java_com_facefusion_mobile_NativePipe_processFrame(JNIEnv* env, jclass, jbyteArray jBgr,
                                                    jint w, jint h) {
+  return ffjni::guarded(g_err, "NativePipe.processFrame", [&]() -> jint {
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+  if (!checkArrayRead(env, "NativePipe.processFrame")) return -1;
   auto faces = g_pipe->analyse(img);
   if (!faces.empty()) {
     if (!g_pipe->swapAll(img, faces)) { g_err = g_pipe->error(); return -1; }
@@ -1016,6 +1207,8 @@ Java_com_facefusion_mobile_NativePipe_processFrame(JNIEnv* env, jclass, jbyteArr
     env->SetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (const jbyte*)img.data.data());
   }
   return (jint)faces.size();
+
+  }, [&]() -> jint { return -1; });
 }
 
 // Whether wav2lip_<tier>.bin was present at init. Same contract as hasEnhancer: it
@@ -1023,7 +1216,10 @@ Java_com_facefusion_mobile_NativePipe_processFrame(JNIEnv* env, jclass, jbyteArr
 // than showing one that cannot work.
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_hasLipSyncer(JNIEnv*, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.hasLipSyncer", [&]() -> jboolean {
   return (g_pipe && g_pipe->hasLipSyncer()) ? JNI_TRUE : JNI_FALSE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 /**
@@ -1035,23 +1231,30 @@ Java_com_facefusion_mobile_NativePipe_hasLipSyncer(JNIEnv*, jclass) {
 JNIEXPORT jboolean JNICALL
 Java_com_facefusion_mobile_NativePipe_setAudio(JNIEnv* env, jclass, jshortArray jPcm,
                                                jint channels, jint sampleRate, jdouble fps) {
+  return ffjni::guarded(g_err, "NativePipe.setAudio", [&]() -> jboolean {
   if (!g_pipe) { g_err = "pipeline not initialised"; return JNI_FALSE; }
   const jsize n = env->GetArrayLength(jPcm);
   if (n <= 0 || channels <= 0) { g_err = "no audio samples"; return JNI_FALSE; }
   std::vector<int16_t> pcm((size_t)n);
   env->GetShortArrayRegion(jPcm, 0, n, (jshort*)pcm.data());
+  if (!checkArrayRead(env, "NativePipe.setAudio")) return JNI_FALSE;
   const size_t frames = (size_t)n / (size_t)channels;
   if (!g_pipe->setAudio(pcm.data(), frames, channels, sampleRate, fps)) {
     g_err = g_pipe->error().empty() ? "could not prepare the audio" : g_pipe->error();
     return JNI_FALSE;
   }
   return JNI_TRUE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 // How many mel windows setAudio produced, for a caller that wants to report coverage.
 JNIEXPORT jint JNICALL
 Java_com_facefusion_mobile_NativePipe_melWindowTotal(JNIEnv*, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.melWindowTotal", [&]() -> jint {
   return g_pipe ? (jint)g_pipe->melWindowTotal() : 0;
+
+  }, [&]() -> jint { return 0; });
 }
 
 /**
@@ -1065,9 +1268,11 @@ Java_com_facefusion_mobile_NativePipe_melWindowTotal(JNIEnv*, jclass) {
 JNIEXPORT jint JNICALL
 Java_com_facefusion_mobile_NativePipe_processFrameAt(JNIEnv* env, jclass, jbyteArray jBgr,
                                                      jint w, jint h, jint frameIndex) {
+  return ffjni::guarded(g_err, "NativePipe.processFrameAt", [&]() -> jint {
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+  if (!checkArrayRead(env, "NativePipe.processFrameAt")) return -1;
   auto faces = g_pipe->analyse(img);
   if (!faces.empty()) {
     if (!g_pipe->swapAll(img, faces)) { g_err = g_pipe->error(); return -1; }
@@ -1086,6 +1291,8 @@ Java_com_facefusion_mobile_NativePipe_processFrameAt(JNIEnv* env, jclass, jbyteA
     env->SetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (const jbyte*)img.data.data());
   }
   return (jint)faces.size();
+
+  }, [&]() -> jint { return -1; });
 }
 
 /**
@@ -1098,6 +1305,7 @@ Java_com_facefusion_mobile_NativePipe_processFrameAt(JNIEnv* env, jclass, jbyteA
  */
 JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_stageMillis(JNIEnv* env, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.stageMillis", [&]() -> jstring {
   if (!g_pipe) return env->NewStringUTF("");
   const int n = g_pipe->framesDone > 0 ? g_pipe->framesDone : 1;
   char buf[512];
@@ -1116,21 +1324,28 @@ Java_com_facefusion_mobile_NativePipe_stageMillis(JNIEnv* env, jclass) {
                 g_pipe->msGeomTensor / n, g_pipe->msGeomMask / n,
                 g_pipe->msGeomPaste / n);
   return env->NewStringUTF(buf);
+
+  }, [&]() -> jstring { return nullptr; });
 }
 
 /** Zero the counters, so a run reports its own time and not the previous run's too. */
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_resetStats(JNIEnv*, jclass) {
+  ffjni::guardedVoid(g_err, "NativePipe.resetStats", [&]() {
   if (g_pipe) g_pipe->resetStats();
+
+  });
 }
 
 /** Bitmap ARGB_8888 ints -> packed BGR bytes. */
 JNIEXPORT jbyteArray JNICALL
 Java_com_facefusion_mobile_NativePipe_argbToBgr(JNIEnv* env, jclass, jintArray jArgb,
                                                 jint w, jint h) {
+  return ffjni::guarded(g_err, "NativePipe.argbToBgr", [&]() -> jbyteArray {
   jsize n = (jsize)w * h;
   std::vector<int32_t> px((size_t)n);
   env->GetIntArrayRegion(jArgb, 0, n, (jint*)px.data());
+  if (!checkArrayRead(env, "NativePipe.argbToBgr")) return env->NewByteArray(0);
   jbyteArray out = env->NewByteArray(n * 3);
   std::vector<uint8_t> bgr((size_t)n * 3);
   for (jsize i = 0; i < n; ++i) {
@@ -1141,6 +1356,8 @@ Java_com_facefusion_mobile_NativePipe_argbToBgr(JNIEnv* env, jclass, jintArray j
   }
   env->SetByteArrayRegion(out, 0, n * 3, (const jbyte*)bgr.data());
   return out;
+
+  }, [&]() -> jbyteArray { return env->NewByteArray(0); });
 }
 
 /**
@@ -1167,6 +1384,7 @@ Java_com_facefusion_mobile_NativePipe_argbToBgr(JNIEnv* env, jclass, jintArray j
 JNIEXPORT jbyteArray JNICALL
 Java_com_facefusion_mobile_NativePipe_resizeBgr(JNIEnv* env, jclass, jbyteArray jBgr,
                                                 jint w, jint h, jint dw, jint dh) {
+  return ffjni::guarded(g_err, "NativePipe.resizeBgr", [&]() -> jbyteArray {
   if (w <= 0 || h <= 0 || dw <= 0 || dh <= 0) { g_err = "resizeBgr: bad size"; return nullptr; }
   ffcv::Image src(w, h, 3);
   if ((size_t)env->GetArrayLength(jBgr) != src.data.size()) {
@@ -1174,16 +1392,20 @@ Java_com_facefusion_mobile_NativePipe_resizeBgr(JNIEnv* env, jclass, jbyteArray 
     return nullptr;
   }
   env->GetByteArrayRegion(jBgr, 0, (jsize)src.data.size(), (jbyte*)src.data.data());
+  if (!checkArrayRead(env, "NativePipe.resizeBgr")) return env->NewByteArray(0);
   ffcv::Image dst = ffcv::resizeLinear(src, dw, dh);
   jbyteArray out = env->NewByteArray((jsize)dst.data.size());
   if (out)
     env->SetByteArrayRegion(out, 0, (jsize)dst.data.size(), (const jbyte*)dst.data.data());
   return out;
+
+  }, [&]() -> jbyteArray { return env->NewByteArray(0); });
 }
 
 JNIEXPORT jbyteArray JNICALL
 Java_com_facefusion_mobile_NativePipe_rotateBgr(JNIEnv* env, jclass, jbyteArray jBgr,
                                                 jint w, jint h, jint degrees) {
+  return ffjni::guarded(g_err, "NativePipe.rotateBgr", [&]() -> jbyteArray {
   const jsize n = (jsize)w * h * 3;
   if (env->GetArrayLength(jBgr) != n) {
     g_err = "rotateBgr: buffer is not w*h*3 bytes";
@@ -1191,6 +1413,7 @@ Java_com_facefusion_mobile_NativePipe_rotateBgr(JNIEnv* env, jclass, jbyteArray 
   }
   std::vector<uint8_t> src((size_t)n);
   env->GetByteArrayRegion(jBgr, 0, n, (jbyte*)src.data());
+  if (!checkArrayRead(env, "NativePipe.rotateBgr")) return env->NewByteArray(0);
 
   int deg = ((degrees % 360) + 360) % 360;
   if (deg == 0) {
@@ -1222,6 +1445,8 @@ Java_com_facefusion_mobile_NativePipe_rotateBgr(JNIEnv* env, jclass, jbyteArray 
   jbyteArray out = env->NewByteArray(n);
   env->SetByteArrayRegion(out, 0, n, (const jbyte*)dst.data());
   return out;
+
+  }, [&]() -> jbyteArray { return env->NewByteArray(0); });
 }
 
 /**
@@ -1235,12 +1460,16 @@ Java_com_facefusion_mobile_NativePipe_yuvToBgr(JNIEnv* env, jclass,
                                                jbyteArray jU, jint uRow, jint uPix,
                                                jbyteArray jV, jint vRow, jint vPix,
                                                jint w, jint h) {
+  return ffjni::guarded(g_err, "NativePipe.yuvToBgr", [&]() -> jbyteArray {
   std::vector<uint8_t> Y((size_t)env->GetArrayLength(jY));
   std::vector<uint8_t> U((size_t)env->GetArrayLength(jU));
   std::vector<uint8_t> V((size_t)env->GetArrayLength(jV));
   env->GetByteArrayRegion(jY, 0, (jsize)Y.size(), (jbyte*)Y.data());
+  if (!checkArrayRead(env, "NativePipe.yuvToBgr")) return env->NewByteArray(0);
   env->GetByteArrayRegion(jU, 0, (jsize)U.size(), (jbyte*)U.data());
+  if (!checkArrayRead(env, "NativePipe.yuvToBgr")) return env->NewByteArray(0);
   env->GetByteArrayRegion(jV, 0, (jsize)V.size(), (jbyte*)V.data());
+  if (!checkArrayRead(env, "NativePipe.yuvToBgr")) return env->NewByteArray(0);
 
   std::vector<uint8_t> bgr((size_t)w * h * 3);
   for (int y = 0; y < h; ++y) {
@@ -1261,6 +1490,8 @@ Java_com_facefusion_mobile_NativePipe_yuvToBgr(JNIEnv* env, jclass,
   jbyteArray out = env->NewByteArray((jsize)bgr.size());
   env->SetByteArrayRegion(out, 0, (jsize)bgr.size(), (const jbyte*)bgr.data());
   return out;
+
+  }, [&]() -> jbyteArray { return env->NewByteArray(0); });
 }
 
 /**
@@ -1273,8 +1504,10 @@ Java_com_facefusion_mobile_NativePipe_yuvToBgr(JNIEnv* env, jclass,
 JNIEXPORT jintArray JNICALL
 Java_com_facefusion_mobile_NativePipe_bgrToArgb(JNIEnv* env, jclass, jbyteArray jBgr,
                                                 jint w, jint h, jint dstW, jint dstH) {
+  return ffjni::guarded(g_err, "NativePipe.bgrToArgb", [&]() -> jintArray {
   std::vector<uint8_t> bgr((size_t)w * h * 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)bgr.size(), (jbyte*)bgr.data());
+  if (!checkArrayRead(env, "NativePipe.bgrToArgb")) return env->NewIntArray(0);
   if (dstW <= 0 || dstH <= 0) { dstW = w; dstH = h; }
 
   std::vector<int32_t> out((size_t)dstW * dstH);
@@ -1298,6 +1531,8 @@ Java_com_facefusion_mobile_NativePipe_bgrToArgb(JNIEnv* env, jclass, jbyteArray 
   jintArray ja = env->NewIntArray((jsize)out.size());
   env->SetIntArrayRegion(ja, 0, (jsize)out.size(), (const jint*)out.data());
   return ja;
+
+  }, [&]() -> jintArray { return env->NewIntArray(0); });
 }
 
 /**
@@ -1342,6 +1577,7 @@ Java_com_facefusion_mobile_NativePipe_liveFrame(JNIEnv* env, jclass,
                                                 jbyteArray jBgrOut,
                                                 jbyteArray jOriginalBgrOut,
                                                 jfloatArray jFaceBoxesOut) {
+  return ffjni::guarded(g_err, "NativePipe.liveFrame", [&]() -> jint {
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
   if (w <= 0 || h <= 0) { g_err = "liveFrame: empty frame"; return -1; }
 
@@ -1554,6 +1790,8 @@ Java_com_facefusion_mobile_NativePipe_liveFrame(JNIEnv* env, jclass,
   }
   AndroidBitmap_unlockPixels(env, jBitmap);
   return (jint)faces.size();
+
+  }, [&]() -> jint { return -1; });
 }
 
 /**
@@ -1575,6 +1813,7 @@ Java_com_facefusion_mobile_NativePipe_bgrToImagePlanes(
     jobject yBuf, jint yRow, jint yPix,
     jobject uBuf, jint uRow, jint uPix,
     jobject vBuf, jint vRow, jint vPix) {
+  return ffjni::guarded(g_err, "NativePipe.bgrToImagePlanes", [&]() -> jboolean {
 
   auto* Y = (uint8_t*)env->GetDirectBufferAddress(yBuf);
   auto* U = (uint8_t*)env->GetDirectBufferAddress(uBuf);
@@ -1586,6 +1825,7 @@ Java_com_facefusion_mobile_NativePipe_bgrToImagePlanes(
 
   std::vector<uint8_t> bgr((size_t)w * h * 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)bgr.size(), (jbyte*)bgr.data());
+  if (!checkArrayRead(env, "NativePipe.bgrToImagePlanes")) return JNI_FALSE;
 
   for (int y = 0; y < h; ++y) {
     for (int x = 0; x < w; ++x) {
@@ -1615,14 +1855,18 @@ Java_com_facefusion_mobile_NativePipe_bgrToImagePlanes(
     }
   }
   return JNI_TRUE;
+
+  }, [&]() -> jboolean { return JNI_FALSE; });
 }
 
 /** Packed BGR -> I420 (planar).  Kept for reference; the encoder path uses the planes. */
 JNIEXPORT jbyteArray JNICALL
 Java_com_facefusion_mobile_NativePipe_bgrToI420(JNIEnv* env, jclass, jbyteArray jBgr,
                                                 jint w, jint h) {
+  return ffjni::guarded(g_err, "NativePipe.bgrToI420", [&]() -> jbyteArray {
   std::vector<uint8_t> bgr((size_t)w * h * 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)bgr.size(), (jbyte*)bgr.data());
+  if (!checkArrayRead(env, "NativePipe.bgrToI420")) return env->NewByteArray(0);
   size_t ySize = (size_t)w * h, cSize = ySize / 4;
   std::vector<uint8_t> out(ySize + 2 * cSize);
   uint8_t* Y = out.data();
@@ -1653,6 +1897,8 @@ Java_com_facefusion_mobile_NativePipe_bgrToI420(JNIEnv* env, jclass, jbyteArray 
   jbyteArray ja = env->NewByteArray((jsize)out.size());
   env->SetByteArrayRegion(ja, 0, (jsize)out.size(), (const jbyte*)out.data());
   return ja;
+
+  }, [&]() -> jbyteArray { return env->NewByteArray(0); });
 }
 
 }  // extern "C"

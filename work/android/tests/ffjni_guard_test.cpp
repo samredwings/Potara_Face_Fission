@@ -1,0 +1,44 @@
+#include "../app/src/main/cpp/ffjni_guard.h"
+
+#include <cassert>
+#include <new>
+#include <stdexcept>
+#include <string>
+
+int main() {
+  std::string error = "existing diagnostic";
+
+  const int success = ffjni::guarded(
+      error, "NativePipe.success", [] { return 42; }, [] { return -1; });
+  assert(success == 42);
+  assert(error == "existing diagnostic");
+
+  const int allocationFailure = ffjni::guarded(
+      error, "NativePipe.largeFrame",
+      []() -> int { throw std::bad_alloc(); }, [] { return -1; });
+  assert(allocationFailure == -1);
+  assert(error == "NativePipe.largeFrame: out of memory");
+
+  const int standardFailure = ffjni::guarded(
+      error, "NativePipe.modelRead",
+      []() -> int { throw std::runtime_error("invalid model tensor"); },
+      [] { return -7; });
+  assert(standardFailure == -7);
+  assert(error == "NativePipe.modelRead: invalid model tensor");
+
+  const int unknownFailure = ffjni::guarded(
+      error, "NativePipe.unknown", []() -> int { throw 17; }, [] { return -9; });
+  assert(unknownFailure == -9);
+  assert(error == "NativePipe.unknown: unknown native error");
+
+  int voidCallCompleted = 0;
+  ffjni::guardedVoid(error, "NativePipe.voidSuccess", [&] { ++voidCallCompleted; });
+  assert(voidCallCompleted == 1);
+  assert(error == "NativePipe.unknown: unknown native error");
+
+  ffjni::guardedVoid(error, "NativePipe.voidFailure", [] {
+    throw std::runtime_error("release failed");
+  });
+  assert(error == "NativePipe.voidFailure: release failed");
+  return 0;
+}
