@@ -583,6 +583,8 @@ class MainActivity : ComponentActivity() {
 
     /** Set by the Cancel button, read by the swap worker. Volatile: different threads. */
     @Volatile private var cancelRequested = false
+    /** Single-clip video inference is foreground-only; leaving the screen requests cancellation. */
+    private var videoSwapActive = false
 
     /**
      * The file names the hosted manifest publishes for this device's tier.
@@ -2351,7 +2353,10 @@ class MainActivity : ComponentActivity() {
         return "%d:%04.1f".format((t / 60).toInt(), t % 60)
     }
 
-    private fun appendLog(line: String) { log = (log + line + "\n").takeLast(4000) }
+    private fun appendLog(line: String) {
+        log = (log + line + "\n").takeLast(4000)
+        BugReport.appendRunLog(applicationContext, line)
+    }
 
     /**
      * The same start-the-server extra, for an app that is ALREADY running.
@@ -3873,6 +3878,14 @@ class MainActivity : ComponentActivity() {
      */
     override fun onStop() {
         super.onStop()
+        if (videoSwapActive && !cancelRequested) {
+            // Synchronous native inference cannot be interrupted safely mid-frame. The
+            // decoder checks this flag immediately after that frame and finalises the MP4
+            // containing the frames already completed rather than continuing in background.
+            cancelRequested = true
+            status = getString(R.string.status_cancelling)
+            appendLog("app left foreground; stop requested after current frame")
+        }
         if (liveRunning) stopLive()
     }
 
@@ -4676,6 +4689,8 @@ class MainActivity : ComponentActivity() {
         // cannot start until it lets go.
         invalidatePreview()
         cancelRequested = false
+        videoSwapActive = true
+        BugReport.beginRun(this, "video swap started")
         busy = true; progress = 0f; log = ""
         // Deletes the PREVIOUS run's file, not merely the reference to it.
         discardOutput()
@@ -4686,9 +4701,11 @@ class MainActivity : ComponentActivity() {
             // API server gets 503 for the duration, which is the honest answer.
             if (!PipeGuard.acquire("swap", 5000)) {
                 status = pipeBusyMessage()
+                videoSwapActive = false
                 busy = false
                 return@launch
             }
+            try {
             val result = withContext(Dispatchers.Default) {
                 runCatching {
                     val models = modelDir()
@@ -4754,6 +4771,7 @@ class MainActivity : ComponentActivity() {
                     // screen 25+ times a second and stalled the scroll. 10 Hz is past what
                     // the progress readout can show, and the final tick always lands.
                     var lastProgress = 0L
+                    var lastDiagnostic = 0L
 
                     VideoSwapper(
                         outputFps = opts.outputFps,
@@ -4774,6 +4792,22 @@ class MainActivity : ComponentActivity() {
                                 framesDone = done; framesTotal = total
                                 progress = if (total > 0) done.toFloat() / total else 0f
                                 elapsedS = (now - t0) / 1000.0
+                            }
+                            if (now - lastDiagnostic >= 5_000 || done >= total) {
+                                lastDiagnostic = now
+                                val elapsedMs = (now - t0).coerceAtLeast(1L)
+                                val rate = done * 1000.0 / elapsedMs
+                                val remaining = if (rate > 0.0)
+                                    ((total - done).coerceAtLeast(0) / rate).toLong() else -1L
+                                BugReport.appendRunLog(applicationContext,
+                                    "progress frame $done/$total; elapsed ${elapsedMs / 1000L}s; " +
+                                    "average ${"%.3f".format(rate)} fps; ETA " +
+                                    (if (remaining >= 0L) "${remaining}s" else "unknown"))
+                                NativePipe.stageMillis().takeIf { it.isNotBlank() }?.let {
+                                    BugReport.appendRunLog(applicationContext, it)
+                                }
+                                BugReport.appendRunLog(applicationContext,
+                                    BugReport.memorySnapshot(applicationContext))
                             }
                         },
                         onFrame = { bgr, w, h ->
@@ -4823,9 +4857,15 @@ class MainActivity : ComponentActivity() {
                     appendLog(it.stackTraceToString().take(700))
                 }
             }
-            NativePipe.release()
-            PipeGuard.release()
-            busy = false
+            } finally {
+                try {
+                    NativePipe.release()
+                } finally {
+                    PipeGuard.release()
+                    videoSwapActive = false
+                    busy = false
+                }
+            }
         }
     }
 
