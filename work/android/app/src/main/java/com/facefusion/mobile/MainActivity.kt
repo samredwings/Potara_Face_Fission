@@ -3273,43 +3273,122 @@ class MainActivity : ComponentActivity() {
     private fun exportModelFiles(treeUri: Uri) {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                var copied = 0
-                var failed = 0
-                var skipped = 0
-                val files = modelDir().listFiles()?.filter {
-                    it.isFile && it.length() > 0L && !it.name.startsWith(".") &&
-                        !it.name.endsWith(".importing")
-                }.orEmpty()
-                for (file in files) {
-                    try {
-                        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
-                            treeUri, DocumentsContract.getTreeDocumentId(treeUri))
-                        var exists = false
-                        contentResolver.query(childrenUri,
-                            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-                            null, null, null)?.use { cursor ->
-                            val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                            while (cursor.moveToNext()) {
-                                if (cursor.getString(nameCol) == file.name) { exists = true; break }
-                            }
+                data class ExportResult(
+                    val copied: Int,
+                    val failed: Int,
+                    val skipped: Int,
+                    val bytesCopied: Long,
+                    val firstFailure: String?,
+                    val noFiles: Boolean = false,
+                )
+
+                runCatching {
+                    val files = modelDir().listFiles()?.filter {
+                        it.isFile && it.length() > 0L && !it.name.startsWith(".") &&
+                            !it.name.endsWith(".importing")
+                    }.orEmpty().sortedBy { it.name }
+                    if (files.isEmpty()) return@runCatching ExportResult(0, 0, 0, 0L, null, true)
+
+                    var copied = 0
+                    var failed = 0
+                    var skipped = 0
+                    var bytesCopied = 0L
+                    var firstFailure: String? = null
+
+                    // OpenDocumentTree returns a /tree/... URI. The parent passed to
+                    // DocumentsContract.createDocument MUST instead be /tree/.../document/...
+                    // -- passing treeUri directly made every file fail on compliant providers.
+                    val parentUri = ModelStorage.exportParentDocumentUri(treeUri)
+                    val treeDocumentId = DocumentsContract.getTreeDocumentId(treeUri)
+                    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+                        treeUri, treeDocumentId)
+                    val existing = HashMap<String, Long?>()
+                    val cursor = contentResolver.query(
+                        childrenUri,
+                        arrayOf(
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_SIZE,
+                        ),
+                        null, null, null,
+                    ) ?: error("The selected storage provider could not list this folder")
+                    cursor.use { rows ->
+                        val nameCol = rows.getColumnIndexOrThrow(
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                        val sizeCol = rows.getColumnIndex(
+                            DocumentsContract.Document.COLUMN_SIZE)
+                        while (rows.moveToNext()) {
+                            val name = rows.getString(nameCol) ?: continue
+                            val size = if (sizeCol >= 0 && !rows.isNull(sizeCol))
+                                rows.getLong(sizeCol) else null
+                            existing[name] = size
                         }
-                        // Preserve prior copies; never delete a backup as part of exporting.
-                        if (exists) { skipped++; continue }
-                        val dest = DocumentsContract.createDocument(contentResolver, treeUri,
-                            "application/octet-stream", file.name) ?: error("Could not create destination")
-                        contentResolver.openOutputStream(dest, "w")?.use { output ->
-                            file.inputStream().buffered().use { input -> input.copyTo(output) }
-                        } ?: error("Could not open destination")
-                        copied++
-                    } catch (e: Exception) {
-                        failed++
-                        android.util.Log.w("ffmodels", "model export failed: ${file.name}", e)
                     }
+
+                    for (file in files) {
+                        var destination: Uri? = null
+                        try {
+                            // Never overwrite a user file or an earlier backup. Same-size files
+                            // are treated as already exported; mismatched copies are called out.
+                            if (file.name in existing) {
+                                val oldSize = existing[file.name]
+                                if (oldSize == null || oldSize == file.length()) {
+                                    skipped++
+                                } else {
+                                    failed++
+                                    val why = "${file.name}: an existing file has a different size; left untouched"
+                                    if (firstFailure == null) firstFailure = why
+                                }
+                                continue
+                            }
+
+                            destination = DocumentsContract.createDocument(
+                                contentResolver, parentUri,
+                                "application/octet-stream", file.name,
+                            ) ?: error("The storage provider could not create the destination file")
+                            val written = contentResolver.openOutputStream(destination, "wt")?.use { output ->
+                                file.inputStream().buffered().use { input ->
+                                    input.copyTo(output).also { output.flush() }
+                                }
+                            } ?: error("The storage provider could not open the destination file")
+                            if (written != file.length())
+                                error("Short copy: wrote $written of ${file.length()} bytes")
+                            copied++
+                            bytesCopied += written
+                            existing[file.name] = written
+                        } catch (e: Exception) {
+                            // Do not leave a truncated destination behind: otherwise the next
+                            // export would mistake it for a completed backup and skip it forever.
+                            destination?.let { partial ->
+                                runCatching { DocumentsContract.deleteDocument(contentResolver, partial) }
+                            }
+                            failed++
+                            val why = "${file.name}: ${e.javaClass.simpleName}: " +
+                                (e.message?.take(160) ?: "export failed")
+                            if (firstFailure == null) firstFailure = why
+                            android.util.Log.w("ffmodels", "model export failed: $why", e)
+                        }
+                    }
+                    ExportResult(copied, failed, skipped, bytesCopied, firstFailure)
+                }.getOrElse { error ->
+                    val why = "Destination folder: ${error.javaClass.simpleName}: " +
+                        (error.message?.take(180) ?: "could not access the selected folder")
+                    android.util.Log.w("ffmodels", "model export folder failed: $why", error)
+                    ExportResult(0, 1, 0, 0L, why)
                 }
-                Triple(copied, failed, skipped)
             }
-            android.widget.Toast.makeText(this@MainActivity,
-                "Exported ${result.first}; skipped existing ${result.third}; failed ${result.second}.",
+
+            val message = when {
+                result.noFiles -> "No installed model files were found to export."
+                else -> buildString {
+                    append("Exported ${result.copied}; skipped existing ${result.skipped}; failed ${result.failed}.")
+                    if (result.bytesCopied > 0L) {
+                        append(" Copied ").append(android.text.format.Formatter.formatShortFileSize(
+                            this@MainActivity, result.bytesCopied)).append('.')
+                    }
+                    result.firstFailure?.let { append(" First issue: ").append(it) }
+                }
+            }
+            android.widget.Toast.makeText(this@MainActivity, message,
                 android.widget.Toast.LENGTH_LONG).show()
         }
     }
