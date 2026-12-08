@@ -10,7 +10,7 @@ class PotaraBrandingTests(unittest.TestCase):
     def test_launcher_labels_use_potara_name_for_stable_and_dev_builds(self):
         gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('"Potara Face Fission Dev" else "Potara Face Fission"', gradle)
-        self.assertIn('versionCode = 122', gradle)
+        self.assertIn('versionCode = 123', gradle)
         self.assertIn('archivesBaseName", "potara-face-fission-$versionName', gradle)
 
     def test_in_app_wordmark_displays_full_potara_name(self):
