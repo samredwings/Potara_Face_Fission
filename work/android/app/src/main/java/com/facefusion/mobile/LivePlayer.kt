@@ -273,7 +273,21 @@ class LivePlayer {
         audioEnded = false
         endReached = false
         startAudioWhenSeeked = false
-        thread?.let { t -> runCatching { t.join(1500) } }
+        val pump = thread
+        if (pump != null && pump !== Thread.currentThread()) {
+            var interrupted = false
+            // A timed-out join is NOT proof that processFrame has stopped. MainActivity
+            // releases NativePipe as soon as this returns, so keep waiting until the pump
+            // is truly gone rather than freeing its graph underneath a slow CPU frame.
+            try { pump.join(1500) } catch (_: InterruptedException) { interrupted = true }
+            if (pump.isAlive) {
+                android.util.Log.w("ffplayer", "pump did not drain in 1.5 s; waiting before release")
+                while (pump.isAlive) {
+                    try { pump.join() } catch (_: InterruptedException) { interrupted = true }
+                }
+            }
+            if (interrupted) Thread.currentThread().interrupt()
+        }
         thread = null
         runCatching { audio?.stop() }
         runCatching { audio?.release() }
