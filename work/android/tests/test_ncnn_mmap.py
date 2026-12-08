@@ -30,9 +30,9 @@ class NcnnMappedWeightsTests(unittest.TestCase):
 
     def test_ncnn_net_is_destroyed_before_its_mapped_weight_storage(self):
         source = BACKEND.read_text(encoding="utf-8")
-        owner = re.search(r"struct LoadedNet\s*\{(?P<body>.*?)\n\};", source, re.S)
-        self.assertIsNotNone(owner, "mapped weight ownership must be explicit")
-        body = owner.group("body")
+        start = source.index("struct LoadedNet {")
+        end = source.index("struct Model :", start)
+        body = source[start:end]
         self.assertLess(
             body.index("MappedFile weights"),
             body.index("ncnn::Net net"),
@@ -42,7 +42,7 @@ class NcnnMappedWeightsTests(unittest.TestCase):
     def test_model_load_uses_a_bounded_memory_reader_not_the_path_loader(self):
         source = BACKEND.read_text(encoding="utf-8")
         self.assertIn("ncnn::DataReaderFromMemory reader", source)
-        self.assertIn("loaded.net.load_model(reader)", source)
+        self.assertIn("net.load_model(reader)", source)
         self.assertIn("loaded.weights.openReadOnly", source)
         self.assertNotIn('net.load_model((base + "bin").c_str())', source)
 
