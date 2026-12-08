@@ -507,8 +507,10 @@ android {
         // 121 = 0.9.43: native graph ownership and shared-pipeline lifecycle hardening.
         // 122 = 0.9.44: fast CPU-video preset, foreground-only cancellation, and crash-durable
         //        run progress, native stage timings and bounded process-memory diagnostics.
-        versionCode = 122
-        versionName = "0.9.44$variantTag"    // "-dev" marks the explicit developer identity
+        // 123 = 0.9.45: fix SAF model export parent-document URI, partial-copy cleanup,
+        //        and detailed shared-storage backup reporting.
+        versionCode = 123
+        versionName = "0.9.45$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
