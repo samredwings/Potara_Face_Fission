@@ -5,6 +5,7 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Debug
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,6 +29,8 @@ import java.util.Locale
 object BugReport {
 
     private const val CRASH = "last_crash.txt"
+    private const val RUN_LOG = "last_run.log"
+    private const val MAX_RUN_LOG_BYTES = 48 * 1024
 
     /** Persist uncaught exceptions, then hand back to the platform so it still dies loudly. */
     fun install(context: Context) {
@@ -49,6 +52,55 @@ object BugReport {
     fun hasCrash(context: Context) = crashFile(context).canRead()
 
     fun clearCrash(context: Context) { crashFile(context).delete() }
+
+    private fun runLogFile(context: Context) = File(context.filesDir, RUN_LOG)
+
+    /** Start a new durable run log, replacing the previous run's diagnostics. */
+    @Synchronized
+    fun beginRun(context: Context, description: String) {
+        runCatching {
+            val file = runLogFile(context)
+            file.parentFile?.mkdirs()
+            file.writeText("${stamp()}  $description\n")
+        }
+    }
+
+    /** Append a diagnostic without depending on Activity/Compose state surviving a crash. */
+    @Synchronized
+    fun appendRunLog(context: Context, line: String) {
+        runCatching {
+            val file = runLogFile(context)
+            file.parentFile?.mkdirs()
+            file.appendText("${stamp()}  $line\n")
+            if (file.length() > MAX_RUN_LOG_BYTES) {
+                val bytes = file.readBytes()
+                val firstPossible = (bytes.size - MAX_RUN_LOG_BYTES).coerceAtLeast(0)
+                var start = firstPossible
+                while (start < bytes.size && bytes[start] != '\n'.code.toByte()) start++
+                if (start < bytes.size) start++
+                file.writeBytes(bytes.copyOfRange(start, bytes.size))
+            }
+        }
+    }
+
+    @Synchronized
+    fun readRunLog(context: Context): String =
+        runCatching { runLogFile(context).takeIf { it.isFile }?.readText().orEmpty() }
+            .getOrDefault("")
+
+    @Synchronized
+    fun clearRunLog(context: Context) {
+        runCatching { runLogFile(context).delete() }
+    }
+
+    /** A coarse, local-only memory sample for the run log; no identifiers or media are read. */
+    fun memorySnapshot(context: Context): String = runCatching {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        "memory pss=${Debug.getPss()}kB avail=${info.availMem / 1024L}kB " +
+            "total=${info.totalMem / 1024L}kB low=${info.lowMemory}"
+    }.getOrDefault("memory snapshot unavailable")
 
     private fun stamp() =
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
@@ -210,7 +262,8 @@ object BugReport {
         else models.forEach { sb.append("  ").append(it).append('\n') }
 
         sb.append("\n-- run log --\n")
-        sb.append(if (log.isBlank()) "(empty)\n" else log)
+        val reportLog = if (log.isBlank()) readRunLog(context) else log
+        sb.append(if (reportLog.isBlank()) "(empty)\n" else reportLog)
 
         val crash = crashFile(context)
         if (crash.canRead()) {
@@ -233,7 +286,8 @@ object BugReport {
      * 1 MB and SHARED with everything else in flight. Going over it throws
      * TransactionTooLargeException from `startActivity` -- so the report that would fail is
      * the enormous one from the device that crashed hardest, which is the report most worth
-     * having. The run log is capped at 4 KB, but the persisted crash is not bounded at all.
+     * having. The in-memory UI log is capped at 4 KB; the durable run log keeps its last
+     * 48 KB so a crash report can include useful progress and stage timings after restart.
      *
      * 128 KB is far below the limit and far above any real report.
      */
