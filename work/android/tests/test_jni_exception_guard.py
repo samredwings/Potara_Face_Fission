@@ -97,6 +97,71 @@ class JniExceptionGuardTests(unittest.TestCase):
         self.assertIn("ReleaseStringUTFChars(value, chars)", body)
         self.assertIn("return std::string(c)", body)
 
+    def test_all_f04_entrypoints_validate_input_array_lengths_before_copying(self):
+        source = CPP.read_text(encoding="utf-8")
+        exports = dict(jni_export_bodies(source))
+        expected = {
+            "Java_com_facefusion_mobile_NativePipe_setSource": [
+                ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "ffcv::Image img"),
+            ],
+            "Java_com_facefusion_mobile_NativePipe_addSource": [
+                ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "ffcv::Image img"),
+            ],
+            "Java_com_facefusion_mobile_NativePipe_setPortrait": [
+                ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "ffcv::Image img"),
+            ],
+            "Java_com_facefusion_mobile_NativePipe_portraitFrame": [
+                ("checkBgrArray(env, jFrame", "GetByteArrayRegion(jFrame", "ffcv::Image img"),
+                ("checkBgrArray(env, jDriver", "GetByteArrayRegion(jDriver", "ffcv::Image d"),
+            ],
+            "Java_com_facefusion_mobile_NativePipe_processFrame": [
+                ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "ffcv::Image img"),
+            ],
+            "Java_com_facefusion_mobile_NativePipe_processFrameAt": [
+                ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "ffcv::Image img"),
+            ],
+            "Java_com_facefusion_mobile_NativePipe_argbToBgr": [
+                ("checkArrayLength(env, jArgb", "GetIntArrayRegion(jArgb", "std::vector<int32_t> px"),
+            ],
+            "Java_com_facefusion_mobile_NativePipe_bgrToArgb": [
+                ("checkArrayLength(env, jBgr", "GetByteArrayRegion(jBgr", "std::vector<uint8_t> bgr"),
+            ],
+            "Java_com_facefusion_mobile_NativePipe_bgrToImagePlanes": [
+                ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "std::vector<uint8_t> bgr"),
+            ],
+        }
+        for name, checks in expected.items():
+            with self.subTest(entrypoint=name):
+                self.assertIn(name, exports)
+                body = exports[name]
+                for check, copy, allocation in checks:
+                    self.assertIn(check, body)
+                    self.assertIn(copy, body)
+                    self.assertIn(allocation, body)
+                    self.assertLess(body.index(check), body.index(copy), f"{name} copies before length validation")
+                    self.assertLess(body.index(check), body.index(allocation), f"{name} allocates before length validation")
+        helper_start = source.index("bool checkArrayLength(")
+        helper_end = source.index("\n}", helper_start) + 2
+        helper = source[helper_start:helper_end]
+        self.assertIn("env->GetArrayLength", helper)
+        self.assertIn("env->ExceptionCheck()", helper)
+        self.assertIn("env->ExceptionClear()", helper)
+        self.assertIn("std::numeric_limits<jsize>::max()", helper)
+        self.assertIn("ffjni::checkedBgrByteCount", source)
+
+    def test_checked_bgr_byte_count_rejects_invalid_and_unrepresentable_dimensions(self):
+        compiler = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
+        self.assertIsNotNone(compiler, "a C++ compiler is required for the native buffer test")
+        with tempfile.TemporaryDirectory(prefix="potara-jni-buffer-") as temp_dir:
+            binary = Path(temp_dir) / "ffjni_buffer_test"
+            subprocess.run(
+                [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", str(GUARD_TEST), "-o", str(binary)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+
     def test_every_array_region_read_clears_a_pending_jni_exception(self):
         source = CPP.read_text(encoding="utf-8")
         reads = list(re.finditer(r"env->Get\w+ArrayRegion\s*\(", source))

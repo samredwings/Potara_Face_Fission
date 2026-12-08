@@ -1,4 +1,5 @@
 #include "../app/src/main/cpp/ffjni_guard.h"
+#include "../app/src/main/cpp/ffjni_buffer.h"
 
 #include <cassert>
 #include <new>
@@ -40,5 +41,15 @@ int main() {
     throw std::runtime_error("release failed");
   });
   assert(error == "NativePipe.voidFailure: release failed");
+  size_t frameBytes = 999;
+  assert(ffjni::checkedBgrByteCount(1, 1, &frameBytes));
+  assert(frameBytes == 3);
+  assert(ffjni::checkedBgrByteCount(1280, 720, &frameBytes));
+  assert(frameBytes == 1280u * 720u * 3u);
+  assert(!ffjni::checkedBgrByteCount(0, 720, &frameBytes));
+  assert(!ffjni::checkedBgrByteCount(1280, -1, &frameBytes));
+  assert(!ffjni::checkedBgrByteCount(715827883, 1, &frameBytes));
+  assert(frameBytes == 1280u * 720u * 3u);
+
   return 0;
 }

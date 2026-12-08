@@ -41,6 +41,8 @@
 - Checked and cleared pending Java exceptions immediately after all 28 Get*ArrayRegion reads, including the shared options and face-editor copies. JNI string acquisition now clears allocation exceptions and releases acquired UTF chars during C++ unwinding.
 - Added a host-compiled C++ regression for success, allocation failure, standard/unknown exceptions, return fallbacks, and void methods, plus source checks that every export and array-region read is guarded.
 - Verification: 91/91 Python regressions; ./gradlew :app:testDebugUnitTest -PcpuOnly=true --no-daemon (BUILD SUCCESSFUL); ./gradlew :app:assembleDebug -PcpuOnly=true --no-daemon (BUILD SUCCESSFUL, ARM64 native CMake build). The CPU-only build skips QNN staging. No physical-device OOM/fault-injection test was run.
+- Closed audit finding F-04: the nine frame/source JNI entrypoints now validate positive dimensions and exact input-array lengths before allocating image buffers or copying data. portraitFrame validates both the still/output frame and optional driver frame. GetArrayLength exceptions are cleared and reported through lastError(); BGR byte-count validation rejects sizes that cannot fit a JNI jsize.
+- Added host-compiled boundary tests for safe BGR byte counts and source regressions proving each audited JNI entrypoint checks its array before allocation/copy. Verification: 93/93 Python regressions, Kotlin/Robolectric BUILD SUCCESSFUL, and :app:assembleDebug -PcpuOnly=true --no-daemon (BUILD SUCCESSFUL, ARM64 native CMake build). QNN staging is skipped in CPU-only mode; no physical-device fault injection was run.
 
 ## 2026-12-07
 

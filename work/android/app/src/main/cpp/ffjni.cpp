@@ -15,10 +15,12 @@
 #include <cstdlib>   // setenv/unsetenv, for setForcedBackend
 #include <cstring>
 #include <memory>
+#include <limits>
 #include <string>
 #include <vector>
 
 #include "ffjni_guard.h"
+#include "ffjni_buffer.h"
 
 #include "ffcv.h"
 #include "ffpipe.h"
@@ -37,6 +39,39 @@ bool checkArrayRead(JNIEnv* env, const char* operation) noexcept {
   env->ExceptionClear();
   ffjni::setErrorNoThrow(g_err, operation, "JNI array read failed");
   return false;
+}
+
+bool checkArrayLength(JNIEnv* env, jarray array, size_t expected,
+                      const char* operation) noexcept {
+  if (!array) {
+    ffjni::setErrorNoThrow(g_err, operation, "input array is null");
+    return false;
+  }
+  if (expected > static_cast<size_t>(std::numeric_limits<jsize>::max())) {
+    ffjni::setErrorNoThrow(g_err, operation, "input frame exceeds JNI array limits");
+    return false;
+  }
+  const jsize actual = env->GetArrayLength(array);
+  if (env->ExceptionCheck()) {
+    env->ExceptionClear();
+    ffjni::setErrorNoThrow(g_err, operation, "JNI array length failed");
+    return false;
+  }
+  if (actual < 0 || static_cast<size_t>(actual) != expected) {
+    ffjni::setErrorNoThrow(g_err, operation, "input array length does not match frame dimensions");
+    return false;
+  }
+  return true;
+}
+
+bool checkBgrArray(JNIEnv* env, jbyteArray array, jint width, jint height,
+                   const char* operation) noexcept {
+  size_t expected = 0;
+  if (!ffjni::checkedBgrByteCount(width, height, &expected)) {
+    ffjni::setErrorNoThrow(g_err, operation, "invalid or oversized BGR frame dimensions");
+    return false;
+  }
+  return checkArrayLength(env, array, expected, operation);
 }
 std::string g_rejectedTier;
 std::string g_rejectedWhy;
@@ -1079,6 +1114,7 @@ Java_com_facefusion_mobile_NativePipe_setSource(JNIEnv* env, jclass, jbyteArray 
                                                 jint w, jint h) {
   return ffjni::guarded(g_err, "NativePipe.setSource", [&]() -> jboolean {
   if (!g_pipe) { g_err = "pipeline not initialised"; return JNI_FALSE; }
+  if (!checkBgrArray(env, jBgr, w, h, "NativePipe.setSource")) return JNI_FALSE;
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.setSource")) return JNI_FALSE;
@@ -1093,6 +1129,7 @@ Java_com_facefusion_mobile_NativePipe_addSource(JNIEnv* env, jclass, jbyteArray 
                                                 jint w, jint h) {
   return ffjni::guarded(g_err, "NativePipe.addSource", [&]() -> jint {
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
+  if (!checkBgrArray(env, jBgr, w, h, "NativePipe.addSource")) return -1;
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.addSource")) return -1;
@@ -1138,6 +1175,7 @@ Java_com_facefusion_mobile_NativePipe_setPortrait(JNIEnv* env, jclass, jbyteArra
                                                   jint w, jint h) {
   return ffjni::guarded(g_err, "NativePipe.setPortrait", [&]() -> jboolean {
   if (!g_pipe) { g_err = "pipeline not initialised"; return JNI_FALSE; }
+  if (!checkBgrArray(env, jBgr, w, h, "NativePipe.setPortrait")) return JNI_FALSE;
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.setPortrait")) return JNI_FALSE;
@@ -1160,8 +1198,10 @@ Java_com_facefusion_mobile_NativePipe_portraitFrame(JNIEnv* env, jclass, jbyteAr
                                                     jint w, jint h, jint frameIndex) {
   return ffjni::guarded(g_err, "NativePipe.portraitFrame", [&]() -> jint {
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
+  if (!checkBgrArray(env, jFrame, w, h, "NativePipe.portraitFrame")) return -1;
   ffcv::Image img(w, h, 3);
   if (jDriver) {
+    if (!checkBgrArray(env, jDriver, dw, dh, "NativePipe.portraitFrame")) return -1;
     ffcv::Image d(dw, dh, 3);
     env->GetByteArrayRegion(jDriver, 0, (jsize)d.data.size(), (jbyte*)d.data.data());
     if (!checkArrayRead(env, "NativePipe.portraitFrame")) return -1;
@@ -1194,6 +1234,7 @@ Java_com_facefusion_mobile_NativePipe_processFrame(JNIEnv* env, jclass, jbyteArr
                                                    jint w, jint h) {
   return ffjni::guarded(g_err, "NativePipe.processFrame", [&]() -> jint {
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
+  if (!checkBgrArray(env, jBgr, w, h, "NativePipe.processFrame")) return -1;
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.processFrame")) return -1;
@@ -1270,6 +1311,7 @@ Java_com_facefusion_mobile_NativePipe_processFrameAt(JNIEnv* env, jclass, jbyteA
                                                      jint w, jint h, jint frameIndex) {
   return ffjni::guarded(g_err, "NativePipe.processFrameAt", [&]() -> jint {
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
+  if (!checkBgrArray(env, jBgr, w, h, "NativePipe.processFrameAt")) return -1;
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.processFrameAt")) return -1;
@@ -1342,7 +1384,13 @@ JNIEXPORT jbyteArray JNICALL
 Java_com_facefusion_mobile_NativePipe_argbToBgr(JNIEnv* env, jclass, jintArray jArgb,
                                                 jint w, jint h) {
   return ffjni::guarded(g_err, "NativePipe.argbToBgr", [&]() -> jbyteArray {
+  if (w <= 0 || h <= 0) {
+    ffjni::setErrorNoThrow(g_err, "NativePipe.argbToBgr", "invalid frame dimensions");
+    return env->NewByteArray(0);
+  }
   jsize n = (jsize)w * h;
+  if (n <= 0 || !checkArrayLength(env, jArgb, static_cast<size_t>(n), "NativePipe.argbToBgr"))
+    return env->NewByteArray(0);
   std::vector<int32_t> px((size_t)n);
   env->GetIntArrayRegion(jArgb, 0, n, (jint*)px.data());
   if (!checkArrayRead(env, "NativePipe.argbToBgr")) return env->NewByteArray(0);
@@ -1505,7 +1553,14 @@ JNIEXPORT jintArray JNICALL
 Java_com_facefusion_mobile_NativePipe_bgrToArgb(JNIEnv* env, jclass, jbyteArray jBgr,
                                                 jint w, jint h, jint dstW, jint dstH) {
   return ffjni::guarded(g_err, "NativePipe.bgrToArgb", [&]() -> jintArray {
-  std::vector<uint8_t> bgr((size_t)w * h * 3);
+  if (w <= 0 || h <= 0) {
+    ffjni::setErrorNoThrow(g_err, "NativePipe.bgrToArgb", "invalid frame dimensions");
+    return env->NewIntArray(0);
+  }
+  const size_t inputBytes = static_cast<size_t>(w) * static_cast<size_t>(h) * 3;
+  if (!checkArrayLength(env, jBgr, inputBytes, "NativePipe.bgrToArgb"))
+    return env->NewIntArray(0);
+  std::vector<uint8_t> bgr(inputBytes);
   env->GetByteArrayRegion(jBgr, 0, (jsize)bgr.size(), (jbyte*)bgr.data());
   if (!checkArrayRead(env, "NativePipe.bgrToArgb")) return env->NewIntArray(0);
   if (dstW <= 0 || dstH <= 0) { dstW = w; dstH = h; }
@@ -1815,6 +1870,7 @@ Java_com_facefusion_mobile_NativePipe_bgrToImagePlanes(
     jobject vBuf, jint vRow, jint vPix) {
   return ffjni::guarded(g_err, "NativePipe.bgrToImagePlanes", [&]() -> jboolean {
 
+  if (!checkBgrArray(env, jBgr, w, h, "NativePipe.bgrToImagePlanes")) return JNI_FALSE;
   auto* Y = (uint8_t*)env->GetDirectBufferAddress(yBuf);
   auto* U = (uint8_t*)env->GetDirectBufferAddress(uBuf);
   auto* V = (uint8_t*)env->GetDirectBufferAddress(vBuf);

@@ -10,11 +10,11 @@ commit `afe1467e4c50c05c401283caedd3795d9d2d88d1`.
 |---|---:|
 | Android/Gradle build configuration and scripts | 13 |
 | App assets | 3 |
-| Native C++ source, headers and CMake (current) | 19 |
+| Native C++ source, headers and CMake (current) | 20 |
 | Kotlin application and UI source (current) | 38 |
 | Android resources (current) | 40 |
 | App assets (current) | 3 |
-| Tracked files under `work/android/` (current) | 141 |
+| Tracked files under `work/android/` (current) | 142 |
 
 The import includes the Gradle wrapper, app manifest, Kotlin application, UI, JNI bridge,
 C++ pipeline, native build configuration, Android resources, and build/staging scripts.
@@ -54,6 +54,7 @@ Comparison findings:
 The first implementation pass modifies:
 
 - `work/android/app/src/main/cpp/ffjni_guard.h`
+- `work/android/app/src/main/cpp/ffjni_buffer.h`
 - `work/android/tests/ffjni_guard_test.cpp`
 - `work/android/tests/test_jni_exception_guard.py`
 
@@ -77,8 +78,8 @@ See [CONTENT_GATE_REMOVAL.md](CONTENT_GATE_REMOVAL.md) for the behavior-level ch
 
 ## Current regression suites (2026-12-08)
 
-- Python source/behavior regression modules: 15 files, **91 tests**.
+- Python source/behavior regression modules: 15 files, **93 tests**.
 - Kotlin/Robolectric behavior tests: 7 test classes, **23 tests**.
 - These test counts are separate from the original 109-file import snapshot; subsequent
-  native, UI, resource, build, and test additions account for the current 141 tracked
+  native, UI, resource, build, and test additions account for the current 142 tracked
   Android-project files.
