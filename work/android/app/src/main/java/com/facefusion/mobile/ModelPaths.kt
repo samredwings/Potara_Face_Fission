@@ -43,6 +43,24 @@ object ModelPaths {
     @Volatile private var chainCache: List<String>? = null
     @Volatile private var backendCache: String? = null
 
+    // The app can recreate MainActivity while the API service keeps the process alive.
+    // Re-applying identical preferences in that case must not reset backend globals or
+    // invalidate the cached backend/tier while the API owns the native pipeline.
+    private data class NativeConfig(
+        val forcedBackend: String,
+        val ncnnGpu: String,
+        val lowMemory: Boolean,
+        val rejectedTiers: List<String>,
+    )
+    @Volatile private var appliedNativeConfig: NativeConfig? = null
+
+    private fun nativeConfig(ctx: Context) = NativeConfig(
+        forcedBackend = forcedBackend(ctx),
+        ncnnGpu = ncnnGpu(ctx),
+        lowMemory = lowMemoryOn(ctx),
+        rejectedTiers = rejectedTiers(ctx).sorted(),
+    )
+
     // ---------------------------------------------------------------- forced runtime
 
     private const val PREFS = "ff_backend"
@@ -189,6 +207,7 @@ object ModelPaths {
         // question whose inputs just changed, and native needs telling too.
         chainCache = null
         NativePipe.setSkipTiers(now.joinToString(","))
+        appliedNativeConfig = nativeConfig(ctx)
         android.util.Log.i("ffmodels", "tier $tier rejected on this device; chain is now " +
                                        tierChain(ctx).joinToString(",") + "; " + why)
     }
@@ -206,20 +225,30 @@ object ModelPaths {
      * answer, so a setting applied after them would be ignored for the life of the process.
      */
     fun apply(ctx: Context) {
+        val desired = nativeConfig(ctx)
+        if (appliedNativeConfig == desired) return
+
+        // Only a real configuration change invalidates these caches. In particular an
+        // Activity recreation while the API service is warm must not perform a fresh JNI
+        // backend probe or rewrite native runtime globals behind its current request.
         backendCache = null
         chainCache = null
         NativePipe.ensureLoaded()
-        NativePipe.setForcedBackend(forcedBackend(ctx))
+        NativePipe.setForcedBackend(desired.forcedBackend)
         // Before any model is opened, so the first open already knows whether it is allowed
         // to look at the GPU at all. Setting it afterwards would leave the models that the
         // pipeline opened first on the unit this is meant to move them off.
-        NativePipe.setNcnnGpu(ncnnGpu(ctx))
-        NativePipe.setNcnnLowMemory(lowMemoryOn(ctx))
+        NativePipe.setNcnnGpu(desired.ncnnGpu)
+        NativePipe.setNcnnLowMemory(desired.lowMemory)
         // Native has its own copy of the chain and its own presence check, so filtering
         // the Kotlin chain alone would only redirect the DOWNLOADER -- init would still
         // load the rejected tier first, fail its probe, and fall back, paying a full
         // context load on every launch to re-learn something already written down.
-        NativePipe.setSkipTiers(rejectedTiers(ctx).joinToString(","))
+        NativePipe.setSkipTiers(desired.rejectedTiers.joinToString(","))
+        // Cache warming is deliberately left to callers that hold PipeGuard. apply() is
+        // also called during Activity creation, and native probes must not block the UI or
+        // run against a pipeline an API request already owns.
+        appliedNativeConfig = desired
     }
 
     /**
