@@ -38,6 +38,21 @@ The host smoke harness now allocates test input tensors using NCNN's aligned \`M
 
 With the aligned fixture and the pinned NCNN CPU build, the published \`yoloface\`, \`fan2d\`, \`arcface\`, \`hyperswap\` 1a and optional \`gpen\` graphs all loaded and produced finite output tensors. This is an x86 host graph smoke test, not an Android ARM64 or realme C71 run.
 
+## Tracked embedding reuse
+
+The single-face video tracker already skips YOLO face detection between periodic real detections, while recomputing 2DFAN4 landmarks on every frame so alignment follows current motion. The tracker now also caches the last 512-D ArcFace embedding.
+
+ArcFace is skipped on a tracked frame only when all of the following hold:
+
+- the detector tracker is active and its cached embedding is valid;
+- the current 2DFAN4 confidence still meets the track-confidence threshold;
+- \`swapperWeight\` is the default 0.5, making the target-identity blend coefficient exactly zero;
+- per-person assignment, reference-face selection, and lip-reference selection are all inactive.
+
+The raw and normalized embeddings are reused together. A confident real-detection frame refreshes the cache. Any track reset invalidates it. Non-default swapper weights continue to run ArcFace on every frame because the swapper blends the current target identity. Source-photo analysis, which uses \`noTrack\`, does not read or seed this cache.
+
+Six source-contract regressions cover the cache lifetime, confidence/weight/selector gates, fresh recognition for non-default weights, and refresh/invalidation behavior. This is a CPU-work reduction in the tracked default-video path; its actual FPS, power and thermal benefit still needs an A/B run on the realme C71. No target-device speedup is claimed.
+
 ## Model replacement constraints
 
 The MobileFaceNet candidates inspected in this pass produce 128-D embeddings, while Potara's current ArcFace/Hyperswap identity path uses 512-D embeddings. They are not drop-in replacements. A lighter recogniser must preserve the 512-D contract or be accompanied by a deliberate embedding migration and representative identity-quality evaluation. A lighter landmark model must also reproduce the current alignment contract before replacing 2DFAN4.
