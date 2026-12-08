@@ -2,6 +2,7 @@ package com.facefusion.mobile
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ApiServerHttpParsingTest {
@@ -56,6 +57,15 @@ class ApiServerHttpParsingTest {
         assertThrows(IllegalArgumentException::class.java) {
             ApiImageDecodePolicy.sampleSize(10, -1)
         }
+    }
+
+    @Test fun videoStoragePolicyRequiresMoreThanTwoMaximumUploadsOfFreeSpace() {
+        val required = ApiServer.MAX_UPLOAD * 2
+        assertEquals(null, ApiVideoStoragePolicy.insufficientMessage(required + 1, required))
+        val message = ApiVideoStoragePolicy.insufficientMessage(required, required)
+        assertTrue(message?.contains("512 MiB") == true)
+        assertTrue(message?.contains("have 512 MiB available") == true)
+        assertTrue(ApiVideoStoragePolicy.insufficientMessage(0, required)?.contains("have 0 MiB") == true)
     }
 
     @Test fun rejectsMalformedHeaderLinesAndObsoleteFolding() {

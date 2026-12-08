@@ -46,6 +46,44 @@ class ApiServerSafetyTests(unittest.TestCase):
         self.assertIn("respond(out, 413", source)
         self.assertIn('413 -> "Payload Too Large"', source)
 
+    def test_video_uploads_use_unique_input_and_output_temp_files(self):
+        source = API.read_text()
+        read_request = source[source.index("private fun readRequest"):source.index("private fun route")]
+        swap_video = source[source.index("private fun swapVideo"):source.index("// ----", source.index("private fun swapVideo"))]
+        self.assertIn('File.createTempFile("api_in_", ".mp4", videoTempDir(MAX_UPLOAD * 2))', read_request)
+        self.assertIn('File.createTempFile(', swap_video)
+        self.assertIn('"api_in_", ".mp4", videoTempDir(MAX_UPLOAD * 2)', swap_video)
+        self.assertIn('File.createTempFile("api_out_", ".mp4", videoTempDir(MAX_UPLOAD))', swap_video)
+        self.assertIn('File(ctx.filesDir, "tmp")', source)
+        self.assertNotIn('File(ctx.cacheDir, "api_in.mp4")', source)
+        self.assertNotIn('File(ctx.cacheDir, "api_out.mp4")', source)
+
+    def test_video_request_files_are_deleted_and_stale_files_are_swept(self):
+        source = API.read_text()
+        handle = source[source.index("private fun handle"):source.index("private fun readRequest")]
+        start = source[source.index("fun start()"):source.index("fun stop()")]
+        swap_video = source[source.index("private fun swapVideo"):source.index("// ----", source.index("private fun swapVideo"))]
+        self.assertIn("finally", handle)
+        self.assertIn("req.bodyFile?.let { file ->", handle)
+        self.assertIn("finally", swap_video)
+        self.assertIn("outFile.delete()", swap_video)
+        self.assertIn("if (req.bodyFile == null) inFile.delete()", swap_video)
+        self.assertIn("cleanupStaleVideoFiles()", start)
+        self.assertIn('file.name.startsWith("api_in")', source)
+        self.assertIn('file.name.startsWith("api_out")', source)
+        self.assertIn("file.lastModified() < staleBefore", source)
+        self.assertIn("STALE_VIDEO_TEMP_AGE_MS", source)
+
+    def test_video_storage_is_checked_before_input_and_output_writes_and_maps_to_507(self):
+        source = API.read_text()
+        self.assertIn("ApiVideoStoragePolicy.insufficientMessage(availableSpaceBytes(dir), requiredFreeBytes)", source)
+        self.assertIn("MAX_UPLOAD * 2", source)
+        self.assertIn("videoTempDir(MAX_UPLOAD)", source)
+        self.assertIn('507 -> "Insufficient Storage"', source)
+        self.assertIn("ApiInsufficientStorage", source)
+        self.assertIn("filesDir", source)
+        self.assertIn("internal var availableSpaceBytes: (File) -> Long = { it.usableSpace }", source)
+
     def test_dead_content_gate_image_dimension_constant_is_removed(self):
         gate = (ANDROID / "app/src/main/java/com/facefusion/mobile/ContentGate.kt").read_text()
         self.assertNotIn("MAX_IMAGE_DIM", gate)

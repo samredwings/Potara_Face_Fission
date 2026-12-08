@@ -6,6 +6,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.net.Socket
 
 @RunWith(RobolectricTestRunner::class)
@@ -18,6 +19,192 @@ class ApiServerHttpIntegrationTest {
             it.getOutputStream().flush()
             it.shutdownOutput()
             return it.getInputStream().readBytes().toString(Charsets.UTF_8)
+        }
+    }
+
+    private fun apiVideoFiles(tempDir: File): List<File> =
+        tempDir.listFiles { file ->
+            file.isFile &&
+                (file.name.startsWith("api_in") || file.name.startsWith("api_out")) &&
+                file.name.endsWith(".mp4")
+        }?.toList().orEmpty()
+
+    @Test fun concurrentVideoUploadsUseDistinctFilesAndDeleteBodiesAfterRouting() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val messages = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = ApiServer(context, allowLan = false) { messages.add(it) }
+        server.availableSpaceBytes = { Long.MAX_VALUE }
+        server.start()
+        val tempDir = File(context.filesDir, "tmp")
+        var first: Socket? = null
+        var second: Socket? = null
+        try {
+            fun openUpload(): Socket {
+                val socket = Socket("127.0.0.1", ApiServer.PORT)
+                socket.soTimeout = 5_000
+                socket.getOutputStream().apply {
+                    write(
+                        "POST /swap_video HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 4\r\n\r\n"
+                            .toByteArray(Charsets.US_ASCII)
+                    )
+                    flush()
+                }
+                return socket
+            }
+
+            fun awaitStaged(count: Int): List<File> {
+                val deadline = System.nanoTime() + 5_000_000_000L
+                var staged = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
+                while (staged.size < count && System.nanoTime() < deadline) {
+                    Thread.sleep(10)
+                    staged = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
+                }
+                return staged
+            }
+
+            first = openUpload()
+            val firstStaged = awaitStaged(1)
+            assertTrue("first upload did not enter staging: $firstStaged logs=$messages", firstStaged.size == 1)
+
+            // The first worker is now blocked on its 4-byte body. The second must be
+            // accepted by the other worker and get a different on-disk file.
+            second = openUpload()
+            val staged = awaitStaged(2)
+            assertTrue("expected two independent staged input files, got $staged logs=$messages", staged.size == 2)
+            assertTrue("uploads must not share a path", staged[0].canonicalPath != staged[1].canonicalPath)
+
+            first!!.getOutputStream().apply { write(byteArrayOf(1, 2, 3, 4)); flush() }
+            second!!.getOutputStream().apply { write(byteArrayOf(5, 6, 7, 8)); flush() }
+            first!!.shutdownOutput()
+            second!!.shutdownOutput()
+
+            val firstResponse = first!!.getInputStream().readBytes().toString(Charsets.UTF_8)
+            val secondResponse = second!!.getInputStream().readBytes().toString(Charsets.UTF_8)
+            assertTrue(firstResponse, firstResponse.startsWith("HTTP/1.1 409 Conflict\r\n"))
+            assertTrue(secondResponse, secondResponse.startsWith("HTTP/1.1 409 Conflict\r\n"))
+
+            val cleanupDeadline = System.nanoTime() + 5_000_000_000L
+            var remaining = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
+            while (remaining.isNotEmpty() && System.nanoTime() < cleanupDeadline) {
+                Thread.sleep(10)
+                remaining = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
+            }
+            assertTrue("request input temp files must be deleted: $remaining", remaining.isEmpty())
+        } finally {
+            runCatching { first?.close() }
+            runCatching { second?.close() }
+            server.stop()
+        }
+    }
+
+    @Test fun lowVideoStorageReturns507BeforeCreatingAnUploadFile() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val messages = mutableListOf<String>()
+        val server = ApiServer(context, allowLan = false) { messages.add(it) }
+        server.availableSpaceBytes = { 0L }
+        server.start()
+        val tempDir = File(context.filesDir, "tmp")
+        val socket = Socket("127.0.0.1", ApiServer.PORT)
+        socket.soTimeout = 5_000
+        try {
+            socket.getOutputStream().apply {
+                write(
+                    "POST /swap_video HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 1\r\n\r\nX"
+                        .toByteArray(Charsets.US_ASCII)
+                )
+                flush()
+            }
+            socket.shutdownOutput()
+            val response = socket.getInputStream().readBytes().toString(Charsets.UTF_8)
+            assertTrue("response=$response logs=$messages",
+                response.startsWith("HTTP/1.1 507 Insufficient Storage\r\n"))
+            assertTrue(response, response.contains("need more than 512 MiB, have 0 MiB available"))
+            assertTrue(apiVideoFiles(tempDir).none { it.name.startsWith("api_in_") })
+        } finally {
+            socket.close()
+            server.stop()
+        }
+    }
+
+    @Test fun serverStartSweepsStaleApiVideoFilesOnly() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val tempDir = File(context.filesDir, "tmp").apply { mkdirs() }
+        val oldTime = System.currentTimeMillis() - 2L * 24 * 60 * 60 * 1000
+        val staleInput = File(context.cacheDir, "api_in.mp4").apply {
+            writeText("stale")
+            setLastModified(oldTime)
+        }
+        val staleOutput = File(tempDir, "api_out_old.mp4").apply {
+            writeText("stale")
+            setLastModified(oldTime)
+        }
+        val activeInput = File(tempDir, "api_in_active.mp4").apply { writeText("active") }
+        val unrelated = File(tempDir, "other_video.mp4").apply { writeText("keep") }
+        val server = ApiServer(context, allowLan = false) {}
+        try {
+            server.start()
+            assertTrue("stale input should be removed", !staleInput.exists())
+            assertTrue("stale output should be removed", !staleOutput.exists())
+            assertTrue("active request temp must be retained", activeInput.exists())
+            assertTrue("unrelated cache video should be retained", unrelated.exists())
+        } finally {
+            server.stop()
+            activeInput.delete()
+            unrelated.delete()
+        }
+    }
+
+    @Test fun interruptedVideoUploadDeletesItsPartialInputFile() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val server = ApiServer(context, allowLan = false) {}
+        server.start()
+        val tempDir = File(context.filesDir, "tmp")
+        val socket = Socket("127.0.0.1", ApiServer.PORT)
+        socket.soTimeout = 5_000
+        try {
+            socket.getOutputStream().apply {
+                write(
+                    "POST /swap_video HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 8\r\n\r\n"
+                        .toByteArray(Charsets.US_ASCII)
+                )
+                write(byteArrayOf(1, 2, 3))
+                flush()
+                socket.shutdownOutput()
+            }
+            val response = socket.getInputStream().readBytes().toString(Charsets.UTF_8)
+            assertTrue(response, response.startsWith("HTTP/1.1 400 Bad Request\r\n"))
+            assertTrue(
+                "partial request temp must be deleted: ${apiVideoFiles(tempDir)}",
+                apiVideoFiles(tempDir).none { it.name.startsWith("api_in_") },
+            )
+        } finally {
+            runCatching { socket.close() }
+            server.stop()
+        }
+    }
+
+    @Test fun outputTempIsDeletedWhenPipelineRejectsTheVideoJob() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val server = ApiServer(context, allowLan = false) {}
+        val sourceField = ApiServer::class.java.getDeclaredField("sourceBgr").apply {
+            isAccessible = true
+        }
+        sourceField.set(server, byteArrayOf(1, 2, 3))
+        server.start()
+        val tempDir = File(context.filesDir, "tmp")
+        try {
+            val response = request(
+                "POST /swap_video HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 4\r\n\r\n1234"
+            )
+            assertTrue(response, !response.startsWith("HTTP/1.1 409 Conflict\r\n"))
+            assertTrue(
+                "input/output request temps must be deleted: ${apiVideoFiles(tempDir)}",
+                apiVideoFiles(tempDir).none {
+                    it.name.startsWith("api_in_") || it.name.startsWith("api_out_")
+                },
+            )
+        } finally {
+            server.stop()
         }
     }
 

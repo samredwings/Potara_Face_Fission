@@ -40,6 +40,20 @@ internal object ApiImageDecodePolicy {
     }
 }
 
+internal class ApiInsufficientStorage(message: String) : Exception(message)
+
+internal object ApiVideoStoragePolicy {
+    private const val MIB = 1024L * 1024L
+
+    fun insufficientMessage(availableBytes: Long, requiredBytes: Long): String? {
+        val available = availableBytes.coerceAtLeast(0L)
+        val required = requiredBytes.coerceAtLeast(0L)
+        if (available > required) return null
+        return "insufficient free storage: need more than " + (required / MIB) +
+            " MiB, have " + (available / MIB) + " MiB available"
+    }
+}
+
 /**
  * The swap, over HTTP, so a PC can drive the phone's NPU.
  *
@@ -90,6 +104,9 @@ class ApiServer(
     private val log: (String) -> Unit,
 ) {
 
+    // Injectable so disk-full handling can be exercised deterministically in Robolectric.
+    internal var availableSpaceBytes: (File) -> Long = { it.usableSpace }
+
     private var socket: ServerSocket? = null
     private val running = AtomicBoolean(false)
     // Two threads, not one: a client that opens a connection and stalls would otherwise
@@ -111,6 +128,7 @@ class ApiServer(
     private var lastSeq = -2
 
     fun start(): Int {
+        cleanupStaleVideoFiles()
         val addr = if (allowLan) InetAddress.getByName("0.0.0.0")
                    else InetAddress.getByName("127.0.0.1")
         val s = ServerSocket()
@@ -176,17 +194,55 @@ class ApiServer(
         conn.soTimeout = READ_TIMEOUT_MS
         conn.use { c ->
             val out = c.getOutputStream()
-            val req = try { readRequest(BufferedInputStream(c.getInputStream())) } catch (e: Exception) {
+            val req = try { readRequest(BufferedInputStream(c.getInputStream())) } catch (e: ApiInsufficientStorage) {
+                respond(out, 507, "application/json", json("error" to e.message))
+                return
+            } catch (e: Exception) {
                 respond(out, 400, "text/plain", ("bad request: " + e.message).toByteArray())
                 return
             }
             if (req == null) { respond(out, 400, "text/plain", "bad request".toByteArray()); return }
 
             try {
-                route(req, out)
-            } catch (t: Throwable) {
-                log("500 " + req.path + ": " + describe(t))
-                respond(out, 500, "application/json", json("error" to describe(t)))
+                try {
+                    route(req, out)
+                } catch (e: ApiInsufficientStorage) {
+                    respond(out, 507, "application/json", json("error" to e.message))
+                } catch (t: Throwable) {
+                    log("500 " + req.path + ": " + describe(t))
+                    respond(out, 500, "application/json", json("error" to describe(t)))
+                }
+            } finally {
+                req.bodyFile?.let { file ->
+                    if (file.exists() && !file.delete())
+                        log("could not delete API input temp: " + file.name)
+                }
+            }
+        }
+    }
+
+    private fun videoTempDir(requiredFreeBytes: Long): File {
+        val dir = File(ctx.filesDir, "tmp")
+        if ((!dir.exists() && !dir.mkdirs()) || !dir.isDirectory || !dir.canWrite()) {
+            throw ApiInsufficientStorage("video temp directory is not writable: " + dir.absolutePath)
+        }
+        val message = ApiVideoStoragePolicy.insufficientMessage(availableSpaceBytes(dir), requiredFreeBytes)
+        if (message != null) throw ApiInsufficientStorage(message)
+        return dir
+    }
+
+    /** Remove abandoned video bodies/results from both old and current temp locations. */
+    private fun cleanupStaleVideoFiles() {
+        val staleBefore = System.currentTimeMillis() - STALE_VIDEO_TEMP_AGE_MS
+        listOf(ctx.cacheDir, File(ctx.filesDir, "tmp")).forEach { dir ->
+            val stale = dir.listFiles { file ->
+                file.isFile &&
+                    (file.name.startsWith("api_in") || file.name.startsWith("api_out")) &&
+                    file.name.endsWith(".mp4") &&
+                    file.lastModified() < staleBefore
+            } ?: return@forEach
+            stale.forEach { file ->
+                if (!file.delete()) log("could not delete stale API video temp: " + file.name)
             }
         }
     }
@@ -228,19 +284,24 @@ class ApiServer(
         if (path == "/swap_video") {
             if (len > MAX_UPLOAD)
                 throw IllegalArgumentException("upload over ${MAX_UPLOAD / 1048576} MB")
-            val f = File(ctx.cacheDir, "api_in.mp4")
-            var left = len
-            val buf = ByteArray(64 * 1024)
-            f.outputStream().use { o ->
-                while (left > 0) {
-                    val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-                    if (n < 0) throw IllegalStateException(
-                        "client closed with $left of $len bytes to go")
-                    o.write(buf, 0, n)
-                    left -= n
+            val f = File.createTempFile("api_in_", ".mp4", videoTempDir(MAX_UPLOAD * 2))
+            try {
+                var left = len
+                val buf = ByteArray(64 * 1024)
+                f.outputStream().use { o ->
+                    while (left > 0) {
+                        val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                        if (n < 0) throw IllegalStateException(
+                            "client closed with $left of $len bytes to go")
+                        o.write(buf, 0, n)
+                        left -= n
+                    }
                 }
+                return Request(method, path, query, headers, ByteArray(0), f)
+            } catch (t: Throwable) {
+                f.delete()
+                throw t
             }
-            return Request(method, path, query, headers, ByteArray(0), f)
         }
 
         if (len > MAX_BODY) throw IllegalArgumentException("body over ${MAX_BODY / 1048576} MB")
@@ -258,6 +319,7 @@ class ApiServer(
         val reason = when (code) {
             200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"
             404 -> "Not Found"; 409 -> "Conflict"; 413 -> "Payload Too Large"; 503 -> "Service Unavailable"
+            507 -> "Insufficient Storage"
             else -> "Internal Server Error"
         }
         val head = StringBuilder("HTTP/1.1 $code $reason\r\n")
@@ -423,30 +485,48 @@ class ApiServer(
     private fun swapVideo(req: Request, out: OutputStream) {
         if (sourceBgr == null)
             return respond(out, 409, "application/json", json("error" to "POST /source first"))
-        // Already on disk when it was read off the socket; only a tiny body would not be.
-        val inFile = req.bodyFile ?: File(ctx.cacheDir, "api_in.mp4").apply {
-            writeBytes(req.body)
+        // Network requests already have a unique file from readRequest. Keep the fallback
+        // isolated too, for internal callers that construct an in-memory Request.
+        val inFile = req.bodyFile ?: File.createTempFile(
+            "api_in_", ".mp4", videoTempDir(MAX_UPLOAD * 2),
+        ).apply {
+            try {
+                writeBytes(req.body)
+            } catch (t: Throwable) {
+                delete()
+                throw t
+            }
         }
-        val outFile = File(ctx.cacheDir, "api_out.mp4")
-        withPipeline(out, SwapOptions.load(ctx).overrides(req.query)) { opts ->
-            val t0 = System.currentTimeMillis()
-            var frames = 0
-            val r = VideoSwapper(
-                outputFps = opts.outputFps,
-                onProgress = { done, _ -> frames = done },
-                onLog = { log(it) },
-                lipSync = opts.lipSync,
-            ).swap(inFile.absolutePath, outFile.absolutePath)
-            r.fold({
-                val secs = (System.currentTimeMillis() - t0) / 1000.0
-                log("api video: %d frames in %.1f s".format(frames, secs))
-                respondFile(out, "video/mp4", outFile)
-            }, {
-                // `message` alone is not enough and this cost a debugging round trip:
-                // MediaCodec.CodecException carries an empty one, so the whole failure
-                // arrived at the client as {"error":""}. The TYPE is the useful half.
-                respond(out, 500, "application/json", json("error" to describe(it)))
-            })
+        val outFile = try {
+            File.createTempFile("api_out_", ".mp4", videoTempDir(MAX_UPLOAD))
+        } catch (t: Throwable) {
+            if (req.bodyFile == null) inFile.delete()
+            throw t
+        }
+        try {
+            withPipeline(out, SwapOptions.load(ctx).overrides(req.query)) { opts ->
+                val t0 = System.currentTimeMillis()
+                var frames = 0
+                val r = VideoSwapper(
+                    outputFps = opts.outputFps,
+                    onProgress = { done, _ -> frames = done },
+                    onLog = { log(it) },
+                    lipSync = opts.lipSync,
+                ).swap(inFile.absolutePath, outFile.absolutePath)
+                r.fold({
+                    val secs = (System.currentTimeMillis() - t0) / 1000.0
+                    log("api video: %d frames in %.1f s".format(frames, secs))
+                    respondFile(out, "video/mp4", outFile)
+                }, {
+                    // MediaCodec.CodecException can carry an empty message, so the class
+                    // name and cause are the useful half of the returned diagnostic.
+                    respond(out, 500, "application/json", json("error" to describe(it)))
+                })
+            }
+        } finally {
+            if (req.bodyFile == null) inFile.delete()
+            if (outFile.exists() && !outFile.delete())
+                log("could not delete API output temp: " + outFile.name)
         }
     }
 
@@ -563,8 +643,8 @@ class ApiServer(
         const val MAX_BODY = 64 * 1024 * 1024
 
         /**
-         * The ceiling for /swap_video, which streams to disk and is bounded by the cache
-         * partition rather than the heap. Still a ceiling: past this it is a mistake, and
+         * The ceiling for /swap_video, which streams to filesDir/tmp rather than the heap.
+         * Still a ceiling: past this it is a mistake, and
          * a clip that long is better fed frame by frame anyway.
          */
         const val MAX_UPLOAD = 256L * 1024 * 1024
@@ -574,6 +654,9 @@ class ApiServer(
 
         /** A brief wait, so a request arriving during a preview refresh does not bounce. */
         const val ACQUIRE_WAIT_MS = 15_000L
+
+        /** Do not sweep a matching temp that may still belong to another server instance. */
+        private const val STALE_VIDEO_TEMP_AGE_MS = 24L * 60 * 60 * 1000
 
         private fun appVersion(ctx: Context): String = runCatching {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?"
