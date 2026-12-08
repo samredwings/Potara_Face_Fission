@@ -3,6 +3,7 @@
 - Confirmed the published six-pair NCNN model set is already FP16 storage: a real conversion with the pinned \`ncnnoptimize\` tool left the aggregate \`.bin\` weight bytes unchanged (603,903,564 bytes). The exporter now rejects parameter-only size reductions and reports weight-only byte totals.
 - Evaluated a read-only mmap weight loader against the path-based loader using the same host NCNN build, model files and aligned input tensors. All five graphs passed, but mapped loading raised peak host RSS from 1,442,852 kB to 1,833,148 kB (+390,296 kB, 27.1%). The production mmap change and its experimental tests were removed; the existing path-based loader remains.
 - Updated the host model smoke harness to allocate input tensors with NCNN's aligned Mat allocator. Detector, landmark, recogniser, Hyperswap 1a and optional GPEN all returned finite output tensors.
+- Added cached ArcFace embedding reuse for confident single-face tracked frames when the swapper weight is the default 0.5 (zero target-identity blend). It is disabled when identity-based selection is active, when landmarks are not confident, and for non-default swapper weights; the cache refreshes on real detections and is invalidated with the tracker. Six focused regressions cover the gate and lifecycle.
 - Validation is host-side only. No Android target-device PSS, sustained FPS, thermal or identity-quality improvement is claimed; realme C71 on-device validation remains required. No model binaries or converted model weights were committed.
 
 ## 0.9.45 (versionCode 123)
