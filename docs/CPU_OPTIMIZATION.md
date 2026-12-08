@@ -1,10 +1,14 @@
-# Potara CPU optimization — NCNN FP16 model export
+# Potara CPU optimization — NCNN model storage
 
-The CPU optimization work follows the order in the project CPU optimization plan: reduce the model set first, then convert eligible NCNN weights to FP16, then work on file-backed weight loading and runtime scheduling. Do not tune the thread count or change paste-back behavior ahead of the model-size work.
+This work follows the CPU optimization plan's order: reduce the resident model set first, convert only genuinely FP32 weights to FP16, then reduce model-loading overhead. Thread, tracking and paste-back changes remain separate work items. Do not make performance claims without target-device measurements.
 
-## Build a separate FP16 model block
+## FP16 export result
 
-The repository's current \`ncnn_preview\` manifest block is the untouched baseline. The export tool verifies every input file's byte size and SHA-256 against that block before invoking the pinned NCNN \`ncnnoptimize\` utility with FP16 flag \`1\`.
+The current published \`ncnn_preview\` model set already identifies its weights as FP16 storage. The export utility verifies every input model file against its published byte size and SHA-256 before invoking the pinned NCNN \`ncnnoptimize\` tool with flag \`1\`.
+
+The real conversion was run privately against the six published NCNN model pairs using NCNN commit \`e8a008917ed6e477b14abf48ccb3a95fe6a778f6\`. The input and output \`.ncnn.bin\` totals were both **603,903,564 bytes**. The optimizer changed parameter files by 25,331 bytes, but did not reduce weight bytes. The updated exporter correctly rejects that result as no FP16 weight reduction rather than counting graph/parameter changes as weight compression.
+
+To run the export against another manifest that contains FP32 NCNN weights:
 
 \`\`\`sh
 python3 work/android/tools/optimize_ncnn_fp16.py \\
@@ -14,17 +18,23 @@ python3 work/android/tools/optimize_ncnn_fp16.py \\
   --optimizer /path/to/ncnn/build/tools/ncnnoptimize
 \`\`\`
 
-\`--models-dir\` may contain the original repository layout (\`ncnn/*.ncnn.param\` and \`ncnn/*.ncnn.bin\`) or the flat filenames produced by Potara's Android model downloader. The destination must not already exist. On success it contains:
+The source manifest and model files are not overwritten. The exporter only emits a separate \`ncnn_fp16_preview\` block when the combined model **weight** bytes become smaller. No converted model binaries were committed or uploaded during this work. The model repository contains model-specific upstream licensing terms; do not redistribute derived binaries without checking those terms.
 
-- \`manifest.json\`, which preserves the existing manifest and adds a separate \`ncnn_fp16_preview\` block;
-- \`ncnn_fp16/\`, which contains the converted \`.ncnn.param\` and \`.ncnn.bin\` pairs.
+## Read-only mapped weight loading
 
-The tool writes to a temporary staging directory and only renames it into place after every model converts, every output pair exists, and the aggregate output is smaller than the verified input. A failed conversion leaves no partial destination. The baseline \`ncnn_preview\` block and input model files are never overwritten.
+The ncnn backend now owns each model's \`.ncnn.bin\` file with a read-only \`MAP_PRIVATE\` mapping. It checks that the path is a non-empty regular file, validates the mapped size and alignment, and uses a bounded NCNN memory reader to load the graph's weights.
 
-## Runtime activation is deliberately separate
+The lifetime boundary is explicit: \`LoadedNet\` declares the mapping before the \`ncnn::Net\`. C++ destroys members in reverse declaration order, so the Net releases all reference-backed weight Mats before the mapping is unmapped. GPU agreement-probe nets use the same owner and lifetime rule.
 
-The current Android app still resolves the \`ncnn_preview\` block. Generating \`ncnn_fp16_preview\` does **not** change the models used by an installed build and does not itself prove numerical equivalence, inference speed, or lower device PSS. Runtime selection must be implemented and tested separately, then the new block and model files must be published to a model repository that the project is authorized to update.
+The implementation does not claim a measured peak-PSS reduction. FP16 blocks that NCNN converts during model loading are still materialized into NCNN-owned tensors; only blocks that the pinned NCNN loader can safely reference remain backed by the mapped file. The benefit must be measured on the Android target rather than inferred from file size.
 
-Before activating the new block, compare output tensors against the baseline on the same CPU build, exercise detector/landmarker/recogniser/swapper smoke tests, and verify face identity and alignment on representative inputs. Keep the FP32 block available as a fallback. Record device, model hashes, peak PSS, sustained FPS and thermal state for any performance claim.
+## Validation performed
 
-The smaller MobileFaceNet candidates found during this pass produce 128-D embeddings, while Potara's current ArcFace and Hyperswap pipeline uses 512-D embeddings. They are not drop-in replacements. Likewise, a lightweight landmark model must reproduce Potara's alignment contract before it can replace 2DFAN4.
+- The mapped-file native unit test passes for read-only mapping, content stability after the file descriptor/path is removed, alignment, explicit reset, empty files, missing paths and non-regular files.
+- Four Python mmap contract regressions pass, covering mapping lifetime, the bounded reader, and the GPU agreement probe's two mappings.
+- The existing host CPU smoke harness was updated to provide NCNN-aligned input Mats. Its ordinary \`std::vector<float>\` input buffers were not sufficiently aligned for the host's AVX/AVX-512 padding kernels on Hyperswap; this was a harness issue, not a mapped-weight lifetime fault.
+- The pinned host NCNN smoke test then loaded and executed \`yoloface\`, \`fan2d\`, \`arcface\`, \`hyperswap\` 1a, and optional \`gpen\`. All returned finite output tensors. This is an x86 host graph smoke test, not Android ARM64 or realme C71 validation.
+
+## Model replacement constraints
+
+The MobileFaceNet candidates found in this pass produce 128-D embeddings, while Potara's current ArcFace/Hyperswap path uses 512-D identity embeddings. They are not drop-in replacements. A lightweight landmark model must also reproduce Potara's current alignment contract before it can replace 2DFAN4.
