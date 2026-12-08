@@ -287,7 +287,17 @@ struct Pipeline::Impl {
     float lm68[136]{};
     float lm5[10]{};
     float detScore = 0;
-    void reset() { valid = false; since = 0; }
+    // Cached identity is valid only while the single-face geometric track is valid.
+    // It is reused only when the current swap configuration does not consume a fresh
+    // target embedding (default blend, no reference/assignment/lip identity selector).
+    bool embeddingValid = false;
+    float embedding[512]{};
+    float embeddingNorm[512]{};
+    void reset() {
+      valid = false;
+      since = 0;
+      embeddingValid = false;
+    }
   };
   Track track;
   // <0 means "not set by the caller": fall back to FFTRACK so the headless CLI keeps its
@@ -867,39 +877,56 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
               score68, f.detScore);
     }
 
-    // ---- recogniser: warp to 112 on arcface_112_v2, BGR->RGB, /127.5-1
-    const int RS = 112;
-    float tmpl[10];
-    const float* T = ffcv::warpTemplate(0);
-    for (int i = 0; i < 10; ++i) tmpl[i] = T[i] * RS;
-    ffcv::Affine am = ffcv::umeyama(f.landmark5_68, tmpl, 5);
-    double tw2 = nowMs();
-    ffcv::Image rc = ffcv::warpAffine(frame, am, RS, RS, ffcv::BORDER_REPLICATE);
-    msGeomWarp += nowMs() - tw2;
-    tw2 = nowMs();
-    std::vector<float> rin((size_t)3 * RS * RS);
-    for (int y = 0; y < RS; ++y) {
-      const uint8_t* row = rc.row(y);
-      for (int x = 0; x < RS; ++x)
-        for (int c = 0; c < 3; ++c)     // BGR -> RGB is the [:, :, ::-1]
-          rin[(size_t)(2 - c) * RS * RS + (size_t)y * RS + x] = row[x * 3 + c] / 127.5f - 1.0f;
-    }
-    msGeomTensor += nowMs() - tw2;
-    msGeom += nowMs() - t0;
+    // The default face-swapper weight (0.5) makes the target-identity contribution
+    // exactly zero. In that mode, a confident single-face track can reuse its last ArcFace
+    // embedding instead of running the recogniser on every frame. Keep fresh recognition
+    // whenever a user-selected identity path consumes the target embedding.
+    const float targetEmbeddingBlend = 0.35f - 0.70f * cfg.swapperWeight;
+    const bool hasEmbeddingDependentSelection =
+        p_->assignEnabled || p_->haveReference || !p_->lipRefs.empty();
+    const bool reuseTrackEmbedding =
+        useTrack && tr.embeddingValid && f.lmScore >= kTrackMinScore &&
+        targetEmbeddingBlend == 0.0f && !hasEmbeddingDependentSelection;
 
-    t0 = nowMs();
-    std::vector<std::vector<float>> emb;
-    if (!ffnn::execute(p_->n.arc, {"input"}, {rin.data()}, emb)) {
-      err_ = std::string("recogniser: ") + ffnn::lastError();
-      return faces;
-    }
-    msRecognise += nowMs() - t0;
+    if (reuseTrackEmbedding) {
+      std::memcpy(f.embedding, tr.embedding, sizeof(f.embedding));
+      std::memcpy(f.embeddingNorm, tr.embeddingNorm, sizeof(f.embeddingNorm));
+    } else {
+      // ---- recogniser: warp to 112 on arcface_112_v2, BGR->RGB, /127.5-1
+      const int RS = 112;
+      float tmpl[10];
+      const float* T = ffcv::warpTemplate(0);
+      for (int i = 0; i < 10; ++i) tmpl[i] = T[i] * RS;
+      ffcv::Affine am = ffcv::umeyama(f.landmark5_68, tmpl, 5);
+      double tw2 = nowMs();
+      ffcv::Image rc = ffcv::warpAffine(frame, am, RS, RS, ffcv::BORDER_REPLICATE);
+      msGeomWarp += nowMs() - tw2;
+      tw2 = nowMs();
+      std::vector<float> rin((size_t)3 * RS * RS);
+      for (int y = 0; y < RS; ++y) {
+        const uint8_t* row = rc.row(y);
+        for (int x = 0; x < RS; ++x)
+          for (int c = 0; c < 3; ++c)     // BGR -> RGB is the [:, :, ::-1]
+            rin[(size_t)(2 - c) * RS * RS + (size_t)y * RS + x] =
+                row[x * 3 + c] / 127.5f - 1.0f;
+      }
+      msGeomTensor += nowMs() - tw2;
+      msGeom += nowMs() - t0;
 
-    std::memcpy(f.embedding, emb[0].data(), sizeof(f.embedding));
-    double nrm = 0;
-    for (int i = 0; i < 512; ++i) nrm += (double)f.embedding[i] * f.embedding[i];
-    nrm = std::sqrt(nrm);
-    for (int i = 0; i < 512; ++i) f.embeddingNorm[i] = (float)(f.embedding[i] / nrm);
+      t0 = nowMs();
+      std::vector<std::vector<float>> emb;
+      if (!ffnn::execute(p_->n.arc, {"input"}, {rin.data()}, emb)) {
+        err_ = std::string("recogniser: ") + ffnn::lastError();
+        return faces;
+      }
+      msRecognise += nowMs() - t0;
+
+      std::memcpy(f.embedding, emb[0].data(), sizeof(f.embedding));
+      double nrm = 0;
+      for (int i = 0; i < 512; ++i) nrm += (double)f.embedding[i] * f.embedding[i];
+      nrm = std::sqrt(nrm);
+      for (int i = 0; i < 512; ++i) f.embeddingNorm[i] = (float)(f.embedding[i] / nrm);
+    }
 
     faces.push_back(f);
     ++facesDone;
@@ -937,6 +964,9 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
         }
         std::memcpy(tr.lm68, f.landmark68, sizeof(tr.lm68));
         std::memcpy(tr.lm5, f.landmark5_68, sizeof(tr.lm5));
+        std::memcpy(tr.embedding, f.embedding, sizeof(tr.embedding));
+        std::memcpy(tr.embeddingNorm, f.embeddingNorm, sizeof(tr.embeddingNorm));
+        tr.embeddingValid = true;
         tr.valid = true;
       } else {
         tr.reset();
