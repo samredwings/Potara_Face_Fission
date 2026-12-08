@@ -174,3 +174,5 @@ Candidates: SCRFD and UltraFace.
 ## Immediate next implementation slice
 
 Start with **UPG-002/003 lifecycle audit and debug-only stage timing (UPG-004)**, not a model swap. The known C71 low-memory exit and emulator OOM evidence make memory/resource lifetime the highest-value, lowest-regression-risk direction. Keep timings diagnostic-only and compile-gated; first confirm whether existing pipeline reports already provide equivalent instrumentation to avoid duplication.
+
+For dated implementation status and verification evidence, see [UPGRADE_PROGRESS.md](UPGRADE_PROGRESS.md).
