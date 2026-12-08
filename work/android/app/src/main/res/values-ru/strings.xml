@@ -455,6 +455,8 @@
     <string name="batch_delete_confirm">Удалить</string>
     <string name="status_batch_already_queued">Эти клипы уже в очереди.</string>
     <string name="swap_output_settings">Параметры вывода</string>
+    <string name="swap_fast_video_preset">Быстрые настройки для телефона</string>
+    <string name="swap_fast_video_preset_note">Исходный размер модели 256 px, до 720p/15 fps, повторное обнаружение лица каждые 4 кадра, улучшение лица выключено. Быстрее, но меньше деталей и плавности.</string>
     <string name="swap_output_summary">%1$s, %2$s кадр/с</string>
     <string name="swap_output_size">Размер вывода</string>
     <string name="swap_size_source">Как в источнике</string>
