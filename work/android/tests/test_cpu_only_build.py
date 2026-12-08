@@ -75,6 +75,14 @@ class CpuOnlyBuildTests(unittest.TestCase):
         self.assertIn('NCNN_VULKAN=OFF', script)
         self.assertIn('MODEL_DIR', script)
 
+    def test_host_smoke_uses_ncnn_aligned_input_mats_for_external_cpu_tensors(self):
+        source = (ANDROID / "tests/ncnn_cpu_smoke.cpp").read_text()
+        self.assertIn('#include "net.h"', source)
+        self.assertIn("std::vector<ncnn::Mat> storage", source)
+        self.assertIn("buffer.create(shape[2], shape[1], shape[0], sizeof(float), 1)", source)
+        self.assertIn("storage.back().data", source)
+        self.assertNotIn("std::vector<std::vector<float>> storage", source)
+
     def test_published_cpu_core_models_match_the_native_and_kotlin_maps(self):
         native = (CPP / "ffnn_ncnn.cpp").read_text()
         paths = (JAVA / "ModelPaths.kt").read_text()
