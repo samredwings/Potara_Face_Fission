@@ -293,19 +293,19 @@ struct Pipeline::Impl {
   // <0 means "not set by the caller": fall back to FFTRACK so the headless CLI keeps its
   // env switch and the app never depends on one.
   int trackPeriodOverride = -1;
+
+  // The Impl owns every backend handle opened by Pipeline::init(). Keeping release here
+  // is essential: init() replaces p_ with a fresh Impl, so an outer Pipeline destructor
+  // is not guaranteed to run between two init() calls on the same Pipeline object.
+  ~Impl() {
+    for (auto h : {n.det, n.fan, n.fan685, n.arc, n.swap, n.lip, n.enh,
+                   n.lpFeat, n.lpMotion, n.lpGen})
+      if (h) ffnn::release(h);
+  }
 };
 
 Pipeline::Pipeline() = default;
-
-Pipeline::~Pipeline() {
-  if (p_) {
-    // Include every optional graph opened by init(). LivePortrait is an all-or-nothing
-    // trio, but its handles are independent backend objects and must each be released.
-    for (auto h : {p_->n.det, p_->n.fan, p_->n.fan685, p_->n.arc, p_->n.swap, p_->n.lip,
-                   p_->n.enh, p_->n.lpFeat, p_->n.lpMotion, p_->n.lpGen})
-      if (h) ffnn::release(h);
-  }
-}
+Pipeline::~Pipeline() = default;
 
 bool Pipeline::init(const std::string& libDir, const std::string& skelDir,
                     const std::string& modelDir, const std::string& swapperName,
