@@ -467,6 +467,8 @@
     <string name="batch_remove">Remove from queue</string>
     <string name="batch_unnamed_clip">clip</string>
     <string name="swap_output_settings">Output settings</string>
+    <string name="swap_fast_video_preset">Fast mobile preset</string>
+    <string name="swap_fast_video_preset_note">Uses native 256px model resolution, up to 720p/15 fps, face re-detection every 4 frames, and no face enhancement. Much faster, but with less fine detail and less fluid motion.</string>
     <string name="swap_output_summary">%1$s, %2$s fps</string>
     <string name="swap_output_size">Output size</string>
     <string name="swap_size_source">Same as source</string>
