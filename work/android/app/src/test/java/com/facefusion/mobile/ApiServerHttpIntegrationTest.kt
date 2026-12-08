@@ -2,6 +2,7 @@ package com.facefusion.mobile
 
 import android.content.Context
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -385,6 +386,65 @@ class ApiServerHttpIntegrationTest {
         } finally {
             server.stop()
         }
+    }
+
+    @Test fun stopClosesIdleClientsAndWaitsForRequestWorkers() {
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        server.start()
+        val socket = Socket("127.0.0.1", ApiServer.PORT)
+        socket.soTimeout = 1_000
+        try {
+            val connectionsField = ApiServer::class.java.getDeclaredField("activeConnections").apply {
+                isAccessible = true
+            }
+            val connections = connectionsField.get(server) as Set<*>
+            val deadline = System.currentTimeMillis() + 1_000
+            while (connections.isEmpty() && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10)
+            }
+            assertTrue("accepted client should be tracked before stop", connections.isNotEmpty())
+
+            server.stop()
+
+            assertEquals(-1, socket.getInputStream().read())
+            val workersField = ApiServer::class.java.getDeclaredField("workers").apply {
+                isAccessible = true
+            }
+            val workers = workersField.get(server) as java.util.concurrent.ExecutorService
+            assertTrue("worker executor should be terminated before stop returns", workers.isTerminated)
+        } finally {
+            runCatching { socket.close() }
+            server.stop()
+        }
+    }
+
+    @Test fun stopUsesBoundedPipelineAcquireAndDoesNotReleaseAnotherOwnersNativeState() {
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        server.stopPipeAcquireTimeoutMs = 20
+        val loadedField = ApiServer::class.java.getDeclaredField("loadedOpts").apply {
+            isAccessible = true
+        }
+        loadedField.set(server, SwapOptions())
+        server.start()
+        assertTrue(PipeGuard.acquire("api-stop-test-owner"))
+        try {
+            server.stop()
+            assertEquals("api-stop-test-owner", PipeGuard.holder)
+            assertTrue("loaded state must be retained when the permit is still owned", loadedField.get(server) != null)
+        } finally {
+            PipeGuard.release()
+        }
+    }
+
+    @Test fun stoppedServerRejectsRestartInsteadOfSilentlyUsingADeadExecutor() {
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        server.start()
+        server.stop()
+
+        val error = org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            server.start()
+        }
+        assertTrue(error.message?.contains("cannot be restarted") == true)
     }
 
     @Test fun healthEndpointRespondsOnLoopback() {

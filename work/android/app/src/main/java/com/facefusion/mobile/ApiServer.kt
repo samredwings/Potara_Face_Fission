@@ -19,6 +19,9 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** A decoded API image would exceed the configured memory-safe pixel budget. */
@@ -184,6 +187,10 @@ class ApiServer(
 
     private var socket: ServerSocket? = null
     private val running = AtomicBoolean(false)
+    private val activeConnections = ConcurrentHashMap.newKeySet<Socket>()
+
+    /** Test seam for proving stop never releases another owner's native pipeline. */
+    internal var stopPipeAcquireTimeoutMs: Long = STOP_PIPE_ACQUIRE_TIMEOUT_MS
     // Two threads, not one: a client that opens a connection and stalls would otherwise
     // hold the door shut for everyone. The NPU work behind them is serialised by PipeGuard
     // regardless, so this is about liveness, not parallelism.
@@ -201,13 +208,23 @@ class ApiServer(
     private var appliedSource: ApiWarmSource? = null
     private var lastSeq = -2
 
+    @Synchronized
     fun start(): Int {
+        check(!workers.isShutdown) {
+            "ApiServer cannot be restarted after stop(); construct a new instance"
+        }
+        check(!running.get()) { "ApiServer is already running" }
         cleanupStaleVideoFiles()
         val addr = if (allowLan) InetAddress.getByName("0.0.0.0")
                    else InetAddress.getByName("127.0.0.1")
         val s = ServerSocket()
-        s.reuseAddress = true
-        s.bind(InetSocketAddress(addr, PORT), 8)
+        try {
+            s.reuseAddress = true
+            s.bind(InetSocketAddress(addr, PORT), 8)
+        } catch (t: Throwable) {
+            runCatching { s.close() }
+            throw t
+        }
         socket = s
         running.set(true)
         Thread({ acceptLoop(s) }, "ffapi-accept").apply { isDaemon = true }.start()
@@ -215,20 +232,44 @@ class ApiServer(
         return s.localPort
     }
 
+    @Synchronized
     fun stop() {
         running.set(false)
         runCatching { socket?.close() }
         socket = null
+
+        // shutdownNow interrupts queued and waiting work, but a blocking socket read is
+        // released by closing its socket. Close every accepted client before joining workers.
+        activeConnections.toList().forEach { connection ->
+            runCatching { connection.close() }
+        }
+        activeConnections.clear()
         workers.shutdownNow()
-        // Whatever was loaded belonged to this server. Leaving it resident would hold the
-        // context binaries in memory for a service the user has switched off.
-        if (PipeGuard.acquire("api-stop")) {
+        val workersStopped = try {
+            workers.awaitTermination(WORKER_SHUTDOWN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        if (!workersStopped) {
+            log("API workers did not terminate within " + WORKER_SHUTDOWN_TIMEOUT_MS + " ms")
+        }
+
+        // A native call may ignore interruption. Wait only for a bounded time and NEVER
+        // release its globals unless the process-wide pipeline permit is actually available.
+        val acquired = workersStopped && !Thread.currentThread().isInterrupted &&
+            PipeGuard.acquire("api-stop", stopPipeAcquireTimeoutMs)
+        if (acquired) {
             try {
                 if (loadedOpts != null) NativePipe.release()
             } finally {
-                loadedOpts = null; appliedSource = null
+                loadedOpts = null
+                appliedSource = null
                 PipeGuard.release()
             }
+        } else if (loadedOpts != null) {
+            log("API native state retained; pipeline is still owned by " +
+                (PipeGuard.holder ?: "another caller"))
         }
         log("API stopped")
     }
@@ -239,8 +280,20 @@ class ApiServer(
                 if (running.get()) log("accept failed: " + e.message)
                 return
             }
-            runCatching { workers.execute { handle(conn) } }
-                .onFailure { runCatching { conn.close() } }
+            activeConnections.add(conn)
+            try {
+                workers.execute {
+                    try {
+                        handle(conn)
+                    } finally {
+                        activeConnections.remove(conn)
+                    }
+                }
+            } catch (e: RejectedExecutionException) {
+                activeConnections.remove(conn)
+                runCatching { conn.close() }
+                if (running.get()) log("request worker rejected connection: " + e.message)
+            }
         }
     }
 
@@ -797,6 +850,9 @@ class ApiServer(
 
         /** A brief wait, so a request arriving during a preview refresh does not bounce. */
         const val ACQUIRE_WAIT_MS = 15_000L
+        /** Bound service teardown even if an in-flight native job ignores interruption. */
+        const val WORKER_SHUTDOWN_TIMEOUT_MS = 2_000L
+        const val STOP_PIPE_ACQUIRE_TIMEOUT_MS = 2_000L
 
         /** Do not sweep a matching temp that may still belong to another server instance. */
         private const val STALE_VIDEO_TEMP_AGE_MS = 24L * 60 * 60 * 1000

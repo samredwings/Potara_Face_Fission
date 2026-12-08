@@ -11,6 +11,7 @@ object NativePipe {
 
     @Volatile private var loaded = false
 
+    @Synchronized
     fun ensureLoaded() {
         if (!loaded) { System.loadLibrary("ffnative"); loaded = true }
     }

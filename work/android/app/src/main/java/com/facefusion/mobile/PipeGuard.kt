@@ -2,6 +2,7 @@ package com.facefusion.mobile
 
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * One owner at a time for the native pipeline.
@@ -24,11 +25,11 @@ import java.util.concurrent.TimeUnit
 object PipeGuard {
 
     private val permit = Semaphore(1, true)
+    private val owner = AtomicReference<String?>(null)
 
     /** Who holds it, for logs and for telling the user why something is refusing. */
-    @Volatile
-    var holder: String? = null
-        private set
+    val holder: String?
+        get() = owner.get()
 
     /**
      * How many times the pipeline has been taken, ever.
@@ -60,15 +61,28 @@ object PipeGuard {
         val got = if (timeoutMs <= 0) permit.tryAcquire()
                   else permit.tryAcquire(timeoutMs, TimeUnit.MILLISECONDS)
         if (got) {
-            holder = who
+            if (!owner.compareAndSet(null, who)) {
+                permit.release()
+                android.util.Log.e("PipeGuard", "Permit acquired while owner was already set")
+                throw IllegalStateException("PipeGuard owner was not empty after acquire")
+            }
             sequence++
         }
         return got
     }
 
-    fun release() {
-        holder = null
+    /**
+     * Release only an owned permit. Returning false makes double/unowned release visible
+     * without increasing the semaphore count and allowing two native pipeline users.
+     */
+    fun release(): Boolean {
+        val releasedOwner = owner.getAndSet(null)
+        if (releasedOwner == null) {
+            android.util.Log.w("PipeGuard", "Ignoring release without an active owner")
+            return false
+        }
         permit.release()
+        return true
     }
 
     /** For a message: "the app is busy" reads better than a failure with no subject. */
