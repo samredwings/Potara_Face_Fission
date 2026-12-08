@@ -137,6 +137,8 @@ private fun mb(bytes: Long) = "%.1f MB".format(bytes / 1048576.0)
 fun SettingsScreen(
     sections: List<ModelSection>,
     modelDirPath: String,
+    onImportModels: () -> Unit,
+    onExportModels: () -> Unit,
     device: DeviceUi,
     onDeleteModel: (ModelRow) -> Unit,
     /**
@@ -245,6 +247,12 @@ fun SettingsScreen(
     ) {
         if (tab == 0) {
         // ---------------------------------------------------------------- models
+        Text("Model files live in app-specific storage. Import checks the hosted SHA-256 manifest; Export copies installed files to shared storage.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(modelDirPath, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onImportModels, modifier = Modifier.weight(1f)) { Text("Import downloaded models") }
+            Button(onClick = onExportModels, modifier = Modifier.weight(1f)) { Text("Export to shared storage") }
+        }
         //
         // One block per model SET, not one list. A device that has run both runtimes
         // holds two, only one of which is in use -- and the other used to be invisible:
