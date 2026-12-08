@@ -53,9 +53,6 @@ Comparison findings:
 
 The first implementation pass modifies:
 
-- `work/android/app/src/main/cpp/ffnn_mapped_file.h`
-- `work/android/tests/ffnn_mapped_file_test.cpp`
-- `work/android/tests/test_ncnn_mmap.py`
 - `work/android/app/src/main/cpp/ffjni_guard.h`
 - `work/android/app/src/main/cpp/ffjni_buffer.h`
 - `work/android/tests/ffjni_guard_test.cpp`
