@@ -1,3 +1,15 @@
+## 0.9.43 (versionCode 121)
+
+- Fixed native graph ownership so all ten graph handles are released on pipeline destruction and reinitialization.
+- Serialized access to the process-global native pipeline across preview, live camera, video playback, runtime settings, device probes, and self-test.
+- Made preview/live/player startup and cancellation release ownership safely; video shutdown now drains the frame pump before native resources are released.
+- Hardened Activity destruction and preview invalidation so one feature cannot free native resources owned by another.
+- Validation: 82/82 Python regressions, 18/18 Kotlin/Robolectric tests, CPU-only ARM64 Debug APK build, and Android 15 emulator install/launch passed. No physical realme C71 benchmark, QNN/HTP validation, or full model inference is claimed.
+
+## 0.9.42 (versionCode 120)
+
+- Added verified model import and shared-storage export.
+
 ## 0.9.41-mic-debug (versionCode 119)
 
 - Renamed the Android app's user-facing identity to **Potara Face Fission** across launcher labels, in-app wordmark, API page and notification, bug reports, localized save labels, saved-media folders, and debug APK filename.
