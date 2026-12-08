@@ -1,9 +1,9 @@
 ## CPU optimization progress (2026-12-09)
 
 - Confirmed the published six-pair NCNN model set is already FP16 storage: a real conversion with the pinned \`ncnnoptimize\` tool left the aggregate \`.bin\` weight bytes unchanged (603,903,564 bytes). The exporter now rejects parameter-only size reductions and reports weight-only byte totals.
-- Added read-only \`MAP_PRIVATE\` model weight mappings with a bounded NCNN data reader. Each mapping remains owned until its \`ncnn::Net\` is destroyed; GPU comparison nets follow the same lifetime rule.
-- Added mmap RAII and source-contract regressions. The native mapping test and four mmap regressions passed. The host CPU smoke test passed all five available graphs with finite output tensors after its input buffers were changed to NCNN-aligned Mats.
-- Validation is still host-side. No Android target-device PSS, sustained FPS, thermal or face-identity quality gain is claimed; realme C71 on-device validation remains required. No model binaries or converted model weights were committed.
+- Evaluated a read-only mmap weight loader against the path-based loader using the same host NCNN build, model files and aligned input tensors. All five graphs passed, but mapped loading raised peak host RSS from 1,442,852 kB to 1,833,148 kB (+390,296 kB, 27.1%). The production mmap change and its experimental tests were removed; the existing path-based loader remains.
+- Updated the host model smoke harness to allocate input tensors with NCNN's aligned Mat allocator. Detector, landmark, recogniser, Hyperswap 1a and optional GPEN all returned finite output tensors.
+- Validation is host-side only. No Android target-device PSS, sustained FPS, thermal or identity-quality improvement is claimed; realme C71 on-device validation remains required. No model binaries or converted model weights were committed.
 
 ## 0.9.45 (versionCode 123)
 
