@@ -19,3 +19,11 @@ The model families have different licences, including GPL-3.0, MIT, Non-Commerci
 ## Optional hosted BFS
 
 BFS is not a local model download. It sends user images to a Hugging Face Space only after explicit confirmation. The app pins Space revision eae055aaafa6f4f0c0bea9b1e02975c3f2882092 and fails closed on revision drift before creating upload copies. Review source, model terms and Gradio schema before updating that pin.
+
+## Shared-storage backup and restore
+
+The app keeps its active model files in app-specific external storage so the native runtime can open them by filesystem path. Android removes that app-specific directory on uninstall; normal in-place app updates do not require the user to download the weights again.
+
+In Settings, **Export model backup** copies installed model files to a folder selected through Android's Storage Access Framework. This is a backup copy, not a change to the live model directory. After reinstalling the app, select **Import downloaded models** and choose the backed-up files. Import stages the selected files and checks each exact filename, expected size and SHA-256 against the hosted manifest before making it available to the local runtime. The model weights themselves are copied from the backup; they are not downloaded again. The manifest still needs to be available for integrity verification.
+
+Choose a folder with enough free space for all installed model weights. Export leaves existing files untouched; same-name files are skipped when their sizes match and reported as conflicts when their sizes differ. A failed partial copy is removed when the selected storage provider supports document deletion.
