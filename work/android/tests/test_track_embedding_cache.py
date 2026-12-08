@@ -10,6 +10,12 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
     def setUp(self):
         self.source = CPP.read_text(encoding="utf-8")
 
+    def recogniser_analysis(self):
+        start = self.source.index("const bool useTrack =")
+        recogniser = self.source.index("// The default face-swapper weight", start)
+        end = self.source.index("faces.push_back(f);", recogniser)
+        return self.source[start:end]
+
     def test_track_owns_cached_identity_and_invalidates_it_on_reset(self):
         match = re.search(r"struct Track\s*\{(?P<body>.*?)\n\s*\};", self.source, re.S)
         self.assertIsNotNone(match, "single-face detector tracker must remain explicit")
@@ -22,9 +28,7 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
         self.assertIn("embeddingValid = false", reset.group("body"))
 
     def test_only_default_identity_blend_may_skip_recognition_on_a_good_tracked_frame(self):
-        start = self.source.index("const bool useTrack =")
-        end = self.source.index("faces.push_back(f);", start)
-        analysis = self.source[start:end]
+        analysis = self.recogniser_analysis()
         self.assertIn("useTrack && tr.embeddingValid", analysis)
         self.assertIn("f.lmScore >= kTrackMinScore", analysis)
         self.assertIn("targetEmbeddingBlend == 0.0f", analysis)
@@ -40,9 +44,7 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
         self.assertIn("msRecognise += nowMs() - t0", analysis[recognition:])
 
     def test_reuse_restores_both_raw_and_normalized_cached_embeddings(self):
-        start = self.source.index("const bool useTrack =")
-        end = self.source.index("faces.push_back(f);", start)
-        analysis = self.source[start:end]
+        analysis = self.recogniser_analysis()
         self.assertIn("std::memcpy(f.embedding, tr.embedding, sizeof(f.embedding))", analysis)
         self.assertIn(
             "std::memcpy(f.embeddingNorm, tr.embeddingNorm, sizeof(f.embeddingNorm))",
@@ -74,9 +76,7 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
         self.assertIn("analyse(img, /*boxesOnly=*/false, /*noTrack=*/true)", source_analysis)
 
     def test_non_default_swapper_weight_keeps_current_frame_recognition(self):
-        start = self.source.index("const bool useTrack =")
-        end = self.source.index("faces.push_back(f);", start)
-        analysis = self.source[start:end]
+        analysis = self.recogniser_analysis()
         self.assertIn("if (reuseTrackEmbedding)", analysis)
         self.assertIn("const float targetEmbeddingBlend = 0.35f - 0.70f * cfg.swapperWeight", analysis)
         self.assertIn("} else {", analysis)
