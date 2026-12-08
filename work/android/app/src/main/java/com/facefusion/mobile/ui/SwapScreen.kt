@@ -1173,6 +1173,24 @@ fun SwapScreen(
                     outputOpen,
                     { outputOpen = !outputOpen },
                 ) {
+                // One explicit CPU/mobile preset for long local video runs. It trades
+                // output cadence and fine detail for a much smaller workload, but never
+                // silently changes the user's preferences until this button is tapped.
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(
+                        onClick = { onOptsChange(opts.fastVideoPreset(inputFps, srcShort)) },
+                        enabled = idle,
+                    ) {
+                        Text(stringResource(R.string.swap_fast_video_preset))
+                    }
+                    Text(
+                        stringResource(R.string.swap_fast_video_preset_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+
                 // OUTPUT SIZE, on the SHORT edge so the aspect ratio never changes and
                 // "480p" means what it means everywhere else. Only sizes BELOW the clip's
                 // own are offered, for the same reason the frame rate only offers lower
