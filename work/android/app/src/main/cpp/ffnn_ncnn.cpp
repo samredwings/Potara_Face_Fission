@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "net.h"
+#include "ffnn_mapped_file.h"
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -74,8 +75,14 @@ const std::map<std::string, Spec>& specs() {
   return m;
 }
 
-struct Model {
+// Member destruction is reverse declaration order: Net drops its reference-backed Mats
+// before the mapped file is unmapped.
+struct LoadedNet {
+  MappedFile weights;
   ncnn::Net net;
+};
+
+struct Model : LoadedNet {
   const Spec* spec = nullptr;
   bool gpu = false;
 };
@@ -126,7 +133,8 @@ int cpuThreadCount(bool lowMemory) {
 // One place that turns a Spec into a loaded net, because the GPU check below has to open
 // the detector the SAME way the pipeline does. Two copies of the option block is how a
 // check ends up validating a configuration nothing actually runs.
-bool openNet(ncnn::Net& net, const Spec& sp, bool gpu, std::string& err) {
+bool openNet(LoadedNet& loaded, const Spec& sp, bool gpu, std::string& err) {
+  ncnn::Net& net = loaded.net;
 #if NCNN_VULKAN
   net.opt.use_vulkan_compute = gpu;
 #else
@@ -145,8 +153,20 @@ bool openNet(ncnn::Net& net, const Spec& sp, bool gpu, std::string& err) {
     err = "ncnn: load_param failed for " + base + "param";
     return false;
   }
-  if (net.load_model((base + "bin").c_str()) != 0) {
-    err = "ncnn: load_model failed for " + base + "bin";
+  const std::string binPath = base + "bin";
+  if (!loaded.weights.openReadOnly(binPath, err)) {
+    err = "ncnn: " + err;
+    return false;
+  }
+  const unsigned char* const begin = loaded.weights.data();
+  const unsigned char* cursor = begin;
+  ncnn::DataReaderFromMemory reader(cursor, loaded.weights.size());
+  if (net.load_model(reader) != 0) {
+    err = "ncnn: load_model failed for " + binPath;
+    return false;
+  }
+  if (cursor == begin || static_cast<std::size_t>(cursor - begin) > loaded.weights.size()) {
+    err = "ncnn: invalid mapped weight read length for " + binPath;
     return false;
   }
   return true;
@@ -193,7 +213,7 @@ void verifyGpu() {
   if (it == specs().end()) return;
   const Spec& sp = it->second;
 
-  ncnn::Net gpuNet, cpuNet;
+  LoadedNet gpuNet, cpuNet;
   std::string err;
   if (!openNet(gpuNet, sp, true, err) || !openNet(cpuNet, sp, false, err)) {
     // NOT a verdict: see g_gpuTrust. The models are simply not there yet.
@@ -213,7 +233,7 @@ void verifyGpu() {
   }
 
   std::vector<float> g, c;
-  if (!runOne(gpuNet, sp, in, g) || !runOne(cpuNet, sp, in, c) || g.size() != c.size()) {
+  if (!runOne(gpuNet.net, sp, in, g) || !runOne(cpuNet.net, sp, in, c) || g.size() != c.size()) {
     g_gpuTrust = -1;
     g_gpuWhy = "the detector would not run on both units";
     logLine("ffnn: GPU check FAILED -- the detector would not run on both units; CPU only");
@@ -316,7 +336,7 @@ Handle ncnnOpen(const std::string& logicalName, Placement p) {
   else if (g_policy == GpuPolicy::Auto && g_gpuTrust < 0) wantGpu = false;
 
   m->gpu = wantGpu && g_vulkan;
-  if (!openNet(m->net, it->second, m->gpu, g_err)) return nullptr;
+  if (!openNet(*m, it->second, m->gpu, g_err)) return nullptr;
   return m.release();
 }
 
