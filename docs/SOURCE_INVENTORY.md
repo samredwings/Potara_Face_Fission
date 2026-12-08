@@ -76,6 +76,17 @@ The first implementation pass modifies:
 
 See [CONTENT_GATE_REMOVAL.md](CONTENT_GATE_REMOVAL.md) for the behavior-level change.
 
+## CPU optimization additions (2026-12-09)
+
+- \`work/android/tools/optimize_ncnn_fp16.py\` — manifest-verified, fail-closed NCNN FP16 export utility.
+- \`work/android/tests/test_ncnn_fp16_optimizer.py\` — exporter validation and failure-path regressions.
+- \`work/android/tests/test_track_embedding_cache.py\` — guarded ArcFace reuse, cache lifecycle and selection-compatibility regressions.
+- \`work/android/tests/ncnn_cpu_smoke.cpp\` — host smoke inputs allocated through NCNN's aligned Mat allocator.
+- \`work/android/tests/test_cpu_only_build.py\` — host smoke alignment source contract.
+- \`work/android/app/src/main/cpp/ffpipe.cpp\` — reuse the cached 512-D identity on confident single-face tracked frames only when the default swapper weight makes target-identity blending zero and no embedding-based selector is active.
+
+The path-based NCNN model loader remains in production. The mmap prototype was removed after the same-model host comparison measured 27.1% higher peak RSS than the original loader.
+
 ## Current regression suites (2026-12-08)
 
 - Python source/behavior regression modules: 15 files, **111 tests**.
