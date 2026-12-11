@@ -50,3 +50,9 @@ class VideoBackgroundAndDiagnosticsTests(unittest.TestCase):
         screen = SCREEN.read_text(encoding="utf-8")
         self.assertIn("opts.fastVideoPreset(inputFps, srcShort)", screen)
         self.assertIn("R.string.swap_fast_video_preset", screen)
+
+    def test_bfs_busy_refusal_records_the_pipeline_owner(self):
+        source = MAIN.read_text(encoding="utf-8")
+        body = source.split("private fun runBfsHosted() {", 1)[1].split("\n    private fun runSwap()", 1)[0]
+        self.assertIn("PipeGuard.holder", body)
+        self.assertIn("holder=", body)
