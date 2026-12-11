@@ -4716,9 +4716,14 @@ class MainActivity : ComponentActivity() {
         bfsResultReady = false
         lifecycleScope.launch {
             if (!releaseNativePipelineForHostedSwap()) {
+                // Capture the native-pipeline owner at the point the five-second wait
+                // expires. The UI status can be overwritten by later actions; this log is
+                // durable and tells the next report whether a player, preview, API, etc.
+                // was holding the global pipeline.
+                val holder = PipeGuard.holder ?: "released during timeout"
                 busy = false
                 status = pipeBusyMessage()
-                appendLog("BFS not started: local pipeline did not become idle")
+                appendLog("BFS not started: local pipeline did not become idle; holder=$holder")
                 return@launch
             }
             val hfToken = withContext(Dispatchers.IO) {
