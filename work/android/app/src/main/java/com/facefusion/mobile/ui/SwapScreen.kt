@@ -917,191 +917,127 @@ fun SwapScreen(
                 }
             }
         }
-        // ---------------------------------------------------------------- previews
+        // ---------------------------------------------------------------- preview
         //
-        // Read as a before/after of ONE frame, so the two are always the same size as each
-        // other. WHICH WAY they stack follows the footage: a portrait clip in two stacked
-        // full-width boxes is mostly empty grey, because ContentScale.Fit letterboxes a
-        // 9:16 image into a 16:9 box and throws away about two thirds of the width. Side by
-        // side, each pane is half as wide and the image fills it.
-        val portrait = targetAspect < 1f
-        val panes: @Composable (Modifier) -> Unit = { paneModifier ->
-            PreviewPane(
-                // "ORIGINAL" is the BEFORE half of a before/after, and there is no before
-                // until a target exists -- an empty box labelled "original" names something
-                // that is not there. So before a target it says TARGET instead, which is
-                // what the pane is ASKING for and the counterpart of SOURCE FACE above.
-                // (It was blank, which left the one pane on the screen with no name at all.)
-                // ⚠ The TIME is dropped when the panes are side by side. A portrait target
-                // puts them there, so each has half the width to fit a caption AND this
-                // pane's three buttons -- and "ORIGINAL AT 0:03" ellipsised to about six
-                // characters says less than "ORIGINAL" does. The time is still under the
-                // trim slider, which is where it is being set.
-                label = when {
-                    !hasTarget -> stringResource(R.string.swap_pane_target)
-                    portrait || preview.timeLabel.isEmpty() ->
-                        stringResource(R.string.swap_pane_original)
-                    else -> stringResource(R.string.swap_pane_original_at, preview.timeLabel)
-                },
-                height = paneHeight,
-                bitmap = preview.original,
-                placeholder = stringResource(when {
-                    run.preparing -> R.string.swap_reading_video
-                    hasTarget -> R.string.swap_seeking
-                    else -> R.string.swap_add_target
-                }),
-                modifier = paneModifier,
-                // ⚠ The pane is the picker ONLY WHILE IT IS EMPTY. Once a target is loaded
-                // the frame belongs to zoom and face selection, and a stray tap that threw
-                // away the clip you were working on -- to open a file browser you can reach
-                // with the + button beside the caption -- was the opposite of what the tap
-                // was for. Empty, it stays tappable: there is nothing else to do with it
-                // and it draws an Add icon saying so.
-                onClick = if (idle && !hasTarget) onPickTarget else null,
-                actionIcon = if (hasTarget) null else Icons.Default.Add,
-                zoom = zoom,
-                // Red candidate boxes only in lips pick mode: the rest of the
-                // time they are visual noise next to the green selection.
-                // Green (the selection itself) always draws when non-empty.
-                faceBoxes = if (lipPickMode) preview.faceBoxes else null,
-                lipReferenceBoxes = preview.lipReferenceBoxes,
-                // Face taps only exist for the lips target, and only while its
-                // pick mode is on: who gets swapped is Assign per person's job.
-                // Works whether or not assign mode is on -- the two selectors
-                // are independent (swapper vs lip syncer).
-                onPickFace = if (showFaceBoxes && idle && lipPickMode) onPickLipFace
-                             else null,
-                onPickMiss = if (showFaceBoxes && idle && lipPickMode) onPickLipMiss
-                             else null,
-            ) {
-                // CAMERA, beside the gallery pick, and shown while the pane is EMPTY --
-                // which is when someone deciding what to swap needs it. Two buttons because
-                // a still and a clip take different routes through the system camera, and
-                // one button that then asks which is a tap for a question the icons answer.
-                if (!hasTarget) {
-                    IconButton(onCapturePhoto, enabled = idle, modifier = Modifier.size(36.dp)) {
-                        Icon(painterResource(R.drawable.ic_photo_camera),
-                             stringResource(R.string.swap_capture_photo), Modifier.size(20.dp),
-                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onCaptureVideo, enabled = idle, modifier = Modifier.size(36.dp)) {
-                        Icon(painterResource(R.drawable.ic_videocam),
-                             stringResource(R.string.swap_capture_video), Modifier.size(20.dp),
-                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                if (hasTarget) {
-                    // LIPS. Picks who gets the lip sync. Toggles the pick mode;
-                    // a tap on a face adds it, a tap on a green one takes it
-                    // out. Green while on or while faces are listed. The button
-                    // carries the COUNT, so it stays explicit how many faces
-                    // are listed -- green boxes alone proved easy to miss.
-                    val lipCount = preview.lipReferenceBoxes.size
-                    Box {
-                        IconButton(onToggleLipPickMode, enabled = idle,
-                                   modifier = Modifier.size(36.dp)) {
-                            Icon(painterResource(R.drawable.ic_lips),
-                                 stringResource(R.string.swap_lips_pick), Modifier.size(20.dp),
-                                 tint = if (lipPickMode || lipCount > 0)
-                                     Color(0xFF22C55E)
-                                 else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (lipCount > 0) {
-                            Text(
-                                "$lipCount",
-                                color = Color.White,
-                                fontSize = 9.sp,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .background(FfRed, CircleShape)
-                                    .padding(horizontal = 5.dp, vertical = 1.dp),
-                            )
-                        }
-                    }
-                    // Icons rather than the word "Change": two actions fit where one word
-                    // did, and the pane itself is already the picker, so the word was
-                    // saying a third time what the tap and the + icon already say.
-                    IconButton(onPickTarget, enabled = idle, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Default.Add, stringResource(R.string.swap_choose_another_target),
-                             Modifier.size(20.dp),
-                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClearTarget, enabled = idle, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Default.Delete, stringResource(R.string.swap_remove_target),
-                             Modifier.size(20.dp),
-                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+        // One shared before/after viewport replaces separate source/result panels. A
+        // draggable divider compares the exact same decoded frame; both images and any
+        // face-selection overlays share the same fit and zoom transform.
+        val comparisonHeight = (paneHeight * 1.4f).coerceIn(220.dp, 600.dp)
+        val targetPlaceholder = stringResource(when {
+            run.preparing -> R.string.swap_reading_video
+            hasTarget -> R.string.swap_seeking
+            else -> R.string.swap_add_target
+        })
+        val resultPlaceholder = when {
+            modelsMissing && !preview.hostedResult -> ""
+            // Already a finished, localized status sentence from the Activity.
+            preview.note != null -> preview.note
+            preview.busy && !preview.warm -> stringResource(R.string.swap_loading_models)
+            preview.busy -> stringResource(R.string.swap_swapping_frame)
+            !sourceReady -> stringResource(R.string.swap_pick_a_source)
+            else -> stringResource(R.string.swap_preparing_preview)
+        }
 
-            // Hidden until BOTH inputs exist. An empty output pane repeats the
-            // instruction the input panes already give, in the same words, and it takes
-            // the height of a whole pane to do it -- so before anything is picked the
-            // screen was two thirds placeholder text.
-            //
-            // `|| modelsMissing` because the download overlay lives on this pane -- it is
-            // the one that cannot draw without the models -- so hiding it unconditionally
-            // would leave a fresh install with no way to fetch them.
-            if ((sourceReady && hasTarget) || modelsMissing) PreviewPane(
-                label = stringResource(if (opts.swapsFace) R.string.swap_pane_swapped
-                                       else R.string.swap_pane_result),
-                height = paneHeight,
-                bitmap = preview.swapped,
-                placeholder = when {
-                    modelsMissing && !preview.hostedResult -> ""
-                    // Already a finished, localized status sentence from the Activity;
-                    // render it verbatim rather than reconstructing it in this pane.
-                    preview.note != null -> preview.note
-                    preview.busy && !preview.warm ->
-                        stringResource(R.string.swap_loading_models)
-                    preview.busy -> stringResource(R.string.swap_swapping_frame)
-                    !sourceReady -> stringResource(R.string.swap_pick_a_source)
-                    // No "tap refresh" any more: the preview warms itself as soon as both
-                    // inputs exist, so this is a transient state rather than an instruction.
-                    else -> stringResource(R.string.swap_preparing_preview)
+        BeforeAfterSliderBox(
+            label = stringResource(
+                when {
+                    !hasTarget -> R.string.swap_pane_target
+                    opts.swapsFace -> R.string.swap_pane_swapped
+                    else -> R.string.swap_pane_result
                 },
-                modifier = paneModifier,
-                // The download lives here rather than in a bar of its own: this is the pane
-                // that cannot draw anything without the models, so it is where their absence
-                // is already visible.
-                overlay = if (modelsMissing && !preview.hostedResult) {
-                    { DownloadOverlay(onDownload, modelsMissingNote) }
-                } else null,
-                zoom = zoom,
-            ) {
-                // Spinner WHILE working, save button when there is something to save. Never
-                // both: the fixed slot height in PreviewPane keeps either from moving the
-                // trim slider and the Swap button down the screen mid-interaction.
-                //
-                // The save writes the previewed frame straight out of the pane. The output
-                // pane has had a Save frame button since the video path existed, but it can
-                // only reach frames of a FINISHED run -- so pulling one still out of a clip
-                // meant swapping the whole clip first.
-                if (!preview.busy && preview.swapped != null) {
-                    IconButton(onClick = onSavePreviewFrame, enabled = idle) {
+            ),
+            original = preview.original,
+            swapped = if (sourceReady && hasTarget) preview.swapped else null,
+            height = comparisonHeight,
+            placeholder = if (preview.original == null) targetPlaceholder else resultPlaceholder,
+            beforeLabel = stringResource(R.string.swap_pane_original),
+            afterLabel = stringResource(
+                if (opts.swapsFace) R.string.swap_pane_swapped else R.string.swap_pane_result,
+            ),
+            onClick = if (idle && !hasTarget) onPickTarget else null,
+            actionIcon = if (hasTarget) null else Icons.Default.Add,
+            overlay = if (modelsMissing && !preview.hostedResult) {
+                { DownloadOverlay(onDownload, modelsMissingNote) }
+            } else null,
+            zoom = zoom,
+            // Red candidate boxes only in lip-pick mode; selected faces remain green.
+            faceBoxes = if (lipPickMode) preview.faceBoxes else null,
+            lipReferenceBoxes = preview.lipReferenceBoxes,
+            onPickFace = if (showFaceBoxes && idle && lipPickMode) onPickLipFace else null,
+            onPickMiss = if (showFaceBoxes && idle && lipPickMode) onPickLipMiss else null,
+        ) {
+            if (!hasTarget) {
+                IconButton(onCapturePhoto, enabled = idle, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_photo_camera),
+                        stringResource(R.string.swap_capture_photo), Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onCaptureVideo, enabled = idle, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_videocam),
+                        stringResource(R.string.swap_capture_video), Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                // Keep the lip-reference picker, target replacement and target removal on
+                // the single comparison card; the merged view does not hide target actions.
+                val lipCount = preview.lipReferenceBoxes.size
+                Box {
+                    IconButton(
+                        onToggleLipPickMode, enabled = idle,
+                        modifier = Modifier.size(36.dp),
+                    ) {
                         Icon(
-                            IconDownload,
-                            stringResource(R.string.out_save_frame),
-                            Modifier.size(18.dp),
+                            painterResource(R.drawable.ic_lips),
+                            stringResource(R.string.swap_lips_pick), Modifier.size(20.dp),
+                            tint = if (lipPickMode || lipCount > 0) Color(0xFF22C55E)
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (lipCount > 0) {
+                        Text(
+                            "$lipCount",
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            modifier = Modifier.align(Alignment.BottomEnd)
+                                .background(FfRed, CircleShape)
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
                         )
                     }
                 }
-                if (preview.busy) {
-                    CircularProgressIndicator(
-                        Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                IconButton(onPickTarget, enabled = idle, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Default.Add, stringResource(R.string.swap_choose_another_target),
+                        Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClearTarget, enabled = idle, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Default.Delete, stringResource(R.string.swap_remove_target),
+                        Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-        }
 
-        if (portrait) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                panes(Modifier.weight(1f))
+            // Keep the action slot reserved in the card header so progress never shifts the
+            // trim control or the main Swap button during a scrub.
+            if (!preview.busy && sourceReady && hasTarget && preview.swapped != null) {
+                IconButton(onClick = onSavePreviewFrame, enabled = idle) {
+                    Icon(
+                        IconDownload, stringResource(R.string.out_save_frame), Modifier.size(18.dp),
+                    )
+                }
             }
-        } else {
-            panes(Modifier)
+            if (preview.busy) {
+                CircularProgressIndicator(
+                    Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         // ---------------------------------------------------------------- trim

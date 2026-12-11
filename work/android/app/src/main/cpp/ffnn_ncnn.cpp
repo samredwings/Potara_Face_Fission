@@ -14,11 +14,13 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "net.h"
+#include "cpu.h"
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -112,15 +114,28 @@ void logLine(const char* s) {
   fprintf(stderr, "%s\n", s);
 }
 
-// Bound CPU inference parallelism to the device rather than assuming every phone has
-// four useful cores. The low-memory profile deliberately uses at most two workers: the
-// ncnn CPU path already holds large model weights, and extra simultaneous workspaces can
-// push a small-RAM device into Android's process killer. Normal devices retain up to four.
+// Keep NCNN's OpenMP workers on the performance cluster for CPU inference. The
+// powersave switch updates thread affinity and is both expensive and not thread-safe, so
+// apply it exactly once before the first CPU net is loaded. NCNN's big-core count respects
+// that heterogeneous CPU topology; hardware_concurrency() is only the defensive fallback
+// for platforms where the topology query is unavailable.
 int cpuThreadCount(bool lowMemory) {
-  unsigned int cores = std::thread::hardware_concurrency();
-  if (cores == 0) cores = 2;
-  const unsigned int cap = lowMemory ? 2u : 4u;
-  return static_cast<int>(std::max(1u, std::min(cores, cap)));
+  static std::once_flag bigCoreAffinityOnce;
+  std::call_once(bigCoreAffinityOnce, [] {
+    if (ncnn::set_cpu_powersave(2) != 0) {
+      logLine("ncnn: big-core affinity unavailable; using the runtime CPU set");
+    }
+  });
+
+  int cores = ncnn::get_big_cpu_count();
+  if (cores <= 0) {
+    const unsigned int detected = std::thread::hardware_concurrency();
+    cores = static_cast<int>(detected == 0 ? 2u : detected);
+  }
+  const int cap = lowMemory ? 2 : 4;
+  const int selectedThreads = std::max(1, std::min(cores, cap));
+  ncnn::set_omp_num_threads(selectedThreads);
+  return selectedThreads;
 }
 
 // One place that turns a Spec into a loaded net, because the GPU check below has to open

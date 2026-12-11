@@ -450,6 +450,9 @@ class PreviewEngine {
     }
 
     private companion object {
-        const val MAX_EDGE = 1920
+        // A 1280 px long edge bounds realtime preview to a 720p-class frame (1280x720
+        // landscape, 720x1280 portrait). The NCNN face graphs already resize internally;
+        // this cap mainly avoids carrying full-resolution ARGB/BGR copies through scrubs.
+        const val MAX_EDGE = 1280
     }
 }

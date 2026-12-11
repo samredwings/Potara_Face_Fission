@@ -51,6 +51,13 @@
 
 # Changelog
 
+## 2026-12-12
+
+- Updated NCNN CPU scheduling to use NCNN's Android big-core affinity mask and detected big-core count, applying the non-thread-safe affinity switch once and retaining the bounded two-worker low-memory / four-worker normal caps. Existing FP16 packed/storage/arithmetic options and the existing `-O3` / static OpenMP native build remain unchanged.
+- Reduced the preview bitmap long-edge cap from 1920 px to 1280 px. The exact-frame BGR-to-ARGB conversion applies the cap while converting, limiting preview bitmap memory and downstream image-copy work to a 720p-class viewport without changing the full-resolution export pipeline.
+- Replaced separate target/result preview panes with one draggable before/after comparison surface. Both frames share one zoom transform; face and lip-reference overlays, face picking, target capture/change/remove, model download, progress, and save-preview actions remain available.
+- Added regression coverage for big-core CPU policy, preview scaling, and the unified comparison surface. Verification: 134/134 Python regressions; `:app:testDebugUnitTest`, `:app:lintDebug`, and `:app:compileReleaseKotlin` passed with QNN staging skipped because the proprietary QAIRT SDK is not available in this environment. The pinned NCNN revision built for Android ARM64 CPU/OpenMP, and the actual `FF_NCNN=ON` Potara native CMake target compiled and linked successfully. No physical-device performance benchmark or face-output quality test is claimed.
+
 ## 2026-12-08
 
 - Closed audit finding F-03: all 65 NativePipe JNI exports now execute behind a non-throwing native exception boundary. std::bad_alloc, standard exceptions, and unknown C++ exceptions are converted to a per-entrypoint lastError() diagnostic and the method's established failure result; no C++ exception can unwind through JNIEXPORT.

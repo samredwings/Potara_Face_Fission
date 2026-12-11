@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,10 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
@@ -184,6 +187,296 @@ class ZoomState {
         val moved = offset * (next / scale) + panChange
         scale = next
         offset = Offset(moved.x.coerceIn(-maxX, maxX), moved.y.coerceIn(-maxY, maxY))
+    }
+}
+
+/**
+ * One aligned before/after viewport. The original frame is the base image; the swapped
+ * frame is clipped to the left of a draggable divider. Both images and the face-selection
+ * outlines share exactly the same fit and zoom transform, while the divider remains fixed
+ * in the viewport so dragging it does not move the comparison boundary when zoomed.
+ */
+@Composable
+fun BeforeAfterSliderBox(
+    label: String,
+    original: Bitmap?,
+    swapped: Bitmap?,
+    height: Dp,
+    placeholder: String,
+    beforeLabel: String,
+    afterLabel: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    actionIcon: ImageVector? = null,
+    overlay: (@Composable BoxScope.() -> Unit)? = null,
+    zoom: ZoomState? = null,
+    faceBoxes: FloatArray? = null,
+    lipReferenceBoxes: List<FloatArray> = emptyList(),
+    onPickFace: ((Float, Float) -> Unit)? = null,
+    onPickMiss: (() -> Unit)? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    var splitRatio by remember { mutableStateOf(0.5f) }
+    val originalImage = remember(original) { original?.asImageBitmap() }
+    val swappedImage = remember(swapped) { swapped?.asImageBitmap() }
+    val activeZoom = zoom
+    val imageTransform = if (activeZoom != null) Modifier.graphicsLayer {
+        scaleX = activeZoom.scale
+        scaleY = activeZoom.scale
+        translationX = activeZoom.offset.x
+        translationY = activeZoom.offset.y
+    } else Modifier
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Caption(label, Modifier.weight(1f), singleLine = true)
+            Box(Modifier.height(40.dp), contentAlignment = Alignment.Center) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    content = trailing,
+                )
+            }
+        }
+
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+            val splitX = widthPx * splitRatio
+            val splitXDp = maxWidth * splitRatio
+
+            // Keep the gestures on the image stack, not the sibling handle: dragging the
+            // handle changes only the split, while a pinch or a zoomed one-finger pan moves
+            // both images and the selection outlines together.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (activeZoom != null && original != null) {
+                            Modifier
+                                .pointerInput(activeZoom) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false)
+                                        do {
+                                            val event = awaitPointerEvent()
+                                            val ownsGesture = event.changes.size > 1 || activeZoom.zoomed
+                                            if (ownsGesture) {
+                                                val z = event.calculateZoom()
+                                                val pan = event.calculatePan()
+                                                if (z != 1f || pan != Offset.Zero) {
+                                                    activeZoom.transform(
+                                                        z, pan, size.width.toFloat(), size.height.toFloat(),
+                                                    )
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            }
+                                        } while (event.changes.any { it.pressed })
+                                    }
+                                }
+                                .pointerInput(activeZoom, onClick, onPickFace, onPickMiss,
+                                              faceBoxes, original) {
+                                    detectTapGestures(
+                                        onDoubleTap = { activeZoom.reset() },
+                                        onTap = { tap ->
+                                            var picked = false
+                                            val boxes = faceBoxes
+                                            if (onPickFace != null && boxes != null && boxes.size >= 5) {
+                                                val bw = size.width.toFloat()
+                                                val bh = size.height.toFloat()
+                                                val iw = original.width.toFloat()
+                                                val ih = original.height.toFloat()
+                                                val ux = bw / 2f + (tap.x - bw / 2f -
+                                                    activeZoom.offset.x) / activeZoom.scale
+                                                val uy = bh / 2f + (tap.y - bh / 2f -
+                                                    activeZoom.offset.y) / activeZoom.scale
+                                                val fit = minOf(bw / iw, bh / ih)
+                                                val ix = (ux - (bw - iw * fit) / 2f) / fit
+                                                val iy = (uy - (bh - ih * fit) / 2f) / fit
+                                                for (i in 0 until boxes.size / 5) {
+                                                    val b = i * 5
+                                                    if (ix >= boxes[b] && ix <= boxes[b + 2] &&
+                                                        iy >= boxes[b + 1] && iy <= boxes[b + 3]) {
+                                                        onPickFace(ix, iy)
+                                                        picked = true
+                                                        break
+                                                    }
+                                                }
+                                            }
+                                            if (!picked) {
+                                                if (onPickFace != null && onPickMiss != null) onPickMiss()
+                                                else onClick?.invoke()
+                                            }
+                                        },
+                                    )
+                                }
+                        } else if (original == null && onClick != null) {
+                            Modifier.clickable(onClick = onClick)
+                        } else Modifier,
+                    ),
+            ) {
+                if (originalImage != null && original != null) {
+                    Image(
+                        originalImage,
+                        contentDescription = beforeLabel,
+                        modifier = Modifier.fillMaxSize().then(imageTransform),
+                        contentScale = ContentScale.Fit,
+                    )
+
+                    if (swappedImage != null) {
+                        // Clip in viewport coordinates outside the image's graphics layer.
+                        // The divider therefore stays fixed while both bitmaps are zoomed.
+                        Box(
+                            Modifier.fillMaxSize().drawWithContent {
+                                clipRect(right = splitX) { this@drawWithContent.drawContent() }
+                            },
+                        ) {
+                            Image(
+                                swappedImage,
+                                contentDescription = afterLabel,
+                                modifier = Modifier.fillMaxSize().then(imageTransform),
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
+                    }
+
+                    if ((faceBoxes != null && faceBoxes.size >= 5) || lipReferenceBoxes.isNotEmpty()) {
+                        Canvas(Modifier.fillMaxSize().then(imageTransform)) {
+                            val iw = original.width.toFloat()
+                            val ih = original.height.toFloat()
+                            if (iw > 0f && ih > 0f) {
+                                val fit = minOf(size.width / iw, size.height / ih)
+                                val ox = (size.width - iw * fit) / 2f
+                                val oy = (size.height - ih * fit) / 2f
+                                val stroke = 2.dp.toPx() / (activeZoom?.scale ?: 1f)
+                                val boxes = faceBoxes
+                                if (boxes != null) {
+                                    for (i in 0 until boxes.size / 5) {
+                                        val b = i * 5
+                                        drawRect(
+                                            color = FfRed,
+                                            topLeft = Offset(ox + boxes[b] * fit,
+                                                             oy + boxes[b + 1] * fit),
+                                            size = Size((boxes[b + 2] - boxes[b]) * fit,
+                                                        (boxes[b + 3] - boxes[b + 1]) * fit),
+                                            style = Stroke(width = stroke),
+                                        )
+                                    }
+                                }
+                                for (lip in lipReferenceBoxes) {
+                                    if (lip.size < 4) continue
+                                    drawRect(
+                                        color = Color(0xFF22C55E),
+                                        topLeft = Offset(ox + lip[0] * fit, oy + lip[1] * fit),
+                                        size = Size((lip[2] - lip[0]) * fit,
+                                                    (lip[3] - lip[1]) * fit),
+                                        style = Stroke(width = stroke * 2f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (swappedImage != null) {
+                        Text(
+                            afterLabel.uppercase(),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            modifier = Modifier.align(Alignment.TopStart)
+                                .padding(8.dp)
+                                .background(Color.Black.copy(alpha = 0.52f), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                        )
+                        Text(
+                            beforeLabel.uppercase(),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            modifier = Modifier.align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .background(Color.Black.copy(alpha = 0.52f), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                        )
+                        Box(
+                            Modifier.align(Alignment.CenterStart)
+                                .offset(x = splitXDp - 1.dp)
+                                .fillMaxHeight()
+                                .width(2.dp)
+                                .background(Color.White),
+                        )
+                    } else if (placeholder.isNotBlank()) {
+                        Text(
+                            placeholder,
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.align(Alignment.Center)
+                                .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                } else {
+                    Column(
+                        Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (actionIcon != null) {
+                            Icon(
+                                actionIcon, null, Modifier.size(40.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            placeholder,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 24.dp),
+                        )
+                    }
+                }
+            }
+
+            if (originalImage != null && swappedImage != null) {
+                val handleHalf = 18.dp
+                // Drag limits keep the handle centre inside the image box.
+                val handleX = splitXDp - handleHalf
+                Surface(
+                    modifier = Modifier
+                        .offset(x = handleX, y = maxHeight / 2f - handleHalf)
+                        .size(handleHalf * 2f)
+                        .pointerInput(widthPx) {
+                            detectHorizontalDragGestures { change, dragAmount ->
+                                change.consume()
+                                val margin = (handleHalf.toPx() / widthPx).coerceIn(0f, 0.49f)
+                                splitRatio = (splitRatio + dragAmount / widthPx)
+                                    .coerceIn(margin, 1f - margin)
+                            }
+                        },
+                    shape = CircleShape,
+                    color = Color.White,
+                    shadowElevation = 5.dp,
+                    contentColor = Color.Black,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("↔", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            overlay?.invoke(this)
+        }
     }
 }
 

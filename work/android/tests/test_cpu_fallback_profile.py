@@ -12,7 +12,10 @@ class CpuFallbackProfileTests(unittest.TestCase):
         source = CPP.read_text(encoding="utf-8")
         self.assertIn("cpuThreadCount(g_lowMem)", source)
         self.assertIn("std::thread::hardware_concurrency()", source)
-        self.assertIn("lowMemory ? 2u : 4u", source)
+        self.assertIn("lowMemory ? 2 : 4", source)
+        self.assertIn("ncnn::set_cpu_powersave(2)", source)
+        self.assertIn("ncnn::get_big_cpu_count()", source)
+        self.assertIn("ncnn::set_omp_num_threads(selectedThreads)", source)
 
     def test_low_memory_auto_profile_covers_six_gib_class_devices(self):
         source = MODEL_PATHS.read_text(encoding="utf-8")
