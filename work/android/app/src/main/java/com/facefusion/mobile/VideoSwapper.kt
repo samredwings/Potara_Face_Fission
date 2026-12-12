@@ -450,6 +450,7 @@ class VideoSwapper(
         var sawInputEOS = false
         var sawDecodeEOS = false
         var swapped = 0
+        var loggedFirstFrameStart = false
         // Zero the native counters so the line below is THIS run, not this run plus
         // every earlier one -- they accumulate for the life of the pipeline.
         NativePipe.resetStats()
@@ -521,6 +522,14 @@ class VideoSwapper(
                                   else NativePipe.resizeBgr(upright, uprightW, uprightH,
                                                             outW, outH)
                                       ?: error("resize to ${outW}x$outH failed")
+                        // The native call can be lengthy on CPU-only NCNN devices. Log
+                        // immediately BEFORE it, rather than waiting for onProgress after
+                        // the inference and encoder both finish; otherwise a slow first
+                        // frame looks exactly like a permanently stuck "Swapping…" run.
+                        if (!loggedFirstFrameStart) {
+                            onLog("first decoded frame ready (${outW}x$outH); native swap starting")
+                            loggedFirstFrameStart = true
+                        }
                         // `swapped` is the OUTPUT frame index: it counts frames written,
                         // so it already accounts for the ones decimation dropped.
                         val faces = NativePipe.processFrameAt(bgr, outW, outH,

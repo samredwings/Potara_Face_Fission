@@ -5,6 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SwapOptionsTest {
+    @Test fun largeNcnnCpuVideosDefaultTo1080pButNpuAndSmallClipsKeepSourceResolution() {
+        assertEquals(0, SwapOptions().outputMaxShortEdge)
+        assertEquals(1080, defaultVideoOutputMaxShortEdge(2156, ncnnBackend = true))
+        assertEquals(0, defaultVideoOutputMaxShortEdge(2156, ncnnBackend = false))
+        assertEquals(0, defaultVideoOutputMaxShortEdge(1080, ncnnBackend = true))
+        assertEquals(0, defaultVideoOutputMaxShortEdge(720, ncnnBackend = true))
+    }
+
     @Test fun defaultsStayWithinDocumentedRanges() {
         val options = SwapOptions()
         assertTrue(options.weight in 0f..1f)

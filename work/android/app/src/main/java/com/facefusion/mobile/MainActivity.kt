@@ -3509,8 +3509,11 @@ class MainActivity : ComponentActivity() {
                 // ⚠ The output choices belong to the clip that is going away. "24 fps" and
                 // "720p" were answers about ITS 30 fps and ITS 2160p; carrying them onto a
                 // new clip applies a decision nobody made about it. Reset, not remembered.
-                if (opts.outputFps != 0 || opts.outputMaxShortEdge != 0)
-                    applyOpts(opts.copy(outputFps = 0, outputMaxShortEdge = 0))
+                val defaultOutputEdge = defaultVideoOutputMaxShortEdge(
+                    minOf(l.width, l.height), ModelPaths.backend(this@MainActivity) == ModelPaths.NCNN_TIER)
+                if (opts.outputFps != 0 || opts.outputMaxShortEdge != defaultOutputEdge)
+                    applyOpts(opts.copy(outputFps = 0,
+                                        outputMaxShortEdge = defaultOutputEdge))
                 trimStartMs = 0f; trimEndMs = l.durationMs.toFloat()
                 targetAspect = if (l.width > 0 && l.height > 0)
                     l.width.toFloat() / l.height else 16f / 9f
@@ -4847,6 +4850,12 @@ class MainActivity : ComponentActivity() {
 
                     val out = File(outputDir(),
                         "swapped_${System.currentTimeMillis()}.mp4")
+                    BugReport.appendRunLog(applicationContext,
+                        "video config: cap ${if (opts.outputMaxShortEdge in 1 until minOf(targetW, targetH)) opts.outputMaxShortEdge.toString() + "p" else "source"}, " +
+                        "fps ${if (opts.outputFps > 0) opts.outputFps else inputFps}, " +
+                        "track period ${opts.trackPeriod}, low memory ${ModelPaths.lowMemoryOn(applicationContext)}")
+                    BugReport.appendRunLog(applicationContext,
+                        BugReport.memorySnapshot(applicationContext))
                     status = getString(R.string.status_swapping)
                     var lastPreview = 0L
                     // Once per RUN: previewIntervalMs reads SharedPreferences and can probe

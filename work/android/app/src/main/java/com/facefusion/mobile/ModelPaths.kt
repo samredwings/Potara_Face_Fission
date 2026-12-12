@@ -137,10 +137,15 @@ object ModelPaths {
         apply(ctx)
     }
 
+    /** The NCNN CPU model set needs a conservative working set on 8-GB-class phones too. */
+    internal fun shouldEnableAutoLowMemory(isLowRamDevice: Boolean, totalMemBytes: Long): Boolean =
+        isLowRamDevice || totalMemBytes < 8L * 1024 * 1024 * 1024
+
     /**
      * What "auto" means: Android classifies the device as low-RAM, or it reports under
-     * 6 GiB total. The cutoff catches the marketed "6 GB" class (reported as about
-     * 5.5 GiB), which otherwise leaves too little headroom for the ncnn CPU model set.
+     * 8 GiB total. Nominal 8 GB phones commonly report about 7.5 GiB to Android; with the
+     * NCNN FP32 swapper resident and no accelerator, the extra Winograd workspace and four
+     * CPU workers leave too little headroom for high-resolution video.
      */
     fun lowMemoryOn(ctx: Context): Boolean = when (lowMemory(ctx)) {
         "on" -> true
@@ -149,7 +154,7 @@ object ModelPaths {
             val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
             val mi = android.app.ActivityManager.MemoryInfo()
             am.getMemoryInfo(mi)
-            am.isLowRamDevice || mi.totalMem < 6L * 1024 * 1024 * 1024
+            shouldEnableAutoLowMemory(am.isLowRamDevice, mi.totalMem)
         }.getOrDefault(false)
     }
 

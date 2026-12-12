@@ -18,6 +18,13 @@ class ModelPathsTest {
         context.getSharedPreferences("ff_backend", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
+    @Test fun autoLowMemoryIncludesEightGigabyteClassDevices() {
+        val eightGbDeviceReportedBytes = (7.63 * 1024 * 1024 * 1024).toLong()
+        assertTrue(ModelPaths.shouldEnableAutoLowMemory(false, eightGbDeviceReportedBytes))
+        assertTrue(ModelPaths.shouldEnableAutoLowMemory(true, 12L * 1024 * 1024 * 1024))
+        assertEquals(false, ModelPaths.shouldEnableAutoLowMemory(false, 8L * 1024 * 1024 * 1024))
+    }
+
     @Test fun lowMemoryExplicitOverridesRoundTrip() {
         assertEquals("auto", ModelPaths.lowMemory(context))
         context.getSharedPreferences("ff_backend", Context.MODE_PRIVATE).edit().putString("low_memory", "on").commit()

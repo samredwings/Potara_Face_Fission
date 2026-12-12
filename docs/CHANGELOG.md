@@ -20,6 +20,11 @@
 
 ## 0.9.45 (versionCode 123)
 
+- Large video inputs on the NCNN CPU backend now default to a 1080p short edge before face detection and swapping, reducing CPU-side frame work and peak frame-buffer size on non-NPU devices. Qualcomm/QNN keeps source resolution; clips at or below 1080p keep their source dimensions on either backend.
+- NCNN automatic low-memory mode now covers devices reporting less than 8 GiB of RAM, including nominal 8 GB phones whose Android-reported total is around 7.5 GiB. The mode limits CPU workers and disables Winograd to trade speed for memory headroom.
+- Video run logs now record the effective output cap, FPS, tracking interval, low-memory selection and an entry marker immediately before the first native frame inference. This distinguishes decoder/initialization delays from a long first CPU inference.
+- Added regression tests for the large-video resolution default and the 8 GB-class NCNN low-memory threshold.
+
 - Fixed model export to shared storage: the Android folder picker returns a tree URI, while `DocumentsContract.createDocument()` requires the selected folder's document URI. Export now converts the URI before creating model files.
 - Export lists the destination once, avoids overwriting existing model backups, detects same-name size conflicts, verifies the copied byte count, and deletes a newly created partial destination after a failed copy so it can be retried.
 - Export feedback now includes copied bytes and the first concrete failure reason, including folder-provider access errors. Settings explains that app storage is the live inference location and shared export is a portable backup that can be restored with verified import.

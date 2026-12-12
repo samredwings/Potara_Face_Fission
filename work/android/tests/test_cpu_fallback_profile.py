@@ -17,10 +17,10 @@ class CpuFallbackProfileTests(unittest.TestCase):
         self.assertIn("ncnn::get_big_cpu_count()", source)
         self.assertIn("ncnn::set_omp_num_threads(selectedThreads)", source)
 
-    def test_low_memory_auto_profile_covers_six_gib_class_devices(self):
+    def test_low_memory_auto_profile_covers_eight_gib_class_devices(self):
         source = MODEL_PATHS.read_text(encoding="utf-8")
         self.assertIn("am.isLowRamDevice", source)
-        self.assertIn("6L * 1024 * 1024 * 1024", source)
+        self.assertIn("8L * 1024 * 1024 * 1024", source)
 
     def test_cpu_without_vulkan_stays_on_cpu_without_gpu_probe(self):
         source = CPP.read_text(encoding="utf-8")

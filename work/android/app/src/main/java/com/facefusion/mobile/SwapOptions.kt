@@ -2,6 +2,15 @@ package com.facefusion.mobile
 
 import android.content.Context
 
+internal const val DEFAULT_VIDEO_OUTPUT_SHORT_EDGE = 1080
+
+/** Bound large NCNN CPU video inputs without changing the QNN/NPU source-resolution path. */
+internal fun defaultVideoOutputMaxShortEdge(sourceShortEdge: Int, ncnnBackend: Boolean): Int {
+    require(sourceShortEdge >= 0) { "source short edge must not be negative" }
+    return if (ncnnBackend && sourceShortEdge > DEFAULT_VIDEO_OUTPUT_SHORT_EDGE)
+        DEFAULT_VIDEO_OUTPUT_SHORT_EDGE else 0
+}
+
 /**
  * The runtime knobs, with FaceFusion's own names, defaults and ranges.
  *
@@ -89,8 +98,9 @@ data class SwapOptions(
      *
      * ⚠ It is a real trade, not a free win: swap quality follows how many pixels THE FACE
      * has, not the frame. A face filling a quarter of the frame has plenty either way; a
-     * face far away in a 4K shot has half as many pixels at 1080p and will look worse.
-     * Hence 0 by default.
+     * face far away in a 4K shot has fewer pixels at 1080p and will look worse. The NCNN
+     * CPU path applies a 1080p cap to large clips by default; Qualcomm/QNN keeps source
+     * resolution. "Same as source" (0) remains an explicit option on either backend.
      */
     val outputMaxShortEdge: Int = 0,
 

@@ -40,7 +40,9 @@ has no inference backend. Stage the Android arm64 ncnn build before treating a C
 as ready. The ncnn CPU path uses a bounded worker count (up to two in low-memory mode),
 turns off Winograd in that mode, and skips Vulkan initialization when CPU is explicitly
 pinned. Automatic low-memory mode now covers Android low-RAM devices and devices reporting
-under 6 GiB total RAM.
+under 8 GiB total RAM, including nominal 8 GB devices that Android reports at roughly 7.5 GiB.
+Large NCNN CPU video inputs default to a 1080p short-edge cap before inference; QNN/NPU
+video keeps source resolution unless the user selects a lower output size.
 
 A prebuilt native library directory is suitable only for Kotlin/UI-only work where the
 native source and JNI interface are unchanged. This fork modifies the native pipeline;
