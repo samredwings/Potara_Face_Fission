@@ -1218,7 +1218,14 @@ bool Pipeline::setFaceSourceAt(const ffcv::Image& frame, float x, float y, int s
     float a = (f.box[2] - f.box[0]) * (f.box[3] - f.box[1]);
     if (a > bestArea) { bestArea = a; chosen = &f; }
   }
-  if (!chosen) { err_ = "no face at selected point"; return false; }
+  if (!chosen) {
+    // analyse() can return a partial face list when FAN/ArcFace inference fails. Preserve
+    // that concrete backend/model error instead of replacing it with a misleading detector
+    // miss; callers use this distinction to explain why a selected person could not be
+    // assigned. A genuine point miss still gets the specific selection message.
+    if (err_.empty()) err_ = "no face at selected point";
+    return false;
+  }
   if (outBox) std::memcpy(outBox, chosen->box, sizeof(float) * 4);
   // The caller keeps this to restore the choice onto the NEXT pipeline: a run inits a
   // fresh one, and an assignment that lived only in here would not survive pressing Swap.
