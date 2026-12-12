@@ -27,7 +27,9 @@ jobs:
           SYNC_WORKFLOW: .github/workflows/potara-one-time-sync.yml
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$BASE_COMMIT"
+          git merge-base --is-ancestor "$BASE_COMMIT" HEAD
+          unexpected="$(git diff --name-only "$BASE_COMMIT" HEAD | grep -v "^$SYNC_WORKFLOW$" || true)"
+          test -z "$unexpected"
           curl --fail --silent --show-error "$BUNDLE_URL" --output "$RUNNER_TEMP/potara.bundle"
           echo "$BUNDLE_SHA256  $RUNNER_TEMP/potara.bundle" | sha256sum --check -
           git fetch "$RUNNER_TEMP/potara.bundle" "$SOURCE_COMMIT"
