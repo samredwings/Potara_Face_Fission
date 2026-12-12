@@ -125,10 +125,9 @@ class CpuOnlyBuildTests(unittest.TestCase):
         self.assertIn('gradleProperty("ncnnOnly")', gradle)
         self.assertIn("val qnnDisabledBuild = cpuOnlyBuild || ncnnOnlyBuild", gradle)
         self.assertIn("onlyIf { !qnnDisabledBuild }", gradle)
-        self.assertIn('" -DFF_QNN=" + if (qnnDisabledBuild) "OFF" else "ON"', gradle) if False else None
         self.assertIn('"-DFF_QNN=" + if (qnnDisabledBuild) "OFF" else "ON"', gradle)
-        self.assertIn('if (qnnDisabledBuild) excludes += \\"libQnn*.so\\"', gradle)
-        self.assertIn('if (hasNcnn && ncnnVulkanEnabled && !cpuOnlyBuild) \\"ON\\" else \\"OFF\\"', gradle)
+        self.assertIn('if (qnnDisabledBuild) excludes += "libQnn*.so"', gradle)
+        self.assertIn('if (hasNcnn && ncnnVulkanEnabled && !cpuOnlyBuild) "ON" else "OFF"', gradle)
 
         self.assertIn("NCNN_VULKAN=ON", workflow)
         self.assertIn("NCNN_OPENMP=ON", workflow)
