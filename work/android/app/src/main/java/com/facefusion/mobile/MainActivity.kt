@@ -953,12 +953,20 @@ class MainActivity : ComponentActivity() {
         val cx = (box[0] + box[2]) / 2f
         val cy = (box[1] + box[3]) / 2f
         lifecycleScope.launch {
-            val identity = withContext(Dispatchers.Default) {
-                NativePipe.assignFaceAt(
-                    NativePipe.argbToBgr(px, soft.width, soft.height), soft.width, soft.height,
-                    cx, cy, if (keepOriginal) 0 else source, keepOriginal)
+            val (identity, nativeFailure) = withContext(Dispatchers.Default) {
+                val bgr = NativePipe.argbToBgr(px, soft.width, soft.height)
+                val result = NativePipe.assignFaceAt(
+                    bgr, soft.width, soft.height, cx, cy,
+                    if (keepOriginal) 0 else source, keepOriginal)
+                // Capture the native reason on the same worker immediately: a later JNI
+                // call may replace the shared lastError string. The UI's generic message
+                // alone conflates a detector miss with FAN/ArcFace/backend failures.
+                result to if (result.size == 512) "" else NativePipe.lastError()
             }
             if (identity.size != 512) {
+                val reason = nativeFailure.ifBlank { "native returned no face identity" }
+                appendLog("person ${person + 1} assignment failed at " +
+                    "(${cx.toInt()},${cy.toInt()}) in ${soft.width}x${soft.height}: $reason")
                 status = getString(R.string.swap_assign_failed, person + 1)
                 return@launch
             }
@@ -1808,11 +1816,15 @@ class MainActivity : ComponentActivity() {
                     // order from silently changing what Person 1/2 means.
                     if (swapAssignMode && showFaceBoxes && found != null &&
                         swapPersonSnapshotTarget != targetVersion) {
-                        swapPersonSnapshot = frame
-                        swapPersonBoxes = found.copyOf()
-                        swapPersonThumbs = found.asList().chunked(5).mapNotNull { b ->
-                            if (b.size < 4) null else cropPersonThumb(frame, b)
+                        val detections = found.asList().chunked(5).filter { it.size == 5 }
+                        val people = pairFaceBoxesWithThumbnails(detections) { box ->
+                            cropPersonThumb(frame, box)
                         }
+                        swapPersonSnapshot = frame
+                        // Both lists are derived from the SAME compacted entries. A failed
+                        // crop can no longer shift Person N onto a different detector box.
+                        swapPersonBoxes = people.flatMap { it.first }.toFloatArray()
+                        swapPersonThumbs = people.map { it.second }
                         swapPersonSnapshotTarget = targetVersion
                     }
                     faceBoxFrame = frame
