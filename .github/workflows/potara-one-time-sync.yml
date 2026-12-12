@@ -1,0 +1,35 @@
+name: Potara one-time source transfer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/potara-one-time-sync.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply-verified-commit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify and apply the audited main commit
+        env:
+          BUNDLE_URL: https://dppdqhsjvwi6-xudqwfkrsp.box.parallelsandbox.com/source.bundle
+          BUNDLE_SHA256: e3ff689cfef25bcb547b702c26d610095f7969b1e3f060773351a46baaacfb01
+          SOURCE_COMMIT: f656c0e2d14af42adea59a59d5ff224389d6da43
+          SYNC_WORKFLOW: .github/workflows/potara-one-time-sync.yml
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$BUNDLE_URL" --output "$RUNNER_TEMP/potara.bundle"
+          echo "$BUNDLE_SHA256  $RUNNER_TEMP/potara.bundle" | sha256sum --check -
+          git fetch "$RUNNER_TEMP/potara.bundle" "$SOURCE_COMMIT"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' cherry-pick "$SOURCE_COMMIT"
+          git rm "$SYNC_WORKFLOW"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --amend --no-edit
+          git push origin HEAD:main
