@@ -75,3 +75,21 @@ class ModelManifestSafetyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelDownloadCancellationSafetyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (Path(__file__).parents[1] /
+                      "app/src/main/java/com/facefusion/mobile/ModelDownload.kt").read_text(encoding="utf-8")
+
+    def test_cancel_disconnects_the_active_manifest_or_model_http_connection(self):
+        self.assertIn("activeConnection?.disconnect()", self.source)
+        manifest = self.source.split("fun manifestFor(", 1)[1].split("private fun readManifest", 1)[0]
+        self.assertIn("activeConnection = connection", manifest)
+        self.assertIn('if (cancelled) error("Cancelled")', manifest)
+        fetch = self.source.split("private fun fetch(", 1)[1].split("private fun validatePartialResponse", 1)[0]
+        self.assertIn("activeConnection = conn", fetch)
+        self.assertIn("if (cancelled) {", fetch)
+        self.assertIn('if (cancelled) return "Cancelled"', fetch)
+        self.assertIn("if (activeConnection === conn) activeConnection = null", fetch)

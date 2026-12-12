@@ -47,6 +47,7 @@ import com.facefusion.mobile.FaceDetectorCard
 import com.facefusion.mobile.FaceMaskerCard
 import com.facefusion.mobile.FaceSwapperCard
 import com.facefusion.mobile.BatchItem
+import com.facefusion.mobile.BfsHosted
 import com.facefusion.mobile.BatchState
 import com.facefusion.mobile.ModelDownload
 import com.facefusion.mobile.OptionSegments
@@ -324,7 +325,7 @@ fun SwapScreen(
     onDeleteOutput: () -> Unit,
     onSwap: () -> Unit,
     /** Run one still image through the explicitly hosted BFS route. */
-    onBfsSwap: () -> Unit = {},
+    onBfsSwap: (BfsHosted.Options) -> Unit = {},
     onCancel: () -> Unit,
     modelsMissing: Boolean,
     /** Why the models are missing when it is not simply "never downloaded". */
@@ -362,6 +363,13 @@ fun SwapScreen(
     var settingsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDeleteOutput by rememberSaveable { mutableStateOf(false) }
     var confirmBfsUpload by rememberSaveable { mutableStateOf(false) }
+    var bfsMode by rememberSaveable { mutableStateOf(BfsHosted.TURBO) }
+    var bfsResolution by rememberSaveable { mutableStateOf(BfsHosted.DEFAULT_RESOLUTION) }
+    var bfsSteps by rememberSaveable { mutableStateOf(BfsHosted.DEFAULT_TURBO_STEPS) }
+    var bfsLora by rememberSaveable { mutableStateOf(BfsHosted.DEFAULT_LORA_SCALE) }
+    var bfsSeed by rememberSaveable { mutableStateOf("0") }
+    var bfsRandomizeSeed by rememberSaveable { mutableStateOf(BfsHosted.DEFAULT_RANDOMIZE_SEED) }
+    var bfsPrompt by rememberSaveable { mutableStateOf(BfsHosted.DEFAULT_PROMPT) }
     // The primary action follows you down the page. It is the bottom of a long scroll,
     // and on a tall phone the top of that scroll is nowhere near it -- so when it is out
     // of view a copy sits above the tab bar instead. Only a copy: the real one keeps its
@@ -1240,11 +1248,99 @@ fun SwapScreen(
         if (confirmBfsUpload) AlertDialog(
             onDismissRequest = { confirmBfsUpload = false },
             title = { Text(stringResource(R.string.bfs_online_title)) },
-            text = { Text(stringResource(R.string.bfs_online_consent)) },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(stringResource(R.string.bfs_online_consent))
+                    HorizontalDivider()
+                    Text(stringResource(R.string.bfs_mode_label), style = MaterialTheme.typography.titleSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = bfsMode == BfsHosted.TURBO, onClick = {
+                            bfsMode = BfsHosted.TURBO
+                            bfsSteps = BfsHosted.DEFAULT_TURBO_STEPS
+                        })
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.bfs_turbo_mode_title))
+                            Text(stringResource(R.string.bfs_turbo_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = bfsMode == BfsHosted.BASE, onClick = {
+                            bfsMode = BfsHosted.BASE
+                            bfsSteps = BfsHosted.DEFAULT_BASE_STEPS
+                        })
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.bfs_base_mode_title))
+                            Text(stringResource(R.string.bfs_base_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text(stringResource(R.string.bfs_resolution_label), style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(1024, 1536, 2048).forEach { size ->
+                            FilterChip(
+                                selected = bfsResolution == size,
+                                onClick = { bfsResolution = size },
+                                label = { Text(when (size) { 1024 -> "1K"; 1536 -> "1.5K"; else -> "2K" }) },
+                            )
+                        }
+                    }
+                    Text(stringResource(R.string.bfs_steps_label, bfsSteps),
+                        style = MaterialTheme.typography.titleSmall)
+                    Slider(
+                        value = bfsSteps.toFloat(),
+                        onValueChange = { bfsSteps = it.roundToInt() },
+                        valueRange = 4f..(if (bfsMode == BfsHosted.TURBO) 8f else 50f),
+                        steps = if (bfsMode == BfsHosted.TURBO) 3 else 45,
+                    )
+                    Text(stringResource(R.string.bfs_lora_label, bfsLora),
+                        style = MaterialTheme.typography.titleSmall)
+                    Slider(value = bfsLora, onValueChange = { bfsLora = it },
+                        valueRange = 0f..1.5f, steps = 29)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = bfsRandomizeSeed,
+                            onCheckedChange = { bfsRandomizeSeed = it })
+                        Text(stringResource(R.string.bfs_randomize_seed))
+                    }
+                    OutlinedTextField(
+                        value = bfsSeed,
+                        onValueChange = { value ->
+                            if (value.length <= 10 && value.all(Char::isDigit)) bfsSeed = value
+                        },
+                        enabled = !bfsRandomizeSeed,
+                        label = { Text(stringResource(R.string.bfs_seed_label)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = bfsPrompt,
+                        onValueChange = { bfsPrompt = it.take(4096) },
+                        label = { Text(stringResource(R.string.bfs_prompt_label)) },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
+                    val seed = bfsSeed.toLongOrNull()?.coerceIn(0L, BfsHosted.MAX_SEED) ?: 0L
+                    val options = BfsHosted.Options(
+                        baseModel = bfsMode,
+                        resolution = bfsResolution,
+                        steps = bfsSteps,
+                        loraScale = bfsLora,
+                        seed = seed,
+                        randomizeSeed = bfsRandomizeSeed,
+                        prompt = bfsPrompt,
+                    )
                     confirmBfsUpload = false
-                    onBfsSwap()
+                    onBfsSwap(options)
                 }) { Text(stringResource(R.string.bfs_online_continue)) }
             },
             dismissButton = {

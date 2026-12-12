@@ -84,10 +84,12 @@ class LiveRecorder(
      * rather than something the caller can state in advance.
      */
     private fun ensure(w: Int, h: Int): Boolean {
+        val evenW = w and 1.inv()
+        val evenH = h and 1.inv()
         if (encoder != null) {
-            if (w == encW && h == encH) return true
+            if (evenW == encW && evenH == encH) return true
             failed = "frame size changed mid-recording (" + encW + "x" + encH +
-                     " -> " + w + "x" + h + ")"
+                     " -> " + evenW + "x" + evenH + ")"
             onLog("recorder: $failed")
             return false
         }
@@ -95,8 +97,8 @@ class LiveRecorder(
         return runCatching {
             // Even dimensions: a 4:2:0 chroma plane is half-size in both axes, and an odd
             // edge leaves the encoder rounding in a direction nothing here controls.
-            val ew = w and 1.inv()
-            val eh = h and 1.inv()
+            val ew = evenW
+            val eh = evenH
             val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, ew, eh)
             fmt.setInteger(MediaFormat.KEY_COLOR_FORMAT,
                            MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
@@ -113,7 +115,7 @@ class LiveRecorder(
             enc.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             enc.start()
             encoder = enc
-            encW = w; encH = h
+            encW = ew; encH = eh
             muxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             startNs = System.nanoTime()
             microphone?.start(startNs)
@@ -156,7 +158,9 @@ class LiveRecorder(
             // The layout, the fallback and the size clamp are in [queueBgrFrame], shared
             // with VideoSwapper. It rounds the height down to even itself, which is what
             // `eh` was doing here.
-            queueBgrFrame(enc, ix, bgr, w, h, ptsUs) { onLog("recorder: $it") }
+            queueBgrFrame(enc, ix, cropBgrToEven(bgr, w, h), encW, encH, ptsUs) {
+                onLog("recorder: $it")
+            }
             frames++
         }.onFailure {
             microphone?.close()

@@ -64,6 +64,8 @@ object BatchStatus {
  */
 class BatchService : Service() {
 
+    @Volatile private var notificationWorker: Thread? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -76,9 +78,12 @@ class BatchService : Service() {
         // Poll rather than observe: the state lives in an object the runner writes from a
         // worker thread, and a notification refreshed twice a second is cheaper than any
         // callback plumbing across a service boundary.
-        Thread({
-            while (BatchStatus.running) {
-                runCatching { Thread.sleep(500) }
+        notificationWorker = Thread({
+            while (BatchStatus.running && !Thread.currentThread().isInterrupted) {
+                try { Thread.sleep(500) } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
                 if (!BatchStatus.running) break
                 runCatching {
                     getSystemService(NotificationManager::class.java).notify(NOTIF_ID, build())
@@ -88,8 +93,20 @@ class BatchService : Service() {
             // owned it went away. All three mean the same thing here.
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf()
-        }, "batch-notify").start()
+        }, "batch-notify").also { it.start() }
         return START_NOT_STICKY
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        BatchStatus.cancelled = true
+        notificationWorker?.interrupt()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
+    override fun onDestroy() {
+        notificationWorker?.interrupt()
+        super.onDestroy()
     }
 
     private fun build(): Notification {

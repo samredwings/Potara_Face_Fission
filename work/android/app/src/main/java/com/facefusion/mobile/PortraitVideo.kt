@@ -51,7 +51,9 @@ class PortraitVideo(
             finally { it.release() }
         }
         var outW = w; var outH = h
-        fun aligned(v: Int, a: Int) = v / a * a
+        // The codec may advertise alignment 1, but its flexible 4:2:0 image/fallback
+        // still requires an even width and height.
+        fun aligned(v: Int, a: Int) = alignDownTo420(v, a)
         while (true) {
             val ew = aligned(outW, vcaps.widthAlignment); val eh = aligned(outH, vcaps.heightAlignment)
             val ok = ew >= vcaps.supportedWidths.lower && eh >= vcaps.supportedHeights.lower &&

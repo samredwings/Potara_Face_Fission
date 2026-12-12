@@ -23,6 +23,8 @@ import kotlin.concurrent.thread
  */
 class DownloadService : Service() {
 
+    @Volatile private var downloadWorker: Thread? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -50,7 +52,7 @@ class DownloadService : Service() {
             throw t
         }
 
-        thread(name = "model-download") {
+        downloadWorker = thread(name = "model-download") {
             // try/finally around the WHOLE run. Without it, anything `run` fails to catch
             // leaves the ongoing notification on screen for ever: ongoing notifications
             // cannot be swiped away, so the only way out is force-stopping the app.
@@ -72,6 +74,19 @@ class DownloadService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        ModelDownload.cancel()
+        downloadWorker?.interrupt()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
+    override fun onDestroy() {
+        ModelDownload.cancel()
+        downloadWorker?.interrupt()
+        super.onDestroy()
     }
 
     /**

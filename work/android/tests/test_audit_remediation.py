@@ -1,0 +1,167 @@
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CPP = ROOT / "app/src/main/cpp"
+JAVA = ROOT / "app/src/main/java/com/facefusion/mobile"
+UI = JAVA / "ui/SwapScreen.kt"
+
+
+def read(path):
+    return path.read_text(encoding="utf-8")
+
+
+class AuditRemediationTests(unittest.TestCase):
+    def test_host_native_buffer_layout_regressions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "ffjni_buffer_test"
+            subprocess.run([
+                "c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                "-I", str(CPP), str(ROOT / "tests/ffjni_buffer_test.cpp"),
+                "-o", str(binary),
+            ], check=True, capture_output=True, text=True)
+            subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+
+    def test_i420_conversion_rejects_odd_or_overflowing_dimensions_before_allocation(self):
+        source = read(CPP / "ffjni.cpp")
+        body = source.split("Java_com_facefusion_mobile_NativePipe_bgrToI420", 1)[1]
+        body = body.split("}  // extern", 1)[0]
+        self.assertIn("checkedI420ByteCount", body)
+        self.assertLess(body.index("checkedI420ByteCount"), body.index("std::vector<uint8_t> bgr"))
+        self.assertIn("checkBgrArray", body)
+
+    def test_all_video_encoder_paths_obey_even_yuv420_dimensions(self):
+        feed = read(JAVA / "EncoderFeed.kt")
+        self.assertIn("cropBgrToEven", feed)
+        self.assertIn("internal fun yuv420Alignment", feed)
+        self.assertIn("internal fun alignDownTo420", feed)
+        recorder = read(JAVA / "LiveRecorder.kt")
+        self.assertIn("queueBgrFrame(enc, ix, cropBgrToEven", recorder)
+        video = read(JAVA / "VideoSwapper.kt")
+        self.assertIn("encWidthAlignment = yuv420Alignment", video)
+        self.assertIn("alignDownTo420(o.first", video)
+        portrait = read(JAVA / "PortraitVideo.kt")
+        self.assertIn("alignDownTo420(v, a)", portrait)
+
+    def test_video_swapper_owns_all_media_resources_with_exception_safe_scope(self):
+        source = read(JAVA / "VideoSwapper.kt")
+        self.assertIn("MediaResourceScope", source)
+        self.assertIn("resources.close()", source)
+        self.assertRegex(source, r"finally\s*\{[^}]*resources\.close\(\)")
+        self.assertIn("NativePipe.setTrackPeriod(0)", source)
+        self.assertIn("muxer.stop()", source)
+
+    def test_audio_decoder_bounds_pcm_growth_and_releases_codec_on_failure(self):
+        source = read(JAVA / "AudioDecoder.kt")
+        self.assertRegex(source, r"MAX_PCM_BYTES\s*=\s*32\s*\*\s*1024\s*\*\s*1024")
+        self.assertIn("AudioDecodeBudget", source)
+        decode = source.split("fun decode(", 1)[1].split("private fun toShorts", 1)[0]
+        self.assertIn("ownedCodec?.release()", decode)
+        self.assertIn("extractor.setDataSource(path)", decode)
+        self.assertIn("codec.release()", decode)
+
+    def test_bfs_supports_both_official_modes_and_the_full_adjustment_contract(self):
+        source = read(JAVA / "BfsHosted.kt")
+        for value in (
+            '"Turbo · Viggle 6-step"', '"Base · Qwen-Image-2.1"',
+            'DEFAULT_TURBO_STEPS = 6', 'DEFAULT_BASE_STEPS = 30',
+            'DEFAULT_RESOLUTION = 1536', 'DEFAULT_LORA_SCALE = 1.0f',
+            'DEFAULT_RANDOMIZE_SEED = true', '"1024"', '"2048"',
+            'BFS_LORA_FILE = "bfs_head_v1.1_qwen_2.1.safetensors"',
+            'TURBO_LORA_FILE = "Qwen-Image-2.1-viggle-turbo-v0.2.1-6step-lora-r256.safetensors"',
+        ):
+            self.assertIn(value, source)
+        for value in ("options.baseModel", "options.resolution", "options.steps",
+                      "options.loraScale", "options.prompt"):
+            self.assertIn(value, source)
+        self.assertIn("onBfsSwap: (BfsHosted.Options)", read(UI))
+        self.assertIn("Quick / Turbo · Viggle 6-step",
+                      read(ROOT / "app/src/main/res/values/strings.xml"))
+        self.assertIn("Quality / Base · Qwen-Image-2.1",
+                      read(ROOT / "app/src/main/res/values/strings.xml"))
+
+    def test_bfs_checks_complete_live_choices_before_upload(self):
+        source = read(JAVA / "BfsHosted.kt")
+        self.assertIn("hasChoice(baseModelProps, BASE)", source)
+        for resolution in ("1024", "1536", "2048"):
+            self.assertIn(f'hasChoice(resolutionProps, "{resolution}")', source)
+        swap = source.split("suspend fun swap(", 1)[1].split("private fun verifyApiContract", 1)[0]
+        self.assertLess(swap.index("verifyApiContract(token, settings, isCancelled)"),
+                        swap.index("referenceFace.compress"))
+
+    def test_bfs_only_sends_personal_token_to_hub_metadata_not_public_space(self):
+        source = read(JAVA / "BfsHosted.kt")
+        open_fn = source.split("private fun open(path:", 1)[1].split(
+            "private fun HttpURLConnection.readResponse", 1)[0]
+        self.assertNotIn("Authorization", open_fn)
+        hub = source.split("private fun openHubRevision", 1)[1].split(
+            "private fun open(path:", 1)[0]
+        self.assertIn('setRequestProperty("Authorization", "Bearer $it")', hub)
+
+    def test_bfs_result_decode_checks_dimensions_before_pixel_allocation(self):
+        source = read(JAVA / "BfsHosted.kt")
+        self.assertIn("ResultImagePolicy.sampleSize", source)
+        self.assertIn("inJustDecodeBounds = true", source)
+        self.assertIn("inSampleSize = sample", source)
+        self.assertIn("MAX_RESULT_PIXELS = 16_000_000L", source)
+
+    def test_api_worker_queue_is_bounded_and_http_headers_have_absolute_deadline(self):
+        source = read(JAVA / "ApiServer.kt")
+        self.assertIn("ThreadPoolExecutor", source)
+        self.assertIn("ArrayBlockingQueue(MAX_QUEUED_CONNECTIONS)", source)
+        self.assertIn("HEADER_TIMEOUT_MS", source)
+        self.assertIn("headerDeadline", source)
+        self.assertIn("408", source)
+
+    def test_each_long_running_data_sync_service_handles_android_15_timeout(self):
+        for name in ("ApiService.kt", "DownloadService.kt", "BatchService.kt"):
+            source = read(JAVA / name)
+            self.assertIn("onTimeout(startId: Int, fgsType: Int)", source, name)
+        api_server = read(JAVA / "ApiServer.kt")
+        self.assertIn("fun requestStop()", api_server)
+
+    def test_native_jni_image_entrypoints_validate_dimensions_before_image_allocation(self):
+        source = read(CPP / "ffjni.cpp")
+        for symbol in ("assignFaceAt", "contentScore", "detectFaces", "setReferenceFaceAt",
+                       "addLipReferenceFaceAt", "resizeBgr", "rotateBgr"):
+            block = source.split("Java_com_facefusion_mobile_NativePipe_" + symbol, 1)[1]
+            block = block.split("JNIEXPORT", 1)[0]
+            self.assertIn("checkBgrArray", block, symbol)
+        yuv = source.split("Java_com_facefusion_mobile_NativePipe_yuvToBgr", 1)[1]
+        self.assertIn("checkedPlaneSpan", yuv)
+        live = source.split("Java_com_facefusion_mobile_NativePipe_liveFrame", 1)[1]
+        self.assertIn("checkedPlaneSpan", live)
+
+    def test_native_pipeline_checks_every_model_output_shape_before_indexing(self):
+        source = read(CPP / "ffpipe.cpp")
+        self.assertIn("requireOutputElements", source)
+        self.assertIn("requireOutputAtLeast", source)
+        for expected in ("8400 * 20", "68 * 64 * 64", "512", "3 * SS * SS", "3 * ES * ES"):
+            self.assertIn(expected, source)
+
+    def test_model_manifest_is_authenticated_against_an_app_pinned_digest(self):
+        source = read(JAVA / "ModelDownload.kt")
+        self.assertIn("EXPECTED_MANIFEST_SHA256", source)
+        self.assertIn("verifyManifestDigest", source)
+        self.assertIn("58bb02590be77a7f1ba6776674bf9e7c3d2d4d2a90441d44fea9a22138d757d9", source)
+
+    def test_release_build_minifies_and_does_not_ship_native_debug_symbols(self):
+        gradle = read(ROOT / "app/build.gradle.kts")
+        self.assertNotIn('keepDebugSymbols += "**/*.so"', gradle)
+        self.assertRegex(gradle, r"release\s*\{[^}]*isMinifyEnabled\s*=\s*true")
+        rules = ROOT / "app/proguard-rules.pro"
+        self.assertTrue(rules.exists())
+        self.assertIn("NativePipe", read(rules))
+
+    def test_live_architecture_docs_no_longer_claim_lan_api_is_unauthenticated(self):
+        architecture = read(ROOT.parent.parent / "docs/ARCHITECTURE.md")
+        self.assertIn("fresh 256-bit session token", architecture.lower())
+        self.assertIn("host is allow-listed", architecture.lower())
+        self.assertNotIn("there is no bearer authentication", architecture.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

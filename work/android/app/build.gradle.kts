@@ -557,7 +557,6 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            keepDebugSymbols += "**/*.so"
             if (cpuOnlyBuild) excludes += "libQnn*.so"
         }
     }
@@ -581,7 +580,14 @@ android {
             manifestPlaceholders["appLabel"] = "$appLabel Debug"
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            // Keep native symbols in the separate release symbol archive, not in the APK.
+            ndk { debugSymbolLevel = "FULL" }
             signingConfig = signingConfigs.findByName("release")
         }
     }

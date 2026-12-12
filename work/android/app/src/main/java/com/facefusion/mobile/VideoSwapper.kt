@@ -104,6 +104,12 @@ class VideoSwapper(
     private var encTrack = -1
 
     fun swap(inputPath: String, outputPath: String): Result<String> = runCatching {
+        val resources = MediaResourceScope()
+        var decoderStarted = false
+        var encoderStarted = false
+        var muxerStarted = false
+        var keepOutput = false
+        try {
         // Shadows the constructor property for the rest of this function: `voicePath` means
         // NOTHING when `lipSync` is off, but a caller that toggled Lip Sync off without also
         // clearing its own remembered voice file would otherwise still redirect the OUTPUT's
@@ -112,7 +118,9 @@ class VideoSwapper(
         // purpose (re-enabling Lip Sync should not force re-picking one). The invariant
         // belongs HERE, not in every caller: a voice with nothing to drive is not a voice.
         val voicePath = if (lipSync) voicePath else null
-        val extractor = MediaExtractor().apply { setDataSource(inputPath) }
+        val extractor = MediaExtractor()
+        resources.add(release = { extractor.release() })
+        extractor.setDataSource(inputPath)
         var videoTrack = -1
         var audioTrack = -1
         var format: MediaFormat? = null
@@ -131,13 +139,17 @@ class VideoSwapper(
         // (an audio file has no video track at all, so it cannot share `extractor`).
         var audioExtractor = extractor
         if (voicePath != null) {
-            val ve = MediaExtractor().apply { setDataSource(voicePath) }
+            val ve = MediaExtractor()
+            var ownVoiceExtractor = true
+            resources.add(release = { if (ownVoiceExtractor) ve.release() })
+            ve.setDataSource(voicePath)
             var vTrack = -1
             for (i in 0 until ve.trackCount) {
                 if (ve.getTrackFormat(i).getString(MediaFormat.KEY_MIME)
                         ?.startsWith("audio/") == true) { vTrack = i; break }
             }
-            if (vTrack >= 0) { audioTrack = vTrack; audioExtractor = ve } else ve.release()
+            if (vTrack >= 0) { audioTrack = vTrack; audioExtractor = ve }
+            else { ve.release(); ownVoiceExtractor = false }
         }
         // STORED dimensions. For a portrait clip these are landscape, with the upright
         // orientation carried separately as a rotation flag.
@@ -233,9 +245,14 @@ class VideoSwapper(
          * a multiple of 16 and this device's AVC encoder aligns width to 16. It is 2 on some
          * parts, and hardcoding either is how this breaks again on a different phone.
          */
+        // Hardware width/height alignment is not always even (some flexible encoders
+        // report 1). 4:2:0 chroma still needs both dimensions even, independently of
+        // the codec's capability alignment.
+        val encWidthAlignment = yuv420Alignment(vcaps.widthAlignment)
+        val encHeightAlignment = yuv420Alignment(vcaps.heightAlignment)
         fun encAt(o: Pair<Int, Int>): Pair<Int, Int> =
-            (o.first / vcaps.widthAlignment * vcaps.widthAlignment) to
-            (o.second / vcaps.heightAlignment * vcaps.heightAlignment)
+            alignDownTo420(o.first, encWidthAlignment) to
+            alignDownTo420(o.second, encHeightAlignment)
         // runCatching, not a bare call: areSizeAndRateSupported THROWS rather than answering
         // false once a dimension is outside the range it indexes by, which is exactly the
         // oversize case being asked about.
@@ -248,7 +265,7 @@ class VideoSwapper(
         val wanted = if (outputMaxShortEdge in 1 until shortEdge) outputMaxShortEdge
                      else shortEdge
         // One alignment step per try, so every iteration actually moves the aligned size.
-        val sizeStep = maxOf(vcaps.widthAlignment, vcaps.heightAlignment, 2)
+        val sizeStep = maxOf(encWidthAlignment, encHeightAlignment)
         var shortOut = wanted
         while (shortOut >= sizeStep && !takes(shortOut)) shortOut -= sizeStep
         if (shortOut < sizeStep)
@@ -308,12 +325,17 @@ class VideoSwapper(
         if (trimStartUs > 0) extractor.seekTo(trimStartUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
         val decoder = MediaCodec.createDecoderByType(vf.getString(MediaFormat.KEY_MIME)!!)
+        resources.add(release = { decoder.release() },
+                      stop = { if (decoderStarted) decoder.stop() })
         vf.setInteger(MediaFormat.KEY_COLOR_FORMAT,
             MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
         decoder.configure(vf, null, null, 0)
         decoder.start()
+        decoderStarted = true
 
         val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        resources.add(release = { encoder.release() },
+                      stop = { if (encoderStarted) encoder.stop() })
 
         // The encoder is sized to the UPRIGHT frame, so the output needs no orientation
         // hint of its own -- the rotation is baked into the pixels.
@@ -340,10 +362,9 @@ class VideoSwapper(
         runCatching {
             encoder.configure(encFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             encoder.start()
+            encoderStarted = true
         }.onFailure { e ->
             val name = runCatching { encoder.codecInfo.name }.getOrDefault("encoder")
-            encoder.release()
-            decoder.stop(); decoder.release()
             error(codecWhy(e, "$name refused ${encW}x$encH @ ${fps}fps, " +
                               "${bitrate / 1000} kbps"))
         }
@@ -354,6 +375,8 @@ class VideoSwapper(
         val runStartMs = System.currentTimeMillis()
 
         val muxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        resources.add(release = { muxer.release() },
+                      stop = { if (muxerStarted) muxer.stop() })
         var muxAudio = -1
         var muxing = false
         // A separate voice file has its OWN timeline, unrelated to the target's trim -- take
@@ -419,6 +442,7 @@ class VideoSwapper(
                 }
             }
             muxer.start()
+            muxerStarted = true
             v
         }
 
@@ -524,12 +548,6 @@ class VideoSwapper(
         // added, and an MP4 with no tracks is not a file anything can open. That is the one
         // case where there is genuinely nothing to keep.
         if (!muxing) {
-            decoder.stop(); decoder.release()
-            encoder.stop(); encoder.release()
-            extractor.release()
-            if (audioExtractor !== extractor) audioExtractor.release()
-            muxer.release()
-            File(outputPath).delete()
             error(if (cancelled) "cancelled before any frame was written" else "no frames encoded")
         }
 
@@ -587,12 +605,12 @@ class VideoSwapper(
             }
         }.onFailure { onLog("audio: copy-through failed (${it.javaClass.simpleName}), video kept") }
 
-        decoder.stop(); decoder.release()
-        encoder.stop(); encoder.release()
-        muxer.stop(); muxer.release()
-        extractor.release()
-        if (audioExtractor !== extractor) audioExtractor.release()
-        NativePipe.setTrackPeriod(0)
+        // Do not report a kept output until MP4 finalisation succeeds. The scope still
+        // releases the muxer, but a stop failure means the container is not trustworthy.
+        if (muxerStarted) {
+            muxer.stop()
+            muxerStarted = false
+        }
         onLog((if (cancelled) "partial: " else "") +
               "wrote ${File(outputPath).length() / 1024} KB, $swapped frames")
         // The headline number, spelled out rather than left to be divided out of the stage
@@ -603,7 +621,13 @@ class VideoSwapper(
                 .format(swapped * 1000.0 / elapsedMs, elapsedMs.toDouble() / swapped,
                         swapped, elapsedMs / 1000.0))
         NativePipe.stageMillis().takeIf { it.isNotEmpty() }?.let(onLog)
+        keepOutput = true
         outputPath
+        } finally {
+            resources.close()
+            runCatching { NativePipe.setTrackPeriod(0) }
+            if (!keepOutput) runCatching { File(outputPath).delete() }
+        }
     }
 
     /** One encoded AAC frame, held until the muxer has a track to take it. */

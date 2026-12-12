@@ -13,12 +13,14 @@ import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
@@ -194,7 +196,11 @@ class ApiServer(
     // Two threads, not one: a client that opens a connection and stalls would otherwise
     // hold the door shut for everyone. The NPU work behind them is serialised by PipeGuard
     // regardless, so this is about liveness, not parallelism.
-    private val workers = Executors.newFixedThreadPool(2)
+    private val workers = ThreadPoolExecutor(
+        2, 2, 0L, TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(MAX_QUEUED_CONNECTIONS),
+        ThreadPoolExecutor.AbortPolicy(),
+    )
 
     // ---- the warm pipeline, across requests
     //
@@ -232,19 +238,20 @@ class ApiServer(
         return s.localPort
     }
 
+    /** Non-blocking front half used by Android's foreground-service timeout callback. */
     @Synchronized
-    fun stop() {
+    fun requestStop() {
         running.set(false)
         runCatching { socket?.close() }
         socket = null
-
-        // shutdownNow interrupts queued and waiting work, but a blocking socket read is
-        // released by closing its socket. Close every accepted client before joining workers.
-        activeConnections.toList().forEach { connection ->
-            runCatching { connection.close() }
-        }
+        activeConnections.toList().forEach { connection -> runCatching { connection.close() } }
         activeConnections.clear()
         workers.shutdownNow()
+    }
+
+    @Synchronized
+    fun stop() {
+        requestStop()
         val workersStopped = try {
             workers.awaitTermination(WORKER_SHUTDOWN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         } catch (e: InterruptedException) {
@@ -322,7 +329,7 @@ class ApiServer(
         conn.soTimeout = READ_TIMEOUT_MS
         conn.use { c ->
             val out = c.getOutputStream()
-            val req = try { readRequest(BufferedInputStream(c.getInputStream())) } catch (e: ApiInsufficientStorage) {
+            val req = try { readRequest(BufferedInputStream(c.getInputStream()), c) } catch (e: ApiInsufficientStorage) {
                 respond(out, 507, "application/json", json("error" to e.message))
                 return
             } catch (e: ApiRequestRejected) {
@@ -379,11 +386,20 @@ class ApiServer(
     }
 
     /** Request line, headers, then exactly Content-Length bytes. No chunked encoding. */
-    private fun readRequest(input: BufferedInputStream): Request? {
+    private fun readRequest(input: BufferedInputStream, connection: Socket): Request? {
         val head = ByteArrayOutputStream()
         var state = 0
+        val headerDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEADER_TIMEOUT_MS)
         while (state < 4) {
-            val b = input.read()
+            val remainingNanos = headerDeadline - System.nanoTime()
+            if (remainingNanos <= 0L) throw ApiRequestRejected(408, "request headers timed out")
+            connection.soTimeout = minOf(
+                READ_TIMEOUT_MS,
+                TimeUnit.NANOSECONDS.toMillis(remainingNanos).coerceAtLeast(1L).toInt(),
+            )
+            val b = try { input.read() } catch (_: SocketTimeoutException) {
+                throw ApiRequestRejected(408, "request headers timed out")
+            }
             if (b < 0) return null
             head.write(b)
             state = when {
@@ -393,6 +409,7 @@ class ApiServer(
             }
             if (head.size() > 64 * 1024) return null
         }
+        connection.soTimeout = READ_TIMEOUT_MS
         val lines = head.toString("UTF-8").split("\r\n").filter { it.isNotEmpty() }
         if (lines.isEmpty()) return null
         val target = parseApiRequestTarget(lines[0])
@@ -847,6 +864,8 @@ class ApiServer(
 
         /** Long enough for a big upload over USB, short enough to reap a dead client. */
         const val READ_TIMEOUT_MS = 120_000
+        const val HEADER_TIMEOUT_MS = 10_000L
+        const val MAX_QUEUED_CONNECTIONS = 8
 
         /** A brief wait, so a request arriving during a preview refresh does not bounce. */
         const val ACQUIRE_WAIT_MS = 15_000L
@@ -932,6 +951,7 @@ internal fun apiHttpReasonPhrase(code: Int): String = when (code) {
     404 -> "Not Found"
     405 -> "Method Not Allowed"
     409 -> "Conflict"
+    408 -> "Request Timeout"
     413 -> "Payload Too Large"
     422 -> "Unprocessable Content"
     500 -> "Internal Server Error"

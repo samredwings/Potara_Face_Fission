@@ -4703,8 +4703,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Explicit still-image hosted BFS route. Native Hyperswap remains untouched. */
-    private fun runBfsHosted() {
-        val faceUri = sourceUri ?: return
+    private fun runBfsHosted(options: BfsHosted.Options) {
+        val referenceFace = sourceThumb ?: return
         val photo = targetImage ?: return
         cancelRequested = false
         busy = true
@@ -4731,16 +4731,17 @@ class MainActivity : ComponentActivity() {
             }
             val result = runCatching {
                 BfsHosted.swap(
-                    contentResolver = contentResolver,
-                    referenceUri = faceUri,
+                    referenceFace = referenceFace,
                     target = photo,
                     workDir = cacheDir,
                     hfToken = hfToken,
+                    options = options,
                     onStatus = { status = it },
                     isCancelled = { cancelRequested },
                 )
             }
-            result.onSuccess { image ->
+            result.onSuccess { hosted ->
+                val image = hosted.bitmap
                 preview = image
                 // A hosted result is a bitmap, not a warm local NCNN pipeline. Keep this
                 // false so face-box detection and later local preview code cannot assume
@@ -4748,8 +4749,9 @@ class MainActivity : ComponentActivity() {
                 previewWarm = false
                 bfsResultReady = true
                 progress = 1f
-                status = "BFS complete. Review the result, then Save."
-                appendLog("BFS hosted inference completed (${image.width}x${image.height})")
+                status = "BFS complete. Seed ${hosted.seedUsed}. Review the result, then Save."
+                appendLog("BFS hosted inference completed (${image.width}x${image.height}); " +
+                          "seed=${hosted.seedUsed}")
             }.onFailure { error ->
                 if (error.message == "cancelled")
                     status = "Stopped waiting on this device. The hosted GPU job may continue."

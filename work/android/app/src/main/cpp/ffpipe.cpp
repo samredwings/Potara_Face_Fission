@@ -95,6 +95,38 @@ constexpr int kEnhSize = 256;
  * input produces application-quality values. Applying output thresholds here could reject
  * a tier that works on real input.
  */
+bool requireOutputAtLeast(const std::vector<std::vector<float>>& outputs,
+                          size_t minimum, const char* operation,
+                          std::string* why) {
+  if (outputs.size() != 1 || outputs[0].size() < minimum) {
+    if (why) {
+      *why = std::string(operation) + ": expected at least " +
+             std::to_string(minimum) + " elements in one output tensor, received " +
+             (outputs.empty() ? std::string("no output") :
+              std::to_string(outputs[0].size()) + " elements in " +
+              std::to_string(outputs.size()) + " tensor(s)");
+    }
+    return false;
+  }
+  return true;
+}
+
+bool requireOutputElements(const std::vector<std::vector<float>>& outputs,
+                           size_t expected, const char* operation,
+                           std::string* why) {
+  if (outputs.size() != 1 || outputs[0].size() != expected) {
+    if (why) {
+      *why = std::string(operation) + ": expected one output tensor with " +
+             std::to_string(expected) + " elements, received " +
+             (outputs.empty() ? std::string("no output") :
+              std::to_string(outputs[0].size()) + " elements in " +
+              std::to_string(outputs.size()) + " tensor(s)");
+    }
+    return false;
+  }
+  return true;
+}
+
 bool probeExecutes(ffnn::Handle h, std::string* why) {
   std::vector<std::string> names = ffnn::inputNames(h);
   std::vector<std::vector<int>> shapes = ffnn::inputShapes(h);
@@ -690,6 +722,7 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
     err_ = std::string("detector: ") + ffnn::lastError();
     return faces;
   }
+  if (!requireOutputElements(out, 8400 * 20, "detector output", &err_)) return faces;
   msDetect += nowMs() - t0;
 
   if (ffdebug()) {
@@ -781,7 +814,8 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
     float lm68_5[136];
     if (p_->n.fan685) {
       std::vector<std::vector<float>> o5;
-      if (ffnn::execute(p_->n.fan685, {"input"}, {f.landmark5}, o5) && o5[0].size() >= 136)
+      if (ffnn::execute(p_->n.fan685, {"input"}, {f.landmark5}, o5) &&
+          o5.size() == 1 && o5[0].size() >= 136)
         std::memcpy(lm68_5, o5[0].data(), sizeof(lm68_5));
       else
         std::memset(lm68_5, 0, sizeof(lm68_5));
@@ -831,6 +865,7 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
       err_ = std::string("landmarker: ") + ffnn::lastError();
       return faces;
     }
+    if (!requireOutputElements(hm, 68 * 64 * 64, "landmarker output", &err_)) return faces;
     msLandmark += nowMs() - t0;
 
     t0 = nowMs();
@@ -919,6 +954,7 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
         err_ = std::string("recogniser: ") + ffnn::lastError();
         return faces;
       }
+      if (!requireOutputElements(emb, 512, "recogniser output", &err_)) return faces;
       msRecognise += nowMs() - t0;
 
       std::memcpy(f.embedding, emb[0].data(), sizeof(f.embedding));
@@ -1805,11 +1841,12 @@ bool Pipeline::syncLip(ffcv::Image& frame, const std::vector<Face>& faces,
       // port inventing a value, not matching upstream's own default.
       float lipWeight = cfg.lipSyncWeight;
       if (!ffnn::execute(p_->n.lip, {"source", "target", "weight"},
-                         {melWindow, in.data(), &lipWeight}, out) ||
-          out.empty() || out[0].size() < (size_t)3 * MS * MS) {
+                         {melWindow, in.data(), &lipWeight}, out)) {
         err_ = std::string("lip syncer: ") + ffnn::lastError();
         return false;
       }
+      if (!requireOutputAtLeast(out, (size_t)3 * MS * MS, "lip syncer output", &err_))
+        return false;
       msLipSync += nowMs() - t0;
 
       t0 = nowMs();
@@ -1964,6 +2001,7 @@ bool Pipeline::swapAll(ffcv::Image& frame, const std::vector<Face>& faces) {
         err_ = std::string("swapper: ") + ffnn::lastError();
         return false;
       }
+      if (!requireOutputElements(so, 3 * SS * SS, "swapper output", &err_)) return false;
       msSwap += nowMs() - t0;
 
       t0 = nowMs();
@@ -2059,6 +2097,7 @@ bool Pipeline::enhance(ffcv::Image& frame, const std::vector<Face>& faces) {
         err_ = std::string("enhancer: ") + ffnn::lastError();
         return false;
       }
+      if (!requireOutputElements(eo, 3 * ES * ES, "enhancer output", &err_)) return false;
       msEnhance += nowMs() - t0;
 
       t0 = nowMs();

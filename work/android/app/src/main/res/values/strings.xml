@@ -655,4 +655,18 @@ Turning it off runs your own Swap settings instead. This is experimental: the en
     <string name="bfs_online_continue">Upload and run</string>
     <string name="bfs_online_cancel">Cancel</string>
     <string name="bfs_download_local_models">Download on-device models</string>
+
+    <!-- Hosted BFS generation controls; defaults match the pinned Hugging Face Space. -->
+    <string name="bfs_mode_label">Generation mode</string>
+    <string name="bfs_turbo_desc">Fast generation with the Viggle 6-step adapter (4–8 steps).</string>
+    <string name="bfs_base_desc">Quality mode without the Turbo adapter (4–50 steps; default 30).</string>
+    <string name="bfs_resolution_label">Output resolution</string>
+    <string name="bfs_steps_label">Inference steps: %1$d</string>
+    <string name="bfs_lora_label">BFS LoRA strength: %1$.2f</string>
+    <string name="bfs_randomize_seed">Randomize seed</string>
+    <string name="bfs_seed_label">Seed</string>
+    <string name="bfs_prompt_label">Prompt</string>
+
+    <string name="bfs_turbo_mode_title">Quick / Turbo · Viggle 6-step</string>
+    <string name="bfs_base_mode_title">Quality / Base · Qwen-Image-2.1</string>
 </resources>

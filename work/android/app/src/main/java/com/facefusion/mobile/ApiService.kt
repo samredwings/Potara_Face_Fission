@@ -84,6 +84,19 @@ class ApiService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        val owned = server
+        server = null
+        authToken = null
+        running = false
+        owned?.requestStop()
+        owned?.let { stopping ->
+            Thread({ stopping.stop() }, "ffapi-timeout-stop").apply { isDaemon = true; start() }
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
     override fun onDestroy() {
         shutdown()
         super.onDestroy()

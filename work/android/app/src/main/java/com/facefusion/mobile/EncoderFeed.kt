@@ -73,3 +73,41 @@ internal fun queueBgrFrame(
     buf.put(i420)
     enc.queueInputBuffer(ix, 0, i420.size, ptsUs.coerceAtLeast(0), 0)
 }
+
+
+/** Smallest positive dimension alignment accepted by both the codec and 4:2:0 chroma. */
+internal fun yuv420Alignment(codecAlignment: Int): Int {
+    require(codecAlignment > 0) { "encoder reported an invalid dimension alignment" }
+    if (codecAlignment % 2 == 0) return codecAlignment
+    require(codecAlignment <= Int.MAX_VALUE / 2) { "encoder dimension alignment is too large" }
+    return codecAlignment * 2
+}
+
+/** Align a dimension down to a hardware alignment that is also safe for planar 4:2:0. */
+internal fun alignDownTo420(value: Int, codecAlignment: Int): Int {
+    require(value > 0) { "frame dimension must be positive" }
+    val alignment = yuv420Alignment(codecAlignment)
+    return value / alignment * alignment
+}
+
+/** Drop the incomplete bottom/right edge before feeding a 4:2:0 encoder. */
+internal fun cropBgrToEven(src: ByteArray, width: Int, height: Int): ByteArray {
+    require(width > 0 && height > 0) { "frame dimensions must be positive" }
+    val pixels = width.toLong() * height.toLong()
+    require(pixels <= Int.MAX_VALUE.toLong() / 3L) {
+        "BGR frame exceeds supported byte-array dimensions"
+    }
+    val expected = pixels * 3L
+    require(src.size.toLong() == expected) {
+        "BGR buffer length does not match ${width}x$height"
+    }
+    val evenWidth = width and 1.inv()
+    val evenHeight = height and 1.inv()
+    require(evenWidth > 0 && evenHeight > 0) { "4:2:0 encoder frame must be at least 2x2" }
+    if (evenWidth == width && evenHeight == height) return src
+    val out = ByteArray(evenWidth * evenHeight * 3)
+    for (y in 0 until evenHeight) {
+        System.arraycopy(src, y * width * 3, out, y * evenWidth * 3, evenWidth * 3)
+    }
+    return out
+}

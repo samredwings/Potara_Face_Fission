@@ -47,3 +47,19 @@ The LAN API uses cleartext HTTP, not TLS. The token protects against unauthentic
 network peers but does not protect it from an observer who can read traffic on the
 same network. Enable LAN mode only on a trusted network and stop the service when
 finished.
+
+## Request limits and connection handling
+
+The phone accepts two active request workers and keeps at most eight additional
+connections queued. Further concurrent connections are closed rather than being
+allowed to grow an unbounded work queue. HTTP request headers have a 10-second
+absolute deadline (a client cannot keep a worker alive indefinitely by sending one
+byte periodically); a header timeout returns `408 Request Timeout`. After valid
+headers, the body read uses the documented 120-second socket timeout.
+
+`POST /source` and `POST /swap` accept raw encoded image bodies up to 64 MiB, then
+check decoded image dimensions in the ImageDecoder header callback before bitmap
+allocation. Frames above the 16-megapixel decoded budget are rejected with HTTP 413.
+`POST /swap_video` streams up to 256 MiB to a unique app-private temporary file
+without holding the whole upload in heap memory; insufficient disk headroom returns
+HTTP 507.

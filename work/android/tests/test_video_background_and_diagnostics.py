@@ -53,6 +53,6 @@ class VideoBackgroundAndDiagnosticsTests(unittest.TestCase):
 
     def test_bfs_busy_refusal_records_the_pipeline_owner(self):
         source = MAIN.read_text(encoding="utf-8")
-        body = source.split("private fun runBfsHosted() {", 1)[1].split("\n    private fun runSwap()", 1)[0]
+        body = source.split("private fun runBfsHosted(options: BfsHosted.Options)", 1)[1].split("\n    private fun runSwap()", 1)[0]
         self.assertIn("PipeGuard.holder", body)
         self.assertIn("holder=", body)

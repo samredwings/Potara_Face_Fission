@@ -4,13 +4,14 @@
 
 | Layer | Current result | Coverage |
 |---|---:|---|
-| Python regression suite | 52/52 | Source contracts, API framing/security, model/resource invariants, hosted BFS checks |
-| Kotlin/Robolectric | 14/14 | UI/service and parser-facing behavior |
-| Android lint | 0 errors, 69 warnings | Full lintDebug; warnings remain visible |
-| CPU-only Debug APK | Built | Native CMake + packaging |
-| CPU-only unsigned Release APK | Built | Release compile/package/lint-vital; no production keystore |
-| CI Gradle command | Passed locally | testDebugUnitTest, lintDebug, compileReleaseKotlin, excluding QNN stage |
-| Hosted GitHub Actions | v4 rerun pending | Initial v3 run failed because Google removed legacy SDK tools package |
+| Python regression suite | **154/154** | Source contracts, API framing/security, manifest integrity, hosted BFS, JNI/media lifecycle and CPU-build checks |
+| Kotlin/Robolectric | **68/68** | 16 JUnit/Robolectric suites including BFS mode/payload, audio bounds, even-frame crop, media resource cleanup and manifest pinning |
+| Android lint | **0 errors, 73 warnings** | `:app:lintDebug`; warnings remain visible and are not reported as zero |
+| Debug/Release Kotlin compile | **Passed** | `:app:compileDebugKotlin :app:compileReleaseKotlin -x qnnStage` |
+| Release R8/resource shrinking | **Passed** | `:app:minifyReleaseWithR8 :app:shrinkReleaseRes -x qnnStage`; this is not a complete backend-enabled APK assembly |
+| Android ARM64 native CMake compile | **Passed** | NDK 27.2.12479018, `FF_COMPILE_ONLY=ON`, explicit QNN/NCNN stubs; JNI and full shared pipeline sources compile/link |
+| Host native buffer regression | **Passed** | `ffjni_buffer_test.cpp`: I420 parity/size, YUV plane stride/capacity, and 64M-pixel boundary |
+| Hosted GitHub Actions | See latest commit check status | Workflow runs Python, ARM64 JNI compile-only, Robolectric, lint and Release Kotlin compile |
 
 ## Verified emulator smoke
 

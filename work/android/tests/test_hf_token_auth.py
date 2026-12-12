@@ -14,15 +14,18 @@ class HuggingFaceTokenAuthTests(unittest.TestCase):
         self.assertIn('GCMParameterSpec(128', source)
         self.assertNotIn('putString("token", token)', source)
 
-    def test_bfs_attaches_optional_bearer_token_to_all_hugging_face_requests(self):
+    def test_optional_bearer_token_is_sent_only_to_hub_revision_metadata(self):
         source = (JAVA / "BfsHosted.kt").read_text(encoding="utf-8")
         self.assertIn('setRequestProperty("Authorization", "Bearer $it")', source)
         self.assertIn("hfToken: String?", source)
         self.assertIn("openHubRevision(token)", source)
-        self.assertIn("open(\"/gradio_api/upload\", \"POST\", token)", source)
-        self.assertIn("open(\"/gradio_api/call/face_swap\", \"POST\", token)", source)
-        self.assertIn("authentication required: check the saved HF token", source)
-        self.assertIn("does not have access to this Space", source)
+        hub = source.split("private fun openHubRevision", 1)[1].split("private fun open(path:", 1)[0]
+        public_space = source.split("private fun open(path:", 1)[1].split("private fun HttpURLConnection.readResponse", 1)[0]
+        self.assertIn('setRequestProperty("Authorization", "Bearer $it")', hub)
+        self.assertNotIn("Authorization", public_space)
+        self.assertIn('open(\"/gradio_api/upload\", \"POST\")', source)
+        self.assertIn('open(\"/gradio_api/call/face_swap\", \"POST\")', source)
+        self.assertIn("the saved token is only used for Hub metadata", source)
 
     def test_settings_can_save_and_remove_a_masked_hf_token(self):
         settings = (JAVA / "ui/SettingsScreen.kt").read_text(encoding="utf-8")

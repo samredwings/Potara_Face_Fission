@@ -564,4 +564,18 @@
     <string name="status_cannot_read_driver">無法讀取驅動影片：%1$s</string>
     <string name="status_running">正在執行…</string>
     <string name="gate_subject_driver_video">驅動影片</string>
+
+    <!-- Hosted BFS generation controls; defaults match the pinned Hugging Face Space. -->
+    <string name="bfs_mode_label">生成模式</string>
+    <string name="bfs_turbo_desc">使用 Viggle 6 步適配器快速生成（4–8 步）。</string>
+    <string name="bfs_base_desc">不使用 Turbo 適配器的高品質模式（4–50 步，預設 30）。</string>
+    <string name="bfs_resolution_label">輸出解析度</string>
+    <string name="bfs_steps_label">推論步數：%1$d</string>
+    <string name="bfs_lora_label">BFS LoRA 強度：%1$.2f</string>
+    <string name="bfs_randomize_seed">隨機種子</string>
+    <string name="bfs_seed_label">種子</string>
+    <string name="bfs_prompt_label">提示詞</string>
+
+    <string name="bfs_turbo_mode_title">快速 / Turbo · Viggle 6 步</string>
+    <string name="bfs_base_mode_title">高品質 / Base · Qwen-Image-2.1</string>
 </resources>

@@ -48,6 +48,10 @@ object ModelDownload {
      * ⚠ Never create a new repo at the old name; the redirect is the compatibility story.
      */
     const val REPO = "AbrahamPJ/facefusion-mobile-models"
+    // Independent APK pin for the metadata that selects every downloadable model. Update
+    // this only after reviewing the model inventory/licences and shipping a new app build.
+    internal const val EXPECTED_MANIFEST_SHA256 =
+        "58bb02590be77a7f1ba6776674bf9e7c3d2d4d2a90441d44fea9a22138d757d9"
     private const val MAX_MANIFEST_BYTES = 4L * 1024L * 1024L
     private val CONTENT_RANGE_PATTERN = Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)")
 
@@ -108,8 +112,12 @@ object ModelDownload {
         get() = if (totalBytes > 0) (doneBytes.toDouble() / totalBytes).toFloat() else 0f
 
     @Volatile private var cancelled = false
+    @Volatile private var activeConnection: HttpURLConnection? = null
 
-    fun cancel() { cancelled = true }
+    fun cancel() {
+        cancelled = true
+        activeConnection?.disconnect()
+    }
 
     /**
      * Claim the single download slot before the service creates its worker thread.
@@ -172,12 +180,18 @@ object ModelDownload {
             readTimeout = 60_000
             requestMethod = "GET"
         }
+        activeConnection = connection
         val root = try {
+            if (cancelled) error("Cancelled")
             val code = connection.responseCode
             if (code != HttpURLConnection.HTTP_OK)
                 error("HTTP $code for manifest.json")
             JSONObject(readManifest(connection.inputStream))
+        } catch (t: Throwable) {
+            if (cancelled) error("Cancelled")
+            throw t
         } finally {
+            if (activeConnection === connection) activeConnection = null
             connection.disconnect()
         }
         val tiers = root.optJSONObject("tiers") ?: JSONObject()
@@ -224,7 +238,17 @@ object ModelDownload {
                 output.write(buffer, 0, count)
             }
         }
-        return String(output.toByteArray(), Charsets.UTF_8)
+        val bytes = output.toByteArray()
+        verifyManifestDigest(bytes)
+        return String(bytes, Charsets.UTF_8)
+    }
+
+    internal fun verifyManifestDigest(bytes: ByteArray) {
+        val actual = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        require(actual.equals(EXPECTED_MANIFEST_SHA256, ignoreCase = true)) {
+            "manifest.json SHA-256 does not match this app's reviewed model inventory"
+        }
     }
 
     /**
@@ -298,7 +322,8 @@ object ModelDownload {
             val (tier, published) = try {
                 manifestFor(chain)
             } catch (e: Exception) {
-                return fail("Could not read the model list: ${e.message}")
+                return fail(if (cancelled) "Cancelled" else
+                    "Could not read the model list: ${e.message}")
             }
             if (cancelled) return fail("Cancelled")
 
@@ -405,6 +430,11 @@ object ModelDownload {
                 readTimeout = 60_000
                 if (from > 0) setRequestProperty("Range", "bytes=$from-")
             }
+            activeConnection = conn
+            if (cancelled) {
+                conn.disconnect()
+                return "Cancelled"
+            }
             val code = conn.responseCode
             when (code) {
                 HttpURLConnection.HTTP_PARTIAL -> {
@@ -455,9 +485,12 @@ object ModelDownload {
             if (cancelled) return "Cancelled"
             return verifyAndCommit(part, dest, e)
         } catch (t: Throwable) {
-            // The .part is KEPT: it is exactly what a resume needs.
+            // Cancellation disconnects the active socket to unblock reads, but the verified
+            // prefix remains resumable. Report cancellation rather than a network failure.
+            if (cancelled) return "Cancelled"
             return "${e.name}: ${t.message ?: t.toString()}"
         } finally {
+            if (activeConnection === conn) activeConnection = null
             conn?.disconnect()
         }
     }

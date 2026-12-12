@@ -1,3 +1,9 @@
+## 2026-12-12 — audit remediation status
+
+The December 12 source audit findings have now been addressed in the current worktree: native I420/plane/JNI dimensions and model-output bounds; exception-safe VideoSwapper media ownership; PCM memory/duration budget; bounded API request workers/header deadline; Android 15 dataSync timeout cancellation; APK-pinned model-manifest digest; hosted BFS mode/payload/image parity; and release R8/native-symbol settings. The official BFS integration now exposes Turbo and Base, all supported resolution/steps/LoRA/seed/prompt controls and records the actual seed returned by the Space. The ordinary video, live recorder and photo-video encoder paths all enforce even 4:2:0 dimensions.
+
+Latest validation is recorded in `CHANGELOG.md` and `TESTING_STRATEGY.md`: Python/Robolectric tests, lint, Release Kotlin compile, R8/resource shrink, ARM64 native compile-only and native buffer boundary checks. The staged Android NCNN archive and proprietary Qualcomm QAIRT/QNN SDK are not present in this workspace; a complete backend-enabled APK, physical realme C71 inference, QNN/HTP behavior, on-device memory/thermal and output-quality measurements remain open and must not be inferred from host/emulator compilation.
+
 # Potara Upgrade Execution Log
 
 **Updated:** 2026-12-08  

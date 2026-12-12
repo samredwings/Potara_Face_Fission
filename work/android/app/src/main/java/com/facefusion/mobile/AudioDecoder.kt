@@ -30,6 +30,31 @@ import java.nio.ByteOrder
  * on the majority that use 16-bit. Guessing wrong gives noise that still sounds like
  * audio, so the format is read rather than assumed.
  */
+internal object AudioDecodeBudget {
+    const val MAX_PCM_BYTES = 32 * 1024 * 1024
+    const val MAX_DURATION_US = 180L * 1_000_000L
+
+    fun sampleCount(byteCount: Int, pcmEncoding: Int): Int {
+        require(byteCount >= 0) { "negative decoded audio buffer size" }
+        return when (pcmEncoding) {
+            android.media.AudioFormat.ENCODING_PCM_FLOAT -> byteCount / 4
+            android.media.AudioFormat.ENCODING_PCM_8BIT -> byteCount
+            else -> byteCount / 2
+        }
+    }
+
+    fun requireWithin(totalSamples: Int, nextSamples: Int, ptsUs: Long, trimStartUs: Long) {
+        require(totalSamples >= 0 && nextSamples >= 0) { "invalid decoded PCM sample count" }
+        require(ptsUs <= trimStartUs || ptsUs - trimStartUs <= MAX_DURATION_US) {
+            "decoded audio exceeds the 180-second lip-sync limit"
+        }
+        val bytes = (totalSamples.toLong() + nextSamples.toLong()) * 2L
+        require(bytes <= MAX_PCM_BYTES.toLong()) {
+            "decoded audio exceeds the ${MAX_PCM_BYTES / (1024 * 1024)} MiB PCM memory limit"
+        }
+    }
+}
+
 object AudioDecoder {
 
     /** What the decoder produced: interleaved PCM plus the two facts ffaudio needs. */
@@ -49,7 +74,15 @@ object AudioDecoder {
      * failing. Throws only on a decoder that cannot be configured.
      */
     fun decode(path: String, trimStartUs: Long = 0L, trimEndUs: Long = Long.MAX_VALUE): Pcm? {
-        val extractor = MediaExtractor().apply { setDataSource(path) }
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(path)
+        } catch (t: Throwable) {
+            runCatching { extractor.release() }
+            throw t
+        }
+        var ownedCodec: MediaCodec? = null
+        var codecStarted = false
         try {
             var track = -1
             var format: MediaFormat? = null
@@ -68,8 +101,10 @@ object AudioDecoder {
 
             val mime = af.getString(MediaFormat.KEY_MIME)!!
             val codec = MediaCodec.createDecoderByType(mime)
+            ownedCodec = codec
             codec.configure(af, null, null, 0)
             codec.start()
+            codecStarted = true
 
             val out = ArrayList<ShortArray>()
             var totalShorts = 0
@@ -118,6 +153,9 @@ object AudioDecoder {
                     }
                     outIndex >= 0 -> {
                         if (info.size > 0 && info.presentationTimeUs >= trimStartUs) {
+                            val samples = AudioDecodeBudget.sampleCount(info.size, pcmEncoding)
+                            AudioDecodeBudget.requireWithin(totalShorts, samples,
+                                info.presentationTimeUs, trimStartUs)
                             val buf = codec.getOutputBuffer(outIndex)!!
                             buf.position(info.offset)
                             buf.limit(info.offset + info.size)
@@ -132,8 +170,13 @@ object AudioDecoder {
                     }
                 }
             }
-            codec.stop()
-            codec.release()
+            // Drop the decoder before allocating the merged PCM array. At the 32 MiB
+            // limit, keeping the native codec context alive while creating a second full
+            // PCM copy needlessly raises the render's high-water mark.
+            if (codecStarted) runCatching { codec.stop() }
+            codecStarted = false
+            runCatching { codec.release() }
+            ownedCodec = null
 
             val merged = ShortArray(totalShorts)
             var at = 0
@@ -143,7 +186,9 @@ object AudioDecoder {
             }
             return Pcm(merged, sampleRate, channels)
         } finally {
-            extractor.release()
+            if (codecStarted) runCatching { ownedCodec?.stop() }
+            runCatching { ownedCodec?.release() }
+            runCatching { extractor.release() }
         }
     }
 

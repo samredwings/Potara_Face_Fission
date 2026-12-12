@@ -11,19 +11,21 @@ class HostedBfsSafetyTests(unittest.TestCase):
         cls.code = SOURCE.read_text(encoding="utf-8")
 
     def test_service_contract_is_checked_before_any_photo_copy_or_upload(self):
-        self.assertIn("verifyApiContract(token, isCancelled)", self.code)
-        swap_body = self.code.split("suspend fun swap(", 1)[1].split("private fun upload(", 1)[0]
-        self.assertLess(swap_body.index("verifyApiContract(token, isCancelled)"), swap_body.index("contentResolver.openInputStream"))
-        self.assertLess(swap_body.index("verifyApiContract(token, isCancelled)"), swap_body.index("upload(reference, targetFile, token, isCancelled)"))
+        self.assertIn("verifyApiContract(token, settings, isCancelled)", self.code)
+        swap_body = self.code.split("suspend fun swap(", 1)[1].split("private fun verifyApiContract", 1)[0]
+        self.assertLess(swap_body.index("verifyApiContract(token, settings, isCancelled)"),
+                        swap_body.index("referenceFace.compress"))
+        self.assertLess(swap_body.index("verifyApiContract(token, settings, isCancelled)"),
+                        swap_body.index("upload(reference, targetFile, isCancelled)"))
 
     def test_space_revision_is_pinned_and_checked_before_config_or_upload(self):
         self.assertIn('EXPECTED_SPACE_REVISION = "eae055aaafa6f4f0c0bea9b1e02975c3f2882092"', self.code)
         preflight = self.code.split("private fun verifyApiContract", 1)[1].split("private fun hasChoice", 1)[0]
-        self.assertLess(preflight.index("openHubRevision(token)"), preflight.index('open("/config", "GET", token)'))
+        self.assertLess(preflight.index("openHubRevision(token)"), preflight.index('open("/config", "GET")'))
         self.assertIn('optString("sha")', preflight)
         self.assertIn('actualRevision != EXPECTED_SPACE_REVISION', preflight)
         swap_body = self.code.split("suspend fun swap(", 1)[1].split("private fun verifyApiContract", 1)[0]
-        self.assertLess(swap_body.index("verifyApiContract(token, isCancelled)"), swap_body.index("contentResolver.openInputStream"))
+        self.assertLess(swap_body.index("verifyApiContract(token, settings, isCancelled)"), swap_body.index("referenceFace.compress"))
 
     def test_service_contract_requires_expected_space_and_gradio_api_prefix(self):
         self.assertIn('private const val SPACE_ID = "hugging-apps/bfs-best-face-swap"', self.code)
@@ -41,20 +43,54 @@ class HostedBfsSafetyTests(unittest.TestCase):
     def test_service_contract_config_fetch_uses_the_existing_bounded_response_reader(self):
         self.assertIn('private const val MAX_RESPONSE_BYTES = 1024L * 1024L', self.code)
         preflight = self.code.split("private fun verifyApiContract", 1)[1].split("private fun hasChoice", 1)[0]
-        self.assertIn('open("/config", "GET", token)', preflight)
+        self.assertIn('open("/config", "GET")', preflight)
         self.assertIn('connection.readResponse(isCancelled)', preflight)
 
-    def test_service_contract_checks_the_values_sent_by_the_android_client(self):
-        self.assertIn('hasChoice(baseModelProps, "Turbo · Viggle 6-step")', self.code)
-        self.assertIn('hasChoice(resolutionProps, "1536")', self.code)
+    def test_service_contract_checks_both_official_modes_and_all_resolutions(self):
+        self.assertIn('hasChoice(baseModelProps, TURBO)', self.code)
+        self.assertIn('hasChoice(baseModelProps, BASE)', self.code)
+        for resolution in ("1024", "1536", "2048"):
+            self.assertIn(f'hasChoice(resolutionProps, "{resolution}")', self.code)
+        self.assertIn('EXPECTED_SPACE_REVISION', self.code)
 
-    def test_source_photo_copy_is_bounded_while_streaming(self):
-        self.assertIn("copyBounded(input, it, MAX_IMAGE_BYTES, isCancelled)", self.code)
-        self.assertNotIn("input.copyTo(it)", self.code)
+    def test_both_input_images_are_oriented_jpeg_before_upload(self):
+        self.assertIn("referenceFace.compress(Bitmap.CompressFormat.PNG, 100, output)", self.code)
+        self.assertIn("target.compress(Bitmap.CompressFormat.PNG, 100, output)", self.code)
+        self.assertIn('"mime_type", "image/png"', self.code)
+        self.assertIn('"Content-Type: image/png', self.code)
+        self.assertIn("MAX_IMAGE_BYTES", self.code)
+        self.assertNotIn("contentResolver.openInputStream", self.code)
 
     def test_upload_copy_checks_cancellation_and_size_limit(self):
-        self.assertIn("upload(reference, targetFile, token, isCancelled)", self.code)
+        self.assertIn("upload(reference, targetFile, isCancelled)", self.code)
         self.assertIn("copyBounded(input, output, MAX_IMAGE_BYTES, isCancelled)", self.code)
+
+    def test_hosted_options_match_the_official_two_mode_defaults_and_payload(self):
+        self.assertIn('internal const val TURBO = "Turbo · Viggle 6-step"', self.code)
+        self.assertIn('internal const val BASE = "Base · Qwen-Image-2.1"', self.code)
+        self.assertIn('internal const val DEFAULT_TURBO_STEPS = 6', self.code)
+        self.assertIn('internal const val DEFAULT_BASE_STEPS = 30', self.code)
+        self.assertIn('internal const val DEFAULT_RESOLUTION = 1536', self.code)
+        self.assertIn('internal const val DEFAULT_LORA_SCALE = 1.0f', self.code)
+        self.assertIn('internal const val DEFAULT_RANDOMIZE_SEED = true', self.code)
+        for item in ('options.baseModel', 'options.resolution', 'options.steps',
+                     'options.loraScale.toDouble()', 'options.seed', 'options.randomizeSeed', 'options.prompt'):
+            self.assertIn(f'put({item})', self.code)
+        self.assertIn('Qwen/Qwen-Image-2.1', self.code)
+        self.assertIn('Alissonerdx/BFS-Best-Face-Swap', self.code)
+        self.assertIn('Viggle/Qwen-Image-2.1-viggle-turbo', self.code)
+        self.assertIn("outputs.optLong(1, options.seed)", self.code)
+        self.assertIn("Quick / Turbo · Viggle 6-step", self.code +
+                      (Path(__file__).parents[1] / "app/src/main/res/values/strings.xml").read_text())
+        self.assertIn("Quality / Base · Qwen-Image-2.1", self.code +
+                      (Path(__file__).parents[1] / "app/src/main/res/values/strings.xml").read_text())
+        self.assertIn("seed=${hosted.seedUsed}", self.main if hasattr(self, "main") else
+                      (Path(__file__).parents[1] / "app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text())
+
+    def test_result_bitmap_decode_samples_before_pixel_allocation(self):
+        self.assertIn('ResultImagePolicy.sampleSize(bounds.outWidth, bounds.outHeight)', self.code)
+        self.assertIn('inJustDecodeBounds = true', self.code)
+        self.assertIn('MAX_RESULT_PIXELS = 16_000_000L', self.code)
 
     def test_result_download_is_stream_bounded_not_read_all_at_once(self):
         self.assertIn("readBounded(input, MAX_IMAGE_BYTES, isCancelled)", self.code)
@@ -78,8 +114,8 @@ class HostedBfsSafetyTests(unittest.TestCase):
 
     def test_all_gradio_connections_disable_redirects(self):
         self.assertIn("instanceFollowRedirects = false", self.code)
-        self.assertIn("private fun open(path: String, method: String, token: String?)", self.code)
-        open_body = self.code.split("private fun open(path: String, method: String, token: String?)", 1)[1].split("private fun HttpURLConnection.readResponse", 1)[0]
+        self.assertIn("private fun open(path: String, method: String)", self.code)
+        open_body = self.code.split("private fun open(path: String, method: String)", 1)[1].split("private fun HttpURLConnection.readResponse", 1)[0]
         self.assertIn("instanceFollowRedirects = false", open_body)
 
     def test_http_connections_are_disconnected(self):
@@ -91,8 +127,8 @@ class HostedBfsMemoryLifecycleTests(unittest.TestCase):
     def setUpClass(cls):
         cls.main = (Path(__file__).parents[1] /
                     "app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
-        cls.route = cls.main.split("private fun runBfsHosted()", 1)[1].split("private fun runSwap()", 1)[0]
-        cls.release = cls.main.split("private suspend fun releaseNativePipelineForHostedSwap()", 1)[1].split("private fun runBfsHosted()", 1)[0]
+        cls.route = cls.main.split("private fun runBfsHosted(options: BfsHosted.Options)", 1)[1].split("private fun runSwap()", 1)[0]
+        cls.release = cls.main.split("private suspend fun releaseNativePipelineForHostedSwap()", 1)[1].split("private fun runBfsHosted(options: BfsHosted.Options)", 1)[0]
 
     def test_hosted_inference_releases_the_local_native_pipeline_before_upload(self):
         self.assertIn("releaseNativePipelineForHostedSwap()", self.route)
@@ -102,8 +138,10 @@ class HostedBfsMemoryLifecycleTests(unittest.TestCase):
         self.assertLess(self.release.index("NativePipe.release()"), self.release.index("PipeGuard.release()"))
 
     def test_hosted_result_does_not_claim_the_local_native_pipeline_is_warm(self):
-        success = self.route.split("result.onSuccess { image ->", 1)[1].split(".onFailure", 1)[0]
+        success = self.route.split("result.onSuccess { hosted ->", 1)[1].split(".onFailure", 1)[0]
+        self.assertIn("val image = hosted.bitmap", success)
         self.assertIn("previewWarm = false", success)
+        self.assertIn("hosted.seedUsed", success)
         self.assertNotIn("previewWarm = true", success)
 
     def test_failed_guard_acquisition_does_not_clear_the_current_preview_early(self):
