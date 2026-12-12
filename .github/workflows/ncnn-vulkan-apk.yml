@@ -1,0 +1,158 @@
+name: Build NCNN Vulkan Debug APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ncnn-vulkan-apk.yml"
+      - "work/android/**"
+      - "docs/BUILD_INSTRUCTIONS.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ncnn-vulkan-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ncnn-vulkan-debug-apk:
+    name: Build ARM64 NCNN Vulkan Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Potara
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install pinned Android toolchain
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;27.2.12479018'
+
+      - name: Build pinned Tencent ncnn for Android ARM64 (Vulkan + OpenMP)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          export NCNN_ROOT="$RUNNER_TEMP/ncnn"
+          export NCNN_BUILD="$NCNN_ROOT/build-android-vulkan"
+          NCNN_COMMIT=e8a008917ed6e477b14abf48ccb3a95fe6a778f6
+
+          git init "$NCNN_ROOT"
+          git -C "$NCNN_ROOT" remote add origin https://github.com/Tencent/ncnn.git
+          git -C "$NCNN_ROOT" fetch --depth 1 origin "$NCNN_COMMIT"
+          git -C "$NCNN_ROOT" checkout --detach FETCH_HEAD
+          test "$(git -C "$NCNN_ROOT" rev-parse HEAD)" = "$NCNN_COMMIT"
+
+          # Shader generation uses ncnn's pinned glslang submodule.
+          git -C "$NCNN_ROOT" submodule update --init --depth 1 glslang
+          test -f "$NCNN_ROOT/glslang/CMakeLists.txt"
+
+          cmake -S "$NCNN_ROOT" -B "$NCNN_BUILD" \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DANDROID_STL=c++_shared \
+            -DNCNN_VULKAN=ON \
+            -DNCNN_SIMPLEVK=ON \
+            -DNCNN_SYSTEM_GLSLANG=OFF \
+            -DNCNN_OPENMP=ON \
+            -DNCNN_SHARED_LIB=OFF \
+            -DNCNN_BUILD_TOOLS=OFF \
+            -DNCNN_BUILD_EXAMPLES=OFF \
+            -DNCNN_BUILD_BENCHMARK=OFF \
+            -DNCNN_BUILD_TESTS=OFF
+
+          cmake --build "$NCNN_BUILD" --parallel 2
+          test -s "$NCNN_BUILD/src/libncnn.a"
+
+          NCNN_ROOT="$NCNN_ROOT" NCNN_BUILD="$NCNN_BUILD" \
+            bash work/android/stage_ncnn.sh
+
+          grep -q '^NCNN_VULKAN:BOOL=ON$' work/android/ncnn/STAGED.txt
+          grep -q '^NCNN_OPENMP:BOOL=ON$' work/android/ncnn/STAGED.txt
+          for archive in libglslang.a libMachineIndependent.a libGenericCodeGen.a libOSDependent.a libSPIRV.a; do
+            test -s "work/android/ncnn/lib/$archive"
+          done
+          test -s work/android/ncnn/include/net.h
+
+      - name: Python source regressions
+        run: python3 -m unittest discover -s work/android/tests -p 'test_*.py' -v
+
+      - name: Build and test NCNN Vulkan Android debug APK
+        working-directory: work/android
+        run: |
+          ./gradlew \
+            :app:testDebugUnitTest \
+            :app:lintDebug \
+            :app:assembleDebug \
+            -PncnnOnly=true \
+            --no-daemon
+
+      - name: Verify Vulkan backend and APK contents
+        shell: bash
+        working-directory: work/android
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          test -s "$APK"
+
+          CACHE="$(find app/.cxx -type f -name CMakeCache.txt -print -quit)"
+          test -n "$CACHE"
+          grep -q '^FF_QNN:BOOL=OFF$' "$CACHE"
+          grep -q '^FF_NCNN:BOOL=ON$' "$CACHE"
+          grep -q '^FF_NCNN_VULKAN:BOOL=ON$' "$CACHE"
+          grep -q '^FF_COMPILE_ONLY:BOOL=OFF$' "$CACHE"
+          grep -R --include=build.ninja -- '-DFFNN_NCNN_HAVE_VULKAN' app/.cxx
+
+          mkdir -p "$RUNNER_TEMP/apk-check"
+          unzip -p "$APK" lib/arm64-v8a/libffnative.so > "$RUNNER_TEMP/apk-check/libffnative.so"
+          test -s "$RUNNER_TEMP/apk-check/libffnative.so"
+          strings "$RUNNER_TEMP/apk-check/libffnative.so" > "$RUNNER_TEMP/apk-check/native-strings.txt"
+          grep -q 'ncnn, Vulkan checked against the CPU' "$RUNNER_TEMP/apk-check/native-strings.txt"
+          grep -q 'ffnn: GPU check FAILED' "$RUNNER_TEMP/apk-check/native-strings.txt"
+          grep -q 'vulkan_activation.comp' "$RUNNER_TEMP/apk-check/native-strings.txt"
+
+          unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-check/apk-entries.txt"
+          if grep -qE 'lib/arm64-v8a/libQnn.*\.so$' "$RUNNER_TEMP/apk-check/apk-entries.txt"; then
+            echo "Unexpected QNN runtime in the non-Qualcomm NCNN Vulkan APK" >&2
+            exit 1
+          fi
+
+          mkdir -p ../../artifacts
+          cp "$APK" ../../artifacts/
+          {
+            echo "APK=$(basename "$APK")"
+            echo "COMMIT=$GITHUB_SHA"
+            echo "BACKEND=NCNN"
+            echo "NCNN_COMMIT=e8a008917ed6e477b14abf48ccb3a95fe6a778f6"
+            echo "ABI=arm64-v8a"
+            echo "NCNN_VULKAN=ON"
+            echo "NCNN_SIMPLEVK=ON"
+            echo "NCNN_OPENMP=ON"
+            echo "GPU_POLICY=Auto; detector GPU output is compared with CPU before GPU inference is trusted"
+            echo "QNN=OFF (realme C71 uses UNISOC T7250; no Qualcomm Hexagon HTP)"
+            sha256sum "$APK"
+          } > ../../artifacts/build-info.txt
+          cat ../../artifacts/build-info.txt
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/apk-check/badging.txt"
+          sed -n '1,5p' "$RUNNER_TEMP/apk-check/badging.txt"
+
+      - name: Upload verified Vulkan APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: potara-face-fission-0.9.45-ncnn-vulkan-arm64-debug
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14

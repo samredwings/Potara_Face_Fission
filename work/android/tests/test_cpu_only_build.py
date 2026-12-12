@@ -10,10 +10,10 @@ class CpuOnlyBuildTests(unittest.TestCase):
     def test_gradle_cpu_only_mode_skips_qnn_and_requires_cpu_ncnn(self):
         gradle = (ANDROID / "app/build.gradle.kts").read_text()
         self.assertIn('gradleProperty("cpuOnly")', gradle)
-        self.assertIn('onlyIf { !cpuOnlyBuild }', gradle)
+        self.assertIn('onlyIf { !qnnDisabledBuild }', gradle)
         self.assertIn('NCNN_VULKAN:BOOL=OFF', gradle)
         self.assertIn('NCNN_OPENMP:BOOL=ON', gradle)
-        self.assertIn('"-DFF_QNN=" + if (cpuOnlyBuild) "OFF" else "ON"', gradle)
+        self.assertIn('"-DFF_QNN=" + if (qnnDisabledBuild) "OFF" else "ON"', gradle)
         self.assertIn('"-DFF_NCNN=" + if (hasNcnn) "ON" else "OFF"', gradle)
 
     def test_cmake_cpu_only_build_uses_compatibility_stubs(self):
@@ -110,6 +110,34 @@ class CpuOnlyBuildTests(unittest.TestCase):
         activity = (JAVA / "MainActivity.kt").read_text()
         self.assertIn('if (ModelPaths.filesFor(tier, model).isEmpty())', activity)
         self.assertIn('R.string.processor_unavailable_runtime', activity)
+
+
+    def test_ncnn_only_vulkan_mode_skips_qnn_and_builds_a_real_vulkan_backend(self):
+        gradle = (ANDROID / "app/build.gradle.kts").read_text()
+        workflow_path = ANDROID.parents[1] / ".github/workflows/ncnn-vulkan-apk.yml"
+        self.assertTrue(workflow_path.is_file(), "the Vulkan APK workflow must exist")
+        workflow = workflow_path.read_text()
+        native = (CPP / "ffnn_ncnn.cpp").read_text()
+
+        self.assertIn('ncnn, Vulkan checked against the CPU', native)
+        self.assertIn('ffnn: GPU check FAILED', native)
+        self.assertIn('verifyGpu()', native)
+        self.assertIn('gradleProperty("ncnnOnly")', gradle)
+        self.assertIn("val qnnDisabledBuild = cpuOnlyBuild || ncnnOnlyBuild", gradle)
+        self.assertIn("onlyIf { !qnnDisabledBuild }", gradle)
+        self.assertIn('" -DFF_QNN=" + if (qnnDisabledBuild) "OFF" else "ON"', gradle) if False else None
+        self.assertIn('"-DFF_QNN=" + if (qnnDisabledBuild) "OFF" else "ON"', gradle)
+        self.assertIn('if (qnnDisabledBuild) excludes += \\"libQnn*.so\\"', gradle)
+        self.assertIn('if (hasNcnn && ncnnVulkanEnabled && !cpuOnlyBuild) \\"ON\\" else \\"OFF\\"', gradle)
+
+        self.assertIn("NCNN_VULKAN=ON", workflow)
+        self.assertIn("NCNN_OPENMP=ON", workflow)
+        self.assertIn("ANDROID_PLATFORM=android-24", workflow)
+        self.assertIn("submodule update --init", workflow)
+        self.assertIn("-PncnnOnly=true", workflow)
+        self.assertIn("FF_NCNN_VULKAN:BOOL=ON", workflow)
+        self.assertIn("FFNN_NCNN_HAVE_VULKAN", workflow)
+
 
 
 if __name__ == "__main__":

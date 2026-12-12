@@ -55,3 +55,30 @@ complete. For a host-side model graph smoke test, set `MODEL_DIR` to the downloa
 model folder and run `bash tests/run_ncnn_cpu_smoke.sh` with `NCNN_ROOT` pointing to the ncnn
 source checkout. This checks graph loading and finite CPU outputs, but does not replace
 Android ARM64 device testing.
+
+## NCNN Vulkan build (non-Qualcomm GPUs)
+
+For ARM64 devices without Qualcomm Hexagon HTP, the app can be built with the NCNN
+Vulkan backend and without proprietary QNN libraries. This is a separate profile from
+the CPU-only build above. Use Android API 24 or newer, and build ncnn with Vulkan and
+OpenMP enabled. The pinned NCNN revision uses its glslang submodule and the in-house
+SIMPLEVK loader on Android.
+
+The repository workflow `.github/workflows/ncnn-vulkan-apk.yml` performs the reproducible
+build from pinned NCNN source and creates an ARM64 debug APK:
+
+```sh
+cd work/android
+./gradlew :app:assembleDebug -PncnnOnly=true --no-daemon
+```
+
+The staged `work/android/ncnn/STAGED.txt` must report `NCNN_VULKAN:BOOL=ON` and
+`NCNN_OPENMP:BOOL=ON`. The `ncnnOnly` profile skips QNN staging, excludes QNN runtime
+libraries and requires the real NCNN static archive. The existing `cpuOnly` profile still
+requires `NCNN_VULKAN=OFF`; the two profile flags cannot be combined.
+
+When Vulkan is compiled, the native backend compares detector output from the device GPU
+against the device CPU before trusting GPU inference. A failed comparison pins inference
+to the CPU. This guard is a runtime safety fallback, not proof that a particular phone's
+Vulkan driver passes. Validate the GPU path and output quality on the target handset before
+relying on acceleration.

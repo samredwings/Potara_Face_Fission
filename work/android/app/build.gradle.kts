@@ -40,6 +40,11 @@ val keystoreProps = Properties().apply {
 val ncnnDir = file("../ncnn")
 val hasNcnn = File(ncnnDir, "lib/libncnn.a").exists()
 val cpuOnlyBuild = providers.gradleProperty("cpuOnly").orNull?.equals("true", ignoreCase = true) == true
+val ncnnOnlyBuild = providers.gradleProperty("ncnnOnly").orNull?.equals("true", ignoreCase = true) == true
+require(!(cpuOnlyBuild && ncnnOnlyBuild)) {
+    "-PcpuOnly=true and -PncnnOnly=true are mutually exclusive build profiles."
+}
+val qnnDisabledBuild = cpuOnlyBuild || ncnnOnlyBuild
 val ncnnStageInfo = File(ncnnDir, "STAGED.txt").takeIf { it.isFile }?.readText().orEmpty()
 val ncnnVulkanEnabled = ncnnStageInfo.lineSequence().any { it.trim() == "NCNN_VULKAN:BOOL=ON" }
 val ncnnOpenmpEnabled = ncnnStageInfo.lineSequence().any { it.trim() == "NCNN_OPENMP:BOOL=ON" }
@@ -53,6 +58,18 @@ if (cpuOnlyBuild) {
     }
     require(ncnnOpenmpEnabled) {
         "-PcpuOnly=true requires ncnn built with NCNN_OPENMP=ON so the Android native link can include its worker runtime."
+    }
+}
+
+if (ncnnOnlyBuild) {
+    require(hasNcnn) {
+        "-PncnnOnly=true requires the staged Android arm64 ncnn archive and headers."
+    }
+    require(ncnnVulkanEnabled) {
+        "-PncnnOnly=true requires ncnn built with NCNN_VULKAN=ON (Android API 24+)."
+    }
+    require(ncnnOpenmpEnabled) {
+        "-PncnnOnly=true requires ncnn built with NCNN_OPENMP=ON."
     }
 }
 
@@ -73,7 +90,7 @@ val qnnTiers = (System.getenv("QNN_HTP_TIERS") ?: "68 69 73 75 79 81")
     .trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
 val qnnStage by tasks.registering {
     // CPU-only builds use explicit no-QNN stubs and must not try to stage the proprietary SDK.
-    onlyIf { !cpuOnlyBuild }
+    onlyIf { !qnnDisabledBuild }
     doLast {
         val required = mutableListOf(
             file("src/main/cpp/include/QNN/QnnBackend.h"),
@@ -127,9 +144,9 @@ if (prebuiltNativeDir != null) {
         "prebuiltNativeDir must contain arm64-v8a/libffnative.so"
     }
 }
-if (cpuOnlyBuild) {
+if (qnnDisabledBuild) {
     require(prebuiltNativeDir == null) {
-        "-PcpuOnly=true rebuilds libffnative.so from the CPU-only CMake configuration; do not combine it with prebuiltNativeDir."
+        "QNN-disabled builds rebuild libffnative.so from the selected NCNN configuration; do not combine them with prebuiltNativeDir."
     }
 }
 
@@ -518,7 +535,7 @@ android {
             cmake {
                 arguments += listOf(
                     "-DANDROID_STL=c++_shared",
-                    "-DFF_QNN=" + if (cpuOnlyBuild) "OFF" else "ON",
+                    "-DFF_QNN=" + if (qnnDisabledBuild) "OFF" else "ON",
                     "-DFF_NCNN=" + if (hasNcnn) "ON" else "OFF",
                     "-DFF_NCNN_VULKAN=" + if (hasNcnn && ncnnVulkanEnabled && !cpuOnlyBuild) "ON" else "OFF",
                 )
@@ -557,7 +574,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            if (cpuOnlyBuild) excludes += "libQnn*.so"
+            if (qnnDisabledBuild) excludes += "libQnn*.so"
         }
     }
 
