@@ -33,7 +33,7 @@ jobs:
           curl --fail --silent --show-error "$BUNDLE_URL" --output "$RUNNER_TEMP/potara.bundle"
           echo "$BUNDLE_SHA256  $RUNNER_TEMP/potara.bundle" | sha256sum --check -
           git fetch "$RUNNER_TEMP/potara.bundle" "$SOURCE_COMMIT"
-          git cherry-pick "$SOURCE_COMMIT"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' cherry-pick "$SOURCE_COMMIT"
           git rm "$SYNC_WORKFLOW"
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --amend --no-edit
           git push origin HEAD:main
