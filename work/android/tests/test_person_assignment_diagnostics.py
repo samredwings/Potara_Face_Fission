@@ -33,6 +33,19 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         self.assertIn("finally { PipeGuard.release() }", body)
         self.assertLess(body.index("PipeGuard.acquire("), body.index("NativePipe.assignFaceAt("))
 
+    def test_swap_face_detection_serializes_shared_native_pipeline_access(self):
+        source = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
+        start = source.index("LaunchedEffect(originalFrame, showFaceBoxes, swapAssignMode, previewWarm,")
+        end = source.index("\n                LaunchedEffect(sourceUri, targetVersion", start)
+        body = source[start:end]
+
+        # The face-list detector uses the same global g_pipe as preview and API jobs.
+        # An unguarded YOLO pass can observe another job's pipeline or race its teardown.
+        self.assertIn('PipeGuard.acquire("swap-face-detect", 4000)', body)
+        self.assertIn("PipeGuard.uninterrupted(lastPipeSeq)", body)
+        self.assertIn("finally { PipeGuard.release() }", body)
+        self.assertLess(body.index("PipeGuard.acquire("), body.index("NativePipe.detectFaces("))
+
 
 if __name__ == "__main__":
     unittest.main()
