@@ -1887,7 +1887,7 @@ class MainActivity : ComponentActivity() {
                     faceBoxFrame = frame
                 }
 
-                LaunchedEffect(sourceUri, targetVersion, modelsMissing, opts.swapsFace) {
+                LaunchedEffect(sourceUri, targetVersion, modelsMissing, opts.swapsFace, busy) {
                     android.util.Log.d("ffpreview", "autowarm fired: src=" +
                         (sourceUri != null) + " tgt=" +
                         (targetFile != null || targetImage != null) +
