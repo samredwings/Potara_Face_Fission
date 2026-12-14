@@ -49,5 +49,19 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         self.assertLess(body.index("PipeGuard.acquire("), body.index("NativePipe.detectFaces("))
 
 
+    def test_video_swap_completion_rewarms_preview_and_face_detection(self):
+        source = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
+        start = source.index("LaunchedEffect(sourceUri, targetVersion, modelsMissing, opts.swapsFace)")
+        end = source.index("\n                AppScaffold(", start)
+        body = source[start:end]
+
+        # runSwap calls refreshSwapped while busy is still true, so that call is
+        # intentionally refused. The effect must run again when busy becomes false,
+        # otherwise previewWarm stays false and the face detector remains gated forever.
+        self.assertIn("busy)", body.split("{", 1)[0])
+        self.assertIn("&& !busy)", body)
+        self.assertIn("refreshSwapped(force = true)", body)
+
+
 if __name__ == "__main__":
     unittest.main()
