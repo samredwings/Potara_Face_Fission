@@ -1815,16 +1815,37 @@ class MainActivity : ComponentActivity() {
                         if (!showFaceBoxes && !decide) faceBoxes = null
                         return@LaunchedEffect
                     }
-                    val found = withContext(Dispatchers.Default) {
-                        runCatching {
-                            val soft = frame.asArgb8888()
-                                ?: return@runCatching null
-                            val px = IntArray(soft.width * soft.height)
-                            soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
-                            NativePipe.detectFaces(
-                                NativePipe.argbToBgr(px, soft.width, soft.height),
-                                soft.width, soft.height)
-                        }.getOrNull()
+                    // This YOLO pass also touches process-global g_pipe. The preview's
+                    // busy flag does not protect it from the LAN API, Live, or export.
+                    val acquired = withContext(Dispatchers.IO) {
+                        PipeGuard.acquire("swap-face-detect", 4000)
+                    }
+                    if (!acquired) return@LaunchedEffect
+                    val found = try {
+                        // A different owner may have replaced the warm pipeline since the
+                        // preview rendered this frame. Never detect against that owner's
+                        // models/state; invalidate and let the preview rebuild first.
+                        if (!PipeGuard.uninterrupted(lastPipeSeq)) {
+                            previews.invalidate()
+                            previewWarm = false
+                            lastPipeSeq = PipeGuard.sequence
+                            previewOptionsChanged()
+                            return@LaunchedEffect
+                        }
+                        lastPipeSeq = PipeGuard.sequence
+                        withContext(Dispatchers.Default) {
+                            runCatching {
+                                val soft = frame.asArgb8888()
+                                    ?: return@runCatching null
+                                val px = IntArray(soft.width * soft.height)
+                                soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
+                                NativePipe.detectFaces(
+                                    NativePipe.argbToBgr(px, soft.width, soft.height),
+                                    soft.width, soft.height)
+                            }.getOrNull()
+                        }
+                    } finally {
+                        PipeGuard.release()
                     }
                     if (decide) {
                         // Once per target, whatever the answer: a user who turns the
