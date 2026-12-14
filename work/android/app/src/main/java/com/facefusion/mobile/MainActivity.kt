@@ -953,34 +953,63 @@ class MainActivity : ComponentActivity() {
         val cx = (box[0] + box[2]) / 2f
         val cy = (box[1] + box[3]) / 2f
         lifecycleScope.launch {
-            val (identity, nativeFailure) = withContext(Dispatchers.Default) {
-                val bgr = NativePipe.argbToBgr(px, soft.width, soft.height)
-                val result = NativePipe.assignFaceAt(
-                    bgr, soft.width, soft.height, cx, cy,
-                    if (keepOriginal) 0 else source, keepOriginal)
-                // Capture the native reason on the same worker immediately: a later JNI
-                // call may replace the shared lastError string. The UI's generic message
-                // alone conflates a detector miss with FAN/ArcFace/backend failures.
-                result to if (result.size == 512) "" else NativePipe.lastError()
+            // g_pipe is process-global. Preview, export, Live and the LAN API all replace
+            // or use it, so a UI tap must own the same lease as every other native job.
+            // Without this, assignFaceAt can run against another workflow's freshly
+            // initialised pipeline (with no source slots), producing "source index out of
+            // range" or recording an assignment against the wrong source list.
+            val acquired = withContext(Dispatchers.IO) {
+                PipeGuard.acquire("swap-assign", 4000)
             }
-            if (identity.size != 512) {
-                val reason = nativeFailure.ifBlank { "native returned no face identity" }
-                appendLog("person ${person + 1} assignment failed at " +
-                    "(${cx.toInt()},${cy.toInt()}) in ${soft.width}x${soft.height}: $reason")
-                status = getString(R.string.swap_assign_failed, person + 1)
+            if (!acquired) {
+                status = pipeBusyMessage()
                 return@launch
             }
-            swapSelectedPerson = person
-            swapBrushKeepOriginal = keepOriginal
-            swapPersonAssignments = swapPersonAssignments +
-                (person to if (keepOriginal) KEEP_ORIGINAL else source)
-            swapPersonIdentity = swapPersonIdentity + (person to identity)
-            status = if (keepOriginal)
-                         getString(R.string.swap_assign_kept, person + 1)
-                     else getString(R.string.swap_assign_set, person + 1, source + 1)
-            // No reload: the assignment is already on the warm pipeline, and this only
-            // needs the swapped pane redrawn through it.
-            previewOptionsChanged(reloads = false)
+            try {
+                // A lease only guarantees exclusivity from NOW on. If another workflow
+                // acquired the pipeline since this preview warmed, its native state is not
+                // ours. Discard the stale warm claim and let the normal preview path rebuild
+                // and register every source slot before another assignment is accepted.
+                if (!PipeGuard.uninterrupted(lastPipeSeq)) {
+                    previews.invalidate()
+                    previewWarm = false
+                    lastPipeSeq = PipeGuard.sequence
+                    previewOptionsChanged()
+                    status = getString(R.string.swap_assign_not_ready)
+                    return@launch
+                }
+                lastPipeSeq = PipeGuard.sequence
+                val (identity, nativeFailure) = withContext(Dispatchers.Default) {
+                    val bgr = NativePipe.argbToBgr(px, soft.width, soft.height)
+                    val result = NativePipe.assignFaceAt(
+                        bgr, soft.width, soft.height, cx, cy,
+                        if (keepOriginal) 0 else source, keepOriginal)
+                    // Capture the native reason on the same worker immediately: a later JNI
+                    // call may replace the shared lastError string. The UI's generic message
+                    // alone conflates a detector miss with FAN/ArcFace/backend failures.
+                    result to if (result.size == 512) "" else NativePipe.lastError()
+                }
+                if (identity.size != 512) {
+                    val reason = nativeFailure.ifBlank { "native returned no face identity" }
+                    appendLog("person ${person + 1} assignment failed at " +
+                        "(${cx.toInt()},${cy.toInt()}) in ${soft.width}x${soft.height}: $reason")
+                    status = getString(R.string.swap_assign_failed, person + 1)
+                    return@launch
+                }
+                swapSelectedPerson = person
+                swapBrushKeepOriginal = keepOriginal
+                swapPersonAssignments = swapPersonAssignments +
+                    (person to if (keepOriginal) KEEP_ORIGINAL else source)
+                swapPersonIdentity = swapPersonIdentity + (person to identity)
+                status = if (keepOriginal)
+                             getString(R.string.swap_assign_kept, person + 1)
+                         else getString(R.string.swap_assign_set, person + 1, source + 1)
+                // No reload: the assignment is already on the warm pipeline, and this only
+                // needs the swapped pane redrawn through it.
+                previewOptionsChanged(reloads = false)
+            } finally {
+                PipeGuard.release()
+            }
         }
     }
 
