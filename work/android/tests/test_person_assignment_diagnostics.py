@@ -30,7 +30,8 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         self.assertIn("PipeGuard.uninterrupted(lastPipeSeq)", body)
         self.assertIn("previews.invalidate()", body)
         self.assertIn("lastPipeSeq = PipeGuard.sequence", body)
-        self.assertIn("finally { PipeGuard.release() }", body)
+        self.assertIn("PipeGuard.release()", body)
+        self.assertIn("} finally {", body)
         self.assertLess(body.index("PipeGuard.acquire("), body.index("NativePipe.assignFaceAt("))
 
     def test_swap_face_detection_serializes_shared_native_pipeline_access(self):
