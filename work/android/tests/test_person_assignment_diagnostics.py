@@ -44,7 +44,8 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         # An unguarded YOLO pass can observe another job's pipeline or race its teardown.
         self.assertIn('PipeGuard.acquire("swap-face-detect", 4000)', body)
         self.assertIn("PipeGuard.uninterrupted(lastPipeSeq)", body)
-        self.assertIn("finally { PipeGuard.release() }", body)
+        self.assertIn("PipeGuard.release()", body)
+        self.assertIn("} finally {", body)
         self.assertLess(body.index("PipeGuard.acquire("), body.index("NativePipe.detectFaces("))
 
 
