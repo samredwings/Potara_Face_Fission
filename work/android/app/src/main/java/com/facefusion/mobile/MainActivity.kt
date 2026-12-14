@@ -1820,7 +1820,14 @@ class MainActivity : ComponentActivity() {
                     val acquired = withContext(Dispatchers.IO) {
                         PipeGuard.acquire("swap-face-detect", 4000)
                     }
-                    if (!acquired) return@LaunchedEffect
+                    if (!acquired) {
+                        // The API can legitimately hold the lease for a long operation.
+                        // Re-arm this one-shot detector instead of marking the target as
+                        // checked with an empty result while another owner is active.
+                        delay(750)
+                        faceDetectNonce++
+                        return@LaunchedEffect
+                    }
                     val found = try {
                         // A different owner may have replaced the warm pipeline since the
                         // preview rendered this frame. Never detect against that owner's
