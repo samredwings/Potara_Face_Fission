@@ -51,7 +51,7 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
 
     def test_video_swap_completion_rewarms_preview_and_face_detection(self):
         source = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
-        start = source.index("LaunchedEffect(sourceUri, targetVersion, modelsMissing, opts.swapsFace)")
+        start = source.index("LaunchedEffect(sourceUri, targetVersion, modelsMissing, opts.swapsFace")
         end = source.index("\n                AppScaffold(", start)
         body = source[start:end]
 
