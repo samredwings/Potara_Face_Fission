@@ -119,6 +119,8 @@ class MainActivity : ComponentActivity() {
     private var swapPersonIdentity by mutableStateOf<Map<Int, FloatArray>>(emptyMap())
     private var liveLargestOnly by mutableStateOf(false)
     private var targetFile by mutableStateOf<File?>(null)
+    /** Original URI retained for persistent batch recovery; targetFile is only a cache copy. */
+    private var targetInputUri by mutableStateOf<Uri?>(null)
     private var targetName by mutableStateOf<String?>(null)
 
     /**
@@ -1264,7 +1266,9 @@ class MainActivity : ComponentActivity() {
         // How many came back, in the log: "I picked several and got one clip" and "I picked
         // one" are the same screen afterwards, and only this line tells them apart.
         android.util.Log.i("ffbatch", "picker returned " + uris.size + " uri(s)")
+        batchJobStore().clear()
         batchQueue = emptyList()
+        uris.forEach(::retainBatchReadPermission)
         loadTarget(uris.first())
         // ⚠ VIDEOS ONLY, and the first pick decides whether there is a queue at all.
         //
@@ -1294,6 +1298,7 @@ class MainActivity : ComponentActivity() {
             batchQueue = videos.map {
                 BatchItem(it, displayName(it) ?: getString(R.string.batch_unnamed_clip))
             }
+            persistBatchJob()
             seedBatchThumbs(videos, 0)
             status = if (images > 0)
                          getString(R.string.status_batch_queued_some, videos.size, images)
@@ -1317,6 +1322,7 @@ class MainActivity : ComponentActivity() {
         val videos = uris.filter {
             contentResolver.getType(it)?.startsWith("image/") != true
         }
+        videos.forEach(::retainBatchReadPermission)
         if (videos.isEmpty()) {
             status = getString(R.string.status_batch_images_only)
             return@registerForActivityResult
@@ -1325,7 +1331,8 @@ class MainActivity : ComponentActivity() {
         // representation: item 0 is always the clip on screen. runBatch reads targetFile
         // for that item rather than this URI, so a cache path here would be equivalent.
         val head = if (batchQueue.isEmpty())
-                       listOf(BatchItem(Uri.fromFile(tgt), targetName ?: tgt.name))
+                       listOf(BatchItem(targetInputUri ?: Uri.fromFile(tgt),
+                                        targetName ?: tgt.name))
                    else batchQueue
         // ⚠ Not the same clip twice. Adding a file that is already queued produced a second
         // row with the same name that swapped the same video again into a second output --
@@ -1339,6 +1346,7 @@ class MainActivity : ComponentActivity() {
         batchQueue = head + fresh.map {
             BatchItem(it, displayName(it) ?: getString(R.string.batch_unnamed_clip))
         }
+        persistBatchJob()
         seedBatchThumbs(fresh, head.size)
         status = getString(R.string.status_batch_queued, batchQueue.size)
     }
@@ -1698,6 +1706,7 @@ class MainActivity : ComponentActivity() {
             toggleApi(on = true, lan = false, remember = false)
         }
 
+        restoreBatchJob()
         sweepOrphanedOutputs()
         probeDevice()
 
@@ -3528,6 +3537,7 @@ class MainActivity : ComponentActivity() {
     }.getOrNull()
 
     private fun loadTarget(uri: Uri) {
+        targetInputUri = uri
         resetSwapPersonState()
         dropLipReferenceFace()
         lipPickMode = false
@@ -3932,13 +3942,15 @@ class MainActivity : ComponentActivity() {
         // back to a batch clip, so leaving it Done with a dead File means a thumbnail that
         // opens a black pane and a Save that writes nothing. The clip goes back to being
         // queued, which is what it now is.
-        if (gone != null && batchQueue.any { it.output == gone })
+        if (gone != null && batchQueue.any { it.output == gone }) {
             batchQueue = batchQueue.map {
                 if (it.output == gone)
                     it.copy(state = BatchState.Waiting, output = null, thumb = null,
                             detail = null)
                 else it
             }
+            persistBatchJob()
+        }
     }
 
     /**
@@ -3954,9 +3966,15 @@ class MainActivity : ComponentActivity() {
      * debug artefact somebody may still want to pull over adb.
      */
     private fun sweepOrphanedOutputs() {
+        val referenced = batchQueue.mapNotNull { item ->
+            item.output?.let { runCatching { it.canonicalPath }.getOrNull() }
+        }.toSet()
         val swept = outputDir().listFiles { f: File ->
             f.isFile && f.name.startsWith("swapped_") && f.name.endsWith(".mp4")
-        }?.count { it.delete() } ?: 0
+        }?.count { f ->
+            val path = runCatching { f.canonicalPath }.getOrNull()
+            path == null || (path !in referenced && f.delete())
+        } ?: 0
         if (swept > 0) android.util.Log.i("ffmain", "swept $swept orphaned output(s)")
     }
 
@@ -4015,6 +4033,8 @@ class MainActivity : ComponentActivity() {
         // the visible clip goes away would leave a run that starts on a clip nothing on
         // screen mentions.
         batchQueue = emptyList()
+        batchJobStore().clear()
+        targetInputUri = null
         previews.closeTarget()
         targetFile = null
         targetImage = null
@@ -4105,6 +4125,7 @@ class MainActivity : ComponentActivity() {
             // so the shortened queue set here survives the load that follows it.
             batchQueue = rest
             loadTarget(rest.first().uri)
+            persistBatchJob()
             return
         }
         // ⚠ DELETE ONE ROW, LOSE ONE ROW. This used to collapse the queue to empty
@@ -4117,6 +4138,7 @@ class MainActivity : ComponentActivity() {
         // one to the single-run path, so it keeps its trim; that decision belongs at the
         // button, not in a rule that quietly deletes rows the user did not ask to delete.
         batchQueue = batchQueue.filterIndexed { j, _ -> j != i }
+        persistBatchJob()
     }
 
     /**
@@ -5191,17 +5213,30 @@ class MainActivity : ComponentActivity() {
         discardOutput()
         preview = null; framesDone = 0; framesTotal = 0; elapsedS = 0.0
 
-        // Item 0 IS the visible target; the queue has held it since the pick.
-        //
-        // ⚠ The PREVIOUS run's files are deleted here, not merely forgotten. Pressing Swap
-        // twice used to null out every `output` and leave twelve full-size videos on disk
-        // that nothing listed and nothing could play -- they survived until the next cold
-        // start, when onCreate's sweep found them. Anything auto-saved is already a
-        // separate copy in the gallery and is unaffected.
-        batchQueue = batchQueue.map {
-            it.output?.let { f -> runCatching { f.delete() } }
-            it.copy(state = BatchState.Waiting, output = null, detail = null, thumb = null)
+        // Keep every fully finalized clip when recovering an interrupted batch. A Running
+        // row has no committed output and returns to Waiting; its unfinished MP4 is swept
+        // on the next launch. When every row is already Done, a fresh Swap starts a new run.
+        val completedBeforeRun = batchQueue.count {
+            it.state == BatchState.Done && it.output?.isFile == true
         }
+        val resumeCompleted = completedBeforeRun in 1 until batchQueue.size
+        batchQueue = batchQueue.map { item ->
+            if (resumeCompleted && item.state == BatchState.Done && item.output?.isFile == true) {
+                item
+            } else {
+                item.output?.let { f -> runCatching { f.delete() } }
+                item.copy(state = BatchState.Waiting, output = null, detail = null, thumb = null)
+            }
+        }
+        if (outputFile != null && batchQueue.none { it.output == outputFile }) {
+            discardOutput()
+        } else {
+            outputFile = null
+            outputPartial = false
+            savedUri = null
+            savedPathLabel = null
+        }
+        persistBatchJob()
 
         // The foreground service, for the process rather than for the work. See
         // BatchService: it stops Android reclaiming the app mid-batch and puts a progress
@@ -5265,9 +5300,15 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
 
-            var done = 0
+            var done = batchQueue.count {
+                it.state == BatchState.Done && it.output?.isFile == true
+            }
             var failed = 0
             for ((i, item) in batchQueue.withIndex()) {
+                if (item.state == BatchState.Done && item.output?.isFile == true) {
+                    BatchStatus.item(i + 1, item.name)
+                    continue
+                }
                 // ⚠ BOTH cancel sources. The button in the app and the one in the
                 // notification are two ways to ask for the same thing, and watching only
                 // the first would ignore whichever the user actually reached for.
@@ -5277,11 +5318,13 @@ class MainActivity : ComponentActivity() {
                         if (j >= i && it.state == BatchState.Waiting)
                             it.copy(state = BatchState.Skipped) else it
                     }
+                    persistBatchJob()
                     break
                 }
                 batchQueue = batchQueue.mapIndexed { j, it ->
                     if (j == i) it.copy(state = BatchState.Running) else it
                 }
+                persistBatchJob()
                 status = getString(R.string.status_batch_item, i + 1, batchQueue.size, item.name)
                 BatchStatus.item(i + 1, item.name)
                 framesDone = 0; framesTotal = 0; progress = 0f
@@ -5376,6 +5419,7 @@ class MainActivity : ComponentActivity() {
                             }
                         })
                 }
+                persistBatchJob()
                 // The last finished clip is what the panes show, so the screen is not left
                 // on a frame from four clips ago.
                 r.getOrNull()?.let { (f, _) ->
@@ -5402,8 +5446,103 @@ class MainActivity : ComponentActivity() {
                 // Ends the notify thread, which stops the service itself.
                 BatchStatus.end()
                 BatchService.stop(this@MainActivity)
+                persistBatchJob()
             }
         }
+    }
+
+
+    /** The durable manifest for the current one-source/many-targets job. */
+    private fun batchJobStore() = BatchJobStore(File(filesDir, "batch-job.json"))
+
+    /**
+     * Preserve SAF read grants for queued inputs. OpenMultipleDocuments uses
+     * ACTION_OPEN_DOCUMENT; retaining the grant lets a later Activity/process reopen it.
+     * App-owned FileProvider captures remain readable through their own stable files.
+     */
+    private fun retainBatchReadPermission(uri: Uri) {
+        if (uri.scheme != "content") return
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }.onFailure {
+            android.util.Log.w("ffbatch", "SAF read grant is not persistable for " + uri, it)
+        }
+    }
+
+    /** Atomically commit the queue after each durable state transition. */
+    private fun persistBatchJob() {
+        val target = targetInputUri
+        if (target == null || batchQueue.isEmpty()) {
+            runCatching { batchJobStore().clear() }
+            return
+        }
+        val snapshot = BatchJobSnapshot(
+            targetUri = target.toString(),
+            targetName = targetName ?: target.lastPathSegment ?: "video",
+            items = batchQueue.map { item ->
+                BatchJobItemRecord(
+                    uri = item.uri.toString(),
+                    name = item.name,
+                    state = item.state.name,
+                    outputPath = item.output?.absolutePath,
+                    detail = item.detail,
+                    savedUri = item.savedUri?.toString(),
+                )
+            },
+        )
+        runCatching { batchJobStore().save(snapshot) }
+            .onFailure { android.util.Log.e("ffbatch", "could not persist batch job", it) }
+    }
+
+    /**
+     * Restore inputs and completed clip commits before orphan cleanup. Running means the
+     * process died before a segment was finalized, so that one row returns to Waiting.
+     */
+    private fun restoreBatchJob() {
+        val snapshot = runCatching { batchJobStore().load() }.getOrElse {
+            android.util.Log.e("ffbatch", "discarding unreadable batch manifest", it)
+            runCatching { batchJobStore().clear() }
+            null
+        } ?: return
+        val target = runCatching { Uri.parse(snapshot.targetUri) }.getOrNull() ?: return
+        if (target.scheme !in setOf("content", "file") || snapshot.items.isEmpty()) {
+            batchJobStore().clear()
+            return
+        }
+        targetInputUri = target
+        targetName = snapshot.targetName
+        batchQueue = snapshot.items.map { saved ->
+            val output = saved.outputPath?.let { path ->
+                runCatching {
+                    val candidate = File(path).canonicalFile
+                    if (candidate.parentFile == outputDir().canonicalFile && candidate.isFile)
+                        candidate else null
+                }.getOrNull()
+            }
+            val storedState = runCatching { BatchState.valueOf(saved.state) }
+                .getOrDefault(BatchState.Waiting)
+            val state = when {
+                storedState == BatchState.Running -> BatchState.Waiting
+                storedState == BatchState.Done && output == null -> BatchState.Waiting
+                else -> storedState
+            }
+            BatchItem(
+                uri = Uri.parse(saved.uri),
+                name = saved.name,
+                state = state,
+                output = output,
+                detail = saved.detail,
+                savedUri = saved.savedUri?.let { runCatching { Uri.parse(it) }.getOrNull() },
+            )
+        }
+        if (batchQueue.isEmpty()) {
+            batchJobStore().clear()
+            return
+        }
+        loadTarget(target)
+        persistBatchJob()
+        android.util.Log.i("ffbatch", "restored " + batchQueue.size + " batch item(s)")
     }
 
     /**
@@ -5514,6 +5653,7 @@ class MainActivity : ComponentActivity() {
                     batchQueue = batchQueue.map { q ->
                         if (q.output == file) q.copy(savedUri = it) else q
                     }
+                persistBatchJob()
                 status = getString(R.string.status_saved_movies)
                 toast(getString(R.string.toast_saved_to, savedPathLabel!!))
             }.onFailure {

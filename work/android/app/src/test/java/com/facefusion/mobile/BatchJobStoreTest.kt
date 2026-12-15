@@ -1,0 +1,58 @@
+package com.facefusion.mobile
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class BatchJobStoreTest {
+    @get:Rule val temporaryFolder = TemporaryFolder()
+
+    @Test fun roundTripsEveryQueueFieldAndUnicodeNames() {
+        val store = BatchJobStore(temporaryFolder.newFile("batch-job.json"))
+        val expected = BatchJobSnapshot(
+            targetUri = "content://provider/tree/video%20one",
+            targetName = "First target 🎬",
+            items = listOf(
+                BatchJobItemRecord(
+                    uri = "content://provider/tree/video%20one",
+                    name = "First target 🎬",
+                    state = "Done",
+                    outputPath = "/app/files/swapped_001.mp4",
+                    savedUri = "content://media/external/video/1",
+                ),
+                BatchJobItemRecord(
+                    uri = "content://provider/tree/video%20two",
+                    name = "Second \"take\"",
+                    state = "Running",
+                    detail = "processing",
+                ),
+            ),
+            updatedAtMs = 1_765_000_000_000L,
+        )
+
+        store.save(expected)
+
+        assertEquals(expected, store.load())
+    }
+
+    @Test fun replacingManifestLeavesOnlyTheLatestCommittedSnapshot() {
+        val store = BatchJobStore(temporaryFolder.newFile("batch-job.json"))
+        val first = BatchJobSnapshot("file:///one.mp4", "one", emptyList())
+        val second = BatchJobSnapshot(
+            "file:///two.mp4", "two",
+            listOf(BatchJobItemRecord("file:///two.mp4", "two", "Waiting")),
+        )
+
+        store.save(first)
+        store.save(second)
+
+        assertEquals(second, store.load())
+        store.clear()
+        assertNull(store.load())
+    }
+}
