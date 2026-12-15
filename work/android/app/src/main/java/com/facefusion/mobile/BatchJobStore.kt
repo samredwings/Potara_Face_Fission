@@ -30,6 +30,9 @@ data class BatchJobSnapshot(
     val voiceTrimStartMs: Float = 0f,
     val voiceTrimEndMs: Float = 0f,
     val selectedSourceUri: String? = null,
+    /** 4-float display boxes and 512-float identities, kept in matching order. */
+    val lipBoxes: List<List<Float>> = emptyList(),
+    val lipIdentities: List<List<Float>> = emptyList(),
 )
 
 /**
@@ -65,6 +68,8 @@ class BatchJobStore(private val file: File) {
             .put("voiceTrimStartMs", snapshot.voiceTrimStartMs.toDouble())
             .put("voiceTrimEndMs", snapshot.voiceTrimEndMs.toDouble())
             .put("selectedSourceUri", snapshot.selectedSourceUri ?: JSONObject.NULL)
+            .put("lipBoxes", floatRows(snapshot.lipBoxes))
+            .put("lipIdentities", floatRows(snapshot.lipIdentities))
             .put("items", rows)
 
         var stream: FileOutputStream? = null
@@ -109,6 +114,8 @@ class BatchJobStore(private val file: File) {
             voiceTrimStartMs = json.optDouble("voiceTrimStartMs", 0.0).toFloat(),
             voiceTrimEndMs = json.optDouble("voiceTrimEndMs", 0.0).toFloat(),
             selectedSourceUri = nullableString(json, "selectedSourceUri"),
+            lipBoxes = readFloatRows(json, "lipBoxes"),
+            lipIdentities = readFloatRows(json, "lipIdentities"),
         )
     }
 
@@ -119,6 +126,20 @@ class BatchJobStore(private val file: File) {
 
     private fun nullableString(json: JSONObject, key: String): String? =
         if (!json.has(key) || json.isNull(key)) null else json.getString(key)
+
+    private fun floatRows(rows: List<List<Float>>): JSONArray = JSONArray().apply {
+        rows.forEach { row ->
+            put(JSONArray().apply { row.forEach { put(it.toDouble()) } })
+        }
+    }
+
+    private fun readFloatRows(json: JSONObject, key: String): List<List<Float>> {
+        val rows = json.optJSONArray(key) ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { rowIndex ->
+            val row = rows.optJSONArray(rowIndex) ?: return@mapNotNull null
+            (0 until row.length()).map { column -> row.getDouble(column).toFloat() }
+        }
+    }
 
     companion object {
         private const val VERSION = 1

@@ -79,6 +79,8 @@ class BatchJobPersistenceTests(unittest.TestCase):
         self.assertIn("if (!preserveNativeState)", self.main)
         self.assertIn("target_restore.mp4", self.main)
         self.assertIn("batchPreviewDeferred", self.main)
+        self.assertIn("preserveLipSelection = true", restore)
+        self.assertIn("lipIdentities = restoredLipPairs", restore)
 
 
 if __name__ == "__main__":

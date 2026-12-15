@@ -3577,12 +3577,14 @@ class MainActivity : ComponentActivity() {
         f
     }.getOrNull()
 
-    private fun loadTarget(uri: Uri, preserveNativeState: Boolean = false) {
+    private fun loadTarget(
+        uri: Uri,
+        preserveNativeState: Boolean = false,
+        preserveLipSelection: Boolean = false,
+    ) {
         targetInputUri = uri
-        if (!preserveNativeState) {
-            resetSwapPersonState()
-            dropLipReferenceFace()
-        }
+        if (!preserveNativeState) resetSwapPersonState()
+        if (!preserveLipSelection) dropLipReferenceFace()
         lipPickMode = false
         if (contentResolver.getType(uri)?.startsWith("image/") == true) {
             loadTargetImage(uri)
@@ -4251,6 +4253,7 @@ class MainActivity : ComponentActivity() {
                         status = getString(R.string.status_lips_cleared)
                     } else status = lipsCountStatus()
                     previewOptionsChanged()
+                    persistBatchJob()
                     return@withLock
                 }
                 // FIVE floats: the box plus the new index in the lips list.
@@ -4310,6 +4313,7 @@ class MainActivity : ComponentActivity() {
                     status = lipsCountStatus()
                 }
                 previewOptionsChanged()
+                persistBatchJob()
             }
         }
     }
@@ -5618,6 +5622,8 @@ class MainActivity : ComponentActivity() {
             targetUri = target.toString(),
             targetName = targetName ?: target.lastPathSegment ?: "video",
             selectedSourceUri = sourceUri?.toString(),
+            lipBoxes = lipBoxes.map { box -> box.map { it } },
+            lipIdentities = lipIdentities.map { identity -> identity.map { it } },
             items = batchQueue.map { item ->
                 BatchJobItemRecord(
                     uri = item.uri.toString(),
@@ -5715,7 +5721,20 @@ class MainActivity : ComponentActivity() {
             batchJobStore().clear()
             return
         }
-        loadTarget(target, preserveNativeState = BatchStatus.running)
+        loadTarget(
+            target,
+            preserveNativeState = BatchStatus.running,
+            preserveLipSelection = true,
+        )
+        val restoredLipPairs = snapshot.lipIdentities.mapIndexedNotNull { index, identity ->
+            val box = snapshot.lipBoxes.getOrNull(index)
+            if (identity.size == 512 && identity.all { it.isFinite() } &&
+                box?.size == 4 && box.all { it.isFinite() })
+                box.toFloatArray() to identity.toFloatArray()
+            else null
+        }
+        lipBoxes = restoredLipPairs.map { it.first }
+        lipIdentities = restoredLipPairs.map { it.second }
         busy = BatchStatus.running
         persistBatchJob()
         android.util.Log.i("ffbatch", "restored " + batchQueue.size + " batch item(s)")

@@ -41,6 +41,8 @@ class BatchJobStoreTest {
             voiceTrimStartMs = 1_250f,
             voiceTrimEndMs = 10_750f,
             selectedSourceUri = "file:///app/files/sources/source-face.img",
+            lipBoxes = listOf(listOf(0.1f, 0.2f, 0.7f, 0.9f)),
+            lipIdentities = listOf(List(512) { it / 512f }),
         )
 
         store.save(expected)
