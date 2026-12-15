@@ -2341,6 +2341,9 @@ class MainActivity : ComponentActivity() {
                                         VideoJobStore.directory(this@MainActivity, id).deleteRecursively()
                                     }
                                 },
+                                onPauseBatch = { BatchStatus.pause() },
+                                onResumeBatch = { BatchStatus.resume() },
+                                onCancelBatch = { BatchStatus.cancel() },
                             )
 
                             Screen.Settings -> SettingsScreen(

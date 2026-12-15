@@ -29,8 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.facefusion.mobile.BatchJobStore
 import com.facefusion.mobile.VideoJobRecord
 import com.facefusion.mobile.VideoJobState
+import com.facefusion.mobile.BatchStatus
 import com.facefusion.mobile.VideoJobStore
 import java.io.File
 import java.text.DateFormat
@@ -53,6 +55,9 @@ internal fun LibraryScreen(
     onCancelJob: (String) -> Unit,
     onOpenJob: (VideoJobRecord) -> Unit,
     onRemoveJob: (String) -> Unit,
+    onPauseBatch: () -> Unit,
+    onResumeBatch: () -> Unit,
+    onCancelBatch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -69,6 +74,11 @@ internal fun LibraryScreen(
     val faces = if (section == LibrarySection.FACES) savedFaces else emptyList()
     val jobs = remember(refresh, section) {
         if (section != LibrarySection.JOBS) emptyList() else readVideoJobs(context)
+    }
+    val batch = remember(refresh, section) {
+        if (section != LibrarySection.JOBS) null else runCatching {
+            BatchJobStore(File(context.filesDir, "batch-job.json")).load()
+        }.getOrNull()
     }
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -133,10 +143,44 @@ internal fun LibraryScreen(
                 }
             }
             LibrarySection.JOBS -> {
-                if (jobs.isEmpty()) Text("No durable video jobs yet.",
+                if (jobs.isEmpty() && batch?.items.isNullOrEmpty()) Text("No jobs yet.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp))
                 else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (batch != null && batch.items.isNotEmpty()) {
+                        item(key = "batch-queue") {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text("Batch queue · ${batch.targetName}",
+                                        style = MaterialTheme.typography.titleMedium)
+                                    Text("${batch.items.count { it.state.equals("completed", true) }} of ${batch.items.size} completed",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    batch.items.forEach { item ->
+                                        HorizontalDivider()
+                                        ListItem(
+                                            headlineContent = { Text(item.name) },
+                                            supportingContent = {
+                                                Text("${item.state} · ${item.framesDone}/${item.framesTotal} frames" +
+                                                    (item.detail?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""))
+                                            },
+                                            trailingContent = {
+                                                val saved = item.savedUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                                                val output = item.outputPath?.let { File(it).takeIf(File::isFile) }
+                                                if (saved != null) TextButton(onClick = { onOpenMedia(saved, true) }) { Text("Open") }
+                                                else if (output != null) TextButton(onClick = { onOpenMedia(Uri.fromFile(output), true) }) { Text("Open") }
+                                            }
+                                        )
+                                    }
+                                    if (BatchStatus.running) Row(Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End) {
+                                        if (BatchStatus.paused) TextButton(onClick = { onResumeBatch(); refresh++ }) { Text("Resume batch") }
+                                        else TextButton(onClick = { onPauseBatch(); refresh++ }) { Text("Pause batch") }
+                                        TextButton(onClick = { onCancelBatch(); refresh++ }) { Text("Cancel batch") }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     items(jobs, key = { it.id }) { job ->
                         val outputExists = job.state == VideoJobState.COMPLETED && File(job.outputPath).isFile
                         Card(Modifier.fillMaxWidth()) {
