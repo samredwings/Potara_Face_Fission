@@ -121,6 +121,8 @@ class MainActivity : ComponentActivity() {
     private var targetFile by mutableStateOf<File?>(null)
     /** Original URI retained for persistent batch recovery; targetFile is only a cache copy. */
     private var targetInputUri by mutableStateOf<Uri?>(null)
+    /** The batch already owns NativePipe; defer preview-native work until its service exits. */
+    private var batchPreviewDeferred = false
     /** True when a recovered job's previously selected face is no longer in saved sources. */
     private var batchSourceMissing = false
     private var targetName by mutableStateOf<String?>(null)
@@ -1751,6 +1753,14 @@ class MainActivity : ComponentActivity() {
                                 runCatching { batchJobStore().load() }.getOrNull()
                             }
                             if (snapshot != null) refreshBatchRows(snapshot)
+                            if (!active && wasRunning && batchPreviewDeferred) {
+                                targetFile?.let { file ->
+                                    previews.openTarget(file.absolutePath, inputFps)
+                                    originalFrame = previews.frameAt(0f)
+                                    batchPreviewDeferred = false
+                                    previewOptionsChanged()
+                                }
+                            }
                             busy = active
                             framesDone = BatchStatus.framesDone
                             framesTotal = BatchStatus.framesTotal
@@ -3567,10 +3577,12 @@ class MainActivity : ComponentActivity() {
         f
     }.getOrNull()
 
-    private fun loadTarget(uri: Uri) {
+    private fun loadTarget(uri: Uri, preserveNativeState: Boolean = false) {
         targetInputUri = uri
-        resetSwapPersonState()
-        dropLipReferenceFace()
+        if (!preserveNativeState) {
+            resetSwapPersonState()
+            dropLipReferenceFace()
+        }
         lipPickMode = false
         if (contentResolver.getType(uri)?.startsWith("image/") == true) {
             loadTargetImage(uri)
@@ -3632,8 +3644,11 @@ class MainActivity : ComponentActivity() {
                 discardOutput()
                 targetImage = null
                 bfsResultReady = false
-                // face_animator moves a STILL's face; it has nothing to do on a clip.
-                if (opts.faceAnimate) applyOpts(opts.copy(faceAnimate = false))
+                // A recreated Activity can restore the target while the service still
+                // owns NativePipe. Do not change processor options or clear native face
+                // assignments/lip references behind the in-flight worker.
+                if (opts.faceAnimate && !preserveNativeState)
+                    applyOpts(opts.copy(faceAnimate = false))
                 targetFile = l.file; durationMs = l.durationMs
                 inputFps = l.fps
                 targetW = l.width; targetH = l.height
@@ -3650,12 +3665,19 @@ class MainActivity : ComponentActivity() {
                     l.width.toFloat() / l.height else 16f / 9f
                 status = getString(R.string.status_target_ready_video,
                                    l.width, l.height, fmt(l.durationMs.toFloat()))
-                // Open it for scrubbing and show the first frame straight away.
-                previews.openTarget(l.file.absolutePath, l.fps)
+                // Open it for scrubbing and show the first frame straight away, except
+                // while a service-owned batch holds the shared native pipeline. That
+                // Activity will open the preview after the worker releases PipeGuard.
                 targetVersion++
-                // `preview` too, which this path used to leave set -- see clearPreviewFrames.
                 clearPreviewFrames()
-                originalFrame = previews.frameAt(0f)
+                if (preserveNativeState && BatchStatus.running) {
+                    batchPreviewDeferred = true
+                    originalFrame = null
+                } else {
+                    previews.openTarget(l.file.absolutePath, l.fps)
+                    originalFrame = previews.frameAt(0f)
+                    batchPreviewDeferred = false
+                }
             }.onFailure {
                 status = getString(R.string.status_cannot_read_video, it.message ?: "")
             }
@@ -5688,7 +5710,7 @@ class MainActivity : ComponentActivity() {
             batchJobStore().clear()
             return
         }
-        loadTarget(target)
+        loadTarget(target, preserveNativeState = BatchStatus.running)
         busy = BatchStatus.running
         persistBatchJob()
         android.util.Log.i("ffbatch", "restored " + batchQueue.size + " batch item(s)")

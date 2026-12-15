@@ -71,6 +71,14 @@ class BatchJobPersistenceTests(unittest.TestCase):
         self.assertIn("awaitFrame()", video)
         self.assertIn("BatchStatus.awaitFrame()", self.main)
 
+    def test_activity_restore_does_not_mutate_native_pipeline_owned_by_batch_service(self):
+        start = self.main.index("private fun restoreBatchJob()")
+        end = self.main.index("private fun batchThumb(f: File)", start)
+        restore = self.main[start:end]
+        self.assertIn("loadTarget(target, preserveNativeState = BatchStatus.running)", restore)
+        self.assertIn("if (!preserveNativeState)", self.main)
+        self.assertIn("batchPreviewDeferred", self.main)
+
 
 if __name__ == "__main__":
     unittest.main()
