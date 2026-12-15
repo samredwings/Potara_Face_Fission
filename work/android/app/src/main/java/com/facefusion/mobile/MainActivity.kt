@@ -3583,7 +3583,10 @@ class MainActivity : ComponentActivity() {
         preserveLipSelection: Boolean = false,
     ) {
         targetInputUri = uri
-        if (!preserveNativeState) resetSwapPersonState()
+        if (!preserveNativeState) {
+            runCatching { File(cacheDir, "target_restore.mp4").delete() }
+            resetSwapPersonState()
+        }
         if (!preserveLipSelection) dropLipReferenceFace()
         lipPickMode = false
         if (contentResolver.getType(uri)?.startsWith("image/") == true) {
