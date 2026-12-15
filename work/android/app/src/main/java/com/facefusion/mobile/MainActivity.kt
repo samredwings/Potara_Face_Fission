@@ -5279,7 +5279,7 @@ class MainActivity : ComponentActivity() {
      * service that fixes that is the second half of roadmap 14 and is not written yet.
      */
     private fun runBatch() {
-        if (BatchStatus.running) return
+        if (BatchStatus.running || BatchService.isActive) return
         val src = sourceUri
         if (opts.swapsFace && (src == null || batchSourceMissing)) {
             failStatus(getString(R.string.status_cannot_read_source))

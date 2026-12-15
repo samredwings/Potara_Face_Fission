@@ -149,6 +149,10 @@ class BatchService : Service() {
                 } catch (failure: Throwable) {
                     Log.e(TAG, "batch worker failed", failure)
                 } finally {
+                    // Clear the cancel/pause gate only after the processing closure has
+                    // returned and released PipeGuard. onTimeout may destroy the Service
+                    // while a blocking codec call is still unwinding.
+                    BatchStatus.end()
                     notificationJob?.cancel()
                     withContext(Dispatchers.Main.immediate) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -170,7 +174,8 @@ class BatchService : Service() {
     override fun onDestroy() {
         notificationJob?.cancel()
         serviceScope.cancel()
-        BatchStatus.end()
+        if (workerJob?.isActive != true) BatchStatus.end()
+        synchronized(pendingLock) { serviceActive = false }
         super.onDestroy()
     }
 
@@ -236,15 +241,28 @@ class BatchService : Service() {
         private const val ACTION_RESUME = "com.facefusion.mobile.RESUME_BATCH"
         private val pendingLock = Any()
         @Volatile private var pendingWork: (suspend () -> Unit)? = null
+        @Volatile private var serviceActive = false
+        val isActive: Boolean get() = serviceActive
 
         /** Start a foreground service and transfer ownership of [work] to its scope. */
         fun start(context: Context, work: suspend () -> Unit): Boolean {
-            synchronized(pendingLock) { pendingWork = work }
+            val accepted = synchronized(pendingLock) {
+                if (serviceActive) false
+                else {
+                    serviceActive = true
+                    pendingWork = work
+                    true
+                }
+            }
+            if (!accepted) return false
             return runCatching {
                 context.startForegroundService(Intent(context, BatchService::class.java))
                 true
             }.getOrElse {
-                synchronized(pendingLock) { pendingWork = null }
+                synchronized(pendingLock) {
+                    pendingWork = null
+                    serviceActive = false
+                }
                 Log.e(TAG, "could not start batch foreground service", it)
                 BatchStatus.end()
                 false
