@@ -851,7 +851,6 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(6.dp))
 
-        LauncherIconSelectorSection()
         Spacer(Modifier.height(16.dp))
         
         }

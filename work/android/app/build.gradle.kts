@@ -529,8 +529,10 @@ android {
         // 124 = 0.9.46: unique identity for the next Agent 3 integration install/test cycle.
         // Bump both fields for every new APK that leaves CI; never reuse either value
         // for changed code, so installed builds and bug reports remain unambiguous.
-        versionCode = 124
-        versionName = "0.9.46$variantTag"    // "-dev" marks the explicit developer identity
+        // 125 = 0.9.47: apply the supplied grey-background Potara launcher artwork.
+        // Every changed install-test APK receives a fresh version name and code.
+        versionCode = 125
+        versionName = "0.9.47$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }

@@ -28,8 +28,8 @@
 <application
         android:label="${appLabel}"
         android:localeConfig="@xml/locales_config"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:icon="@mipmap/ic_launcher_custom"
+        android:roundIcon="@mipmap/ic_launcher_custom"
         android:theme="@style/Theme.FaceFusion"
         android:largeHeap="true"
         android:extractNativeLibs="true"
@@ -93,15 +93,7 @@
 
         <!-- Only one alias is enabled as a launcher entry; MainActivity itself is not. -->
         <activity-alias android:name=".MainActivityAliasDefault" android:enabled="true"
-            android:exported="true" android:icon="@mipmap/ic_launcher"
-            android:label="${appLabel}" android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name=".MainActivityAliasEmerald" android:enabled="false"
-            android:exported="true" android:icon="@mipmap/ic_launcher_emerald"
+            android:exported="true" android:icon="@mipmap/ic_launcher_custom"
             android:label="${appLabel}" android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
