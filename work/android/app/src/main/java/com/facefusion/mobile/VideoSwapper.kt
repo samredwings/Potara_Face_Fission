@@ -54,6 +54,8 @@ class VideoSwapper(
      * nothing here would ever reach a suspension point for the coroutine to cancel at.
      */
     private val isCancelled: () -> Boolean = { false },
+    /** Park between decoded frames while a batch is paused. */
+    private val awaitFrame: () -> Boolean = { true },
     /**
      * Frames between real face detections. 0 detects every frame, as upstream does.
      *
@@ -461,7 +463,7 @@ class VideoSwapper(
         while (!sawDecodeEOS) {
             // Checked before the work, not after, so pressing Cancel stops the next frame
             // rather than finishing it first.
-            if (isCancelled()) {
+            if (!awaitFrame() || isCancelled()) {
                 // KEEP what has already been swapped.
                 //
                 // This used to delete the output and throw, which threw away every frame

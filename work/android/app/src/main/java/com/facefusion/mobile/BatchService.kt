@@ -9,103 +9,168 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/**
- * What a running batch is doing, shared between the runner and the notification.
- *
- * A singleton for the same reason [ModelDownload] is one: the Activity owns the work but
- * the SERVICE has to describe it, and a service cannot reach into an Activity's fields.
- * Compose observes `running` directly so the UI needs no second copy.
- */
+/** Process-wide batch state observed by the screen and the foreground notification. */
 object BatchStatus {
+    private val control = BatchRunControl()
     var running by mutableStateOf(false); private set
+    var paused by mutableStateOf(false); private set
     @Volatile var index = 0; private set
     @Volatile var total = 0; private set
     @Volatile var name = ""; private set
-
-    /**
-     * Set by the notification's Cancel action.
-     *
-     * ⚠ Read by the runner IN ADDITION to its own cancel flag, never instead of it. The
-     * button in the app and the button in the shade are two ways to ask for the same thing,
-     * and a runner that only watched one of them would ignore whichever the user reached
-     * for first.
-     */
-    @Volatile var cancelled = false
+    @Volatile var framesDone = 0; private set
+    @Volatile var framesTotal = 0; private set
+    @Volatile var cancelled = false; private set
 
     fun begin(count: Int) {
-        running = true; index = 0; total = count; name = ""; cancelled = false
+        control.reset()
+        running = true
+        paused = false
+        cancelled = false
+        index = 0
+        total = count
+        name = ""
+        framesDone = 0
+        framesTotal = 0
     }
 
-    fun item(i: Int, itemName: String) { index = i; name = itemName }
+    fun item(i: Int, itemName: String) {
+        index = i
+        name = itemName
+        framesDone = 0
+        framesTotal = 0
+    }
 
-    fun end() { running = false; index = 0; total = 0; name = "" }
+    fun frame(done: Int, count: Int) {
+        framesDone = done
+        framesTotal = count
+    }
+
+    fun pause() {
+        if (!running || cancelled) return
+        control.pause()
+        paused = control.isPaused
+    }
+
+    fun resume() {
+        control.resume()
+        paused = false
+    }
+
+    fun cancel() {
+        if (!running) return
+        cancelled = true
+        control.cancel()
+        paused = false
+    }
+
+    fun awaitFrame(): Boolean = control.awaitFrame()
+
+    fun end() {
+        running = false
+        paused = false
+        index = 0
+        total = 0
+        name = ""
+        framesDone = 0
+        framesTotal = 0
+        cancelled = false
+        control.reset()
+    }
 }
 
 /**
- * Keeps the process alive while a batch runs — roadmap 14, part 2.
+ * Owns the batch coroutine independently of MainActivity's lifecycle.
  *
- * ⚠ **What this does and does not buy, precisely.** A foreground service stops Android
- * killing the PROCESS for memory while a twelve-clip batch grinds away in the background,
- * and it gives the user a progress line and a Cancel button in the shade. It does NOT make
- * the batch survive the Activity being destroyed: the loop still runs in
- * `MainActivity.lifecycleScope`, so swiping the app out of recents still ends it.
- *
- * Fixing that properly means moving the runner into an object with its own scope, the way
- * `ModelDownload` is written — and moving a long-running processing path is not something to do
- * without a device to prove it on afterwards. This is the honest half that can be written
- * blind; the other half is still roadmap 14.
- *
- * The service therefore owns no work at all. It is a notification and a promise to the
- * scheduler, which is why it can be this short.
+ * The work closure is a compatibility bridge to the existing Activity processing callbacks;
+ * its coroutine belongs to this Service scope, so Activity destruction/rotation no longer
+ * cancels the native video loop. The durable manifest remains the process-death boundary:
+ * finalized clips survive, and an interrupted current clip returns to Waiting on relaunch.
  */
 class BatchService : Service() {
-
-    @Volatile private var notificationWorker: Thread? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var workerJob: Job? = null
+    private var notificationJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_CANCEL) {
-            BatchStatus.cancelled = true
+        when (intent?.action) {
+            ACTION_CANCEL -> {
+                BatchStatus.cancel()
+                updateNotification()
+                return START_NOT_STICKY
+            }
+            ACTION_PAUSE -> {
+                BatchStatus.pause()
+                updateNotification()
+                return START_NOT_STICKY
+            }
+            ACTION_RESUME -> {
+                BatchStatus.resume()
+                updateNotification()
+                return START_NOT_STICKY
+            }
+        }
+
+        val work = synchronized(pendingLock) {
+            pendingWork.also { pendingWork = null }
+        } ?: run {
+            stopSelf(startId)
             return START_NOT_STICKY
         }
+
         createChannel()
         startForeground(NOTIF_ID, build())
-        // Poll rather than observe: the state lives in an object the runner writes from a
-        // worker thread, and a notification refreshed twice a second is cheaper than any
-        // callback plumbing across a service boundary.
-        notificationWorker = Thread({
-            while (BatchStatus.running && !Thread.currentThread().isInterrupted) {
-                try { Thread.sleep(500) } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    break
-                }
-                if (!BatchStatus.running) break
-                runCatching {
-                    getSystemService(NotificationManager::class.java).notify(NOTIF_ID, build())
+        notificationJob?.cancel()
+        notificationJob = serviceScope.launch {
+            while (BatchStatus.running) {
+                delay(500)
+                if (BatchStatus.running) updateNotification()
+            }
+        }
+
+        if (workerJob?.isActive != true) {
+            workerJob = serviceScope.launch {
+                try {
+                    work()
+                } catch (failure: Throwable) {
+                    Log.e(TAG, "batch worker failed", failure)
+                } finally {
+                    BatchStatus.end()
+                    notificationJob?.cancel()
+                    withContext(Dispatchers.Main.immediate) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf(startId)
+                    }
                 }
             }
-            // The batch ended -- by finishing, by cancelling, or because the Activity that
-            // owned it went away. All three mean the same thing here.
-            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
-            stopSelf()
-        }, "batch-notify").also { it.start() }
+        }
         return START_NOT_STICKY
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        BatchStatus.cancelled = true
-        notificationWorker?.interrupt()
+        BatchStatus.cancel()
+        workerJob?.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf(startId)
     }
 
     override fun onDestroy() {
-        notificationWorker?.interrupt()
+        notificationJob?.cancel()
+        serviceScope.cancel()
         super.onDestroy()
     }
 
@@ -114,10 +179,11 @@ class BatchService : Service() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val cancel = PendingIntent.getService(
-            this, 1, Intent(this, BatchService::class.java).setAction(ACTION_CANCEL),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        val cancel = actionIntent(ACTION_CANCEL, 1)
+        val pauseOrResume = actionIntent(
+            if (BatchStatus.paused) ACTION_RESUME else ACTION_PAUSE, 2)
+        val pauseLabel = getString(
+            if (BatchStatus.paused) R.string.notif_resume else R.string.notif_pause)
         val b = Notification.Builder(this, CHANNEL)
             .setContentTitle(getString(R.string.notif_batch_title))
             .setContentText(
@@ -133,9 +199,24 @@ class BatchService : Service() {
         if (BatchStatus.total > 0)
             b.setProgress(BatchStatus.total, BatchStatus.index, false)
         b.addAction(Notification.Action.Builder(
+            null as android.graphics.drawable.Icon?, pauseLabel, pauseOrResume).build())
+        b.addAction(Notification.Action.Builder(
             null as android.graphics.drawable.Icon?,
             getString(R.string.notif_cancel), cancel).build())
         return b.build()
+    }
+
+    private fun actionIntent(action: String, requestCode: Int): PendingIntent =
+        PendingIntent.getService(
+            this, requestCode,
+            Intent(this, BatchService::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    private fun updateNotification() {
+        runCatching {
+            getSystemService(NotificationManager::class.java).notify(NOTIF_ID, build())
+        }
     }
 
     private fun createChannel() {
@@ -146,17 +227,29 @@ class BatchService : Service() {
     }
 
     companion object {
+        private const val TAG = "ffbatch"
         private const val CHANNEL = "batch_run"
         private const val NOTIF_ID = 1002
         private const val ACTION_CANCEL = "com.facefusion.mobile.CANCEL_BATCH"
+        private const val ACTION_PAUSE = "com.facefusion.mobile.PAUSE_BATCH"
+        private const val ACTION_RESUME = "com.facefusion.mobile.RESUME_BATCH"
+        private val pendingLock = Any()
+        @Volatile private var pendingWork: (suspend () -> Unit)? = null
 
-        fun start(context: Context) {
-            runCatching {
+        /** Start a foreground service and transfer ownership of [work] to its scope. */
+        fun start(context: Context, work: suspend () -> Unit): Boolean {
+            synchronized(pendingLock) { pendingWork = work }
+            return runCatching {
                 context.startForegroundService(Intent(context, BatchService::class.java))
+                true
+            }.getOrElse {
+                synchronized(pendingLock) { pendingWork = null }
+                Log.e(TAG, "could not start batch foreground service", it)
+                BatchStatus.end()
+                false
             }
         }
 
-        /** Nothing to stop explicitly: the notify thread exits when [BatchStatus] ends. */
         fun stop(context: Context) {
             runCatching { context.stopService(Intent(context, BatchService::class.java)) }
         }

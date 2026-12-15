@@ -2133,6 +2133,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onCancel = {
                                     cancelRequested = true
+                                    BatchStatus.cancel()
                                     status = getString(R.string.status_cancelling)
                                 },
                                 modelsMissing = modelsMissing,
@@ -5213,6 +5214,7 @@ class MainActivity : ComponentActivity() {
      * service that fixes that is the second half of roadmap 14 and is not written yet.
      */
     private fun runBatch() {
+        if (BatchStatus.running) return
         val src = sourceUri
         if (opts.swapsFace && (src == null || batchSourceMissing)) {
             failStatus(getString(R.string.status_cannot_read_source))
@@ -5263,13 +5265,11 @@ class MainActivity : ComponentActivity() {
         BatchStatus.begin(batchQueue.size)
         if (android.os.Build.VERSION.SDK_INT >= 33)
             askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        BatchService.start(this)
-
-        lifecycleScope.launch {
+        val serviceStarted = BatchService.start(this) {
             if (!PipeGuard.acquire("batch", 5000)) {
                 status = pipeBusyMessage(); busy = false
-                BatchStatus.end(); BatchService.stop(this@MainActivity)
-                return@launch
+                BatchStatus.end()
+                return@start
             }
             // ⚠ try/finally around EVERYTHING after the acquire, for the same reason
             // DownloadService wraps its whole run. This coroutine lives in lifecycleScope,
@@ -5315,7 +5315,7 @@ class MainActivity : ComponentActivity() {
             if (setup.isFailure) {
                 val e = setup.exceptionOrNull()
                 status = getString(R.string.status_failed, e?.message ?: "")
-                return@launch
+                return@start
             }
 
             var done = batchQueue.count {
@@ -5372,6 +5372,7 @@ class MainActivity : ComponentActivity() {
                         // per-frame onProgress was a 25 Hz recomposition storm over the
                         // whole screen, scroll included.
                         var lastProgress = 0L
+                        var lastCheckpoint = 0L
                         VideoSwapper(
                             outputFps = opts.outputFps,
                             outputMaxShortEdge = opts.outputMaxShortEdge,
@@ -5393,8 +5394,17 @@ class MainActivity : ComponentActivity() {
                                 if (now - lastProgress >= 100 || d >= total) {
                                     lastProgress = now
                                     framesDone = d; framesTotal = total
+                                    BatchStatus.frame(d, total)
                                     progress = if (total > 0) d.toFloat() / total else 0f
                                     elapsedS = (now - t0) / 1000.0
+                                }
+                                if (now - lastCheckpoint >= 1000 || d >= total) {
+                                    lastCheckpoint = now
+                                    batchQueue = batchQueue.mapIndexed { row, queued ->
+                                        if (row == i) queued.copy(framesDone = d, framesTotal = total)
+                                        else queued
+                                    }
+                                    persistBatchJob()
                                 }
                             },
                             onFrame = { bgr, w, h ->
@@ -5411,6 +5421,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onLog = { appendLog(it) },
                             isCancelled = { cancelRequested || BatchStatus.cancelled },
+                            awaitFrame = { BatchStatus.awaitFrame() },
                         ).swap(f.absolutePath, out.absolutePath).getOrThrow()
                         // On THIS thread, while it is already off the main one: a retriever
                         // call in the state update below would stutter the list exactly as
@@ -5425,11 +5436,15 @@ class MainActivity : ComponentActivity() {
                     if (j != i) it else r.fold(
                         { (f, th) ->
                             done++
-                            it.copy(state = BatchState.Done, output = f, thumb = th)
+                            it.copy(state = BatchState.Done, output = f, thumb = th,
+                                    framesDone = framesTotal, framesTotal = framesTotal)
                         },
                         { e ->
                             when {
-                                e.message == "cancelled" -> it.copy(state = BatchState.Skipped)
+                                e.message == "cancelled" -> it.copy(
+                                    state = BatchState.Skipped,
+                                    detail = if (framesTotal > 0) "Stopped at frame $framesDone/$framesTotal"
+                                             else null)
                                 else -> {
                                     failed++
                                     it.copy(state = BatchState.Failed, detail = e.message)
@@ -5463,9 +5478,12 @@ class MainActivity : ComponentActivity() {
                 busy = false
                 // Ends the notify thread, which stops the service itself.
                 BatchStatus.end()
-                BatchService.stop(this@MainActivity)
                 persistBatchJob()
             }
+        }
+        if (!serviceStarted) {
+            busy = false
+            status = getString(R.string.status_failed, "Could not start the batch service")
         }
     }
 
@@ -5507,6 +5525,8 @@ class MainActivity : ComponentActivity() {
                     outputPath = item.output?.absolutePath,
                     detail = item.detail,
                     savedUri = item.savedUri?.toString(),
+                    framesDone = item.framesDone,
+                    framesTotal = item.framesTotal,
                 )
             },
             voicePath = voiceFile?.absolutePath,
@@ -5571,8 +5591,9 @@ class MainActivity : ComponentActivity() {
             }
             val storedState = runCatching { BatchState.valueOf(saved.state) }
                 .getOrDefault(BatchState.Waiting)
+            val interrupted = storedState == BatchState.Running && !BatchStatus.running
             val state = when {
-                storedState == BatchState.Running -> BatchState.Waiting
+                interrupted -> BatchState.Waiting
                 storedState == BatchState.Done && output == null -> BatchState.Waiting
                 else -> storedState
             }
@@ -5581,8 +5602,12 @@ class MainActivity : ComponentActivity() {
                 name = saved.name,
                 state = state,
                 output = output,
-                detail = saved.detail,
+                detail = if (interrupted && saved.framesDone > 0)
+                    "Interrupted at frame ${saved.framesDone}/${saved.framesTotal}; this clip restarts from the beginning."
+                    else saved.detail,
                 savedUri = saved.savedUri?.let { runCatching { Uri.parse(it) }.getOrNull() },
+                framesDone = if (interrupted) 0 else saved.framesDone,
+                framesTotal = if (interrupted) 0 else saved.framesTotal,
             )
         }
         if (batchQueue.isEmpty()) {
@@ -5590,6 +5615,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         loadTarget(target)
+        busy = BatchStatus.running
         persistBatchJob()
         android.util.Log.i("ffbatch", "restored " + batchQueue.size + " batch item(s)")
     }

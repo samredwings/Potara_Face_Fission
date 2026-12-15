@@ -48,6 +48,9 @@ data class BatchItem(
      * offered to write a second copy of a file already in the gallery.
      */
     val savedUri: Uri? = null,
+    /** Last periodically persisted frame position for an interrupted video clip. */
+    val framesDone: Int = 0,
+    val framesTotal: Int = 0,
 )
 
 /**

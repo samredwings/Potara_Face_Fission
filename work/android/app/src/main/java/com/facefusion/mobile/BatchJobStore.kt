@@ -14,6 +14,8 @@ data class BatchJobItemRecord(
     val outputPath: String? = null,
     val detail: String? = null,
     val savedUri: String? = null,
+    val framesDone: Int = 0,
+    val framesTotal: Int = 0,
 )
 
 /** The first target URI is kept separately because it is also the visible Swap target. */
@@ -48,7 +50,9 @@ class BatchJobStore(private val file: File) {
                 .put("state", item.state)
                 .put("outputPath", item.outputPath ?: JSONObject.NULL)
                 .put("detail", item.detail ?: JSONObject.NULL)
-                .put("savedUri", item.savedUri ?: JSONObject.NULL))
+                .put("savedUri", item.savedUri ?: JSONObject.NULL)
+                .put("framesDone", item.framesDone)
+                .put("framesTotal", item.framesTotal))
         }
         val json = JSONObject()
             .put("version", VERSION)
@@ -90,6 +94,8 @@ class BatchJobStore(private val file: File) {
                 outputPath = nullableString(row, "outputPath"),
                 detail = nullableString(row, "detail"),
                 savedUri = nullableString(row, "savedUri"),
+                framesDone = row.optInt("framesDone", 0),
+                framesTotal = row.optInt("framesTotal", 0),
             )
         }
         return BatchJobSnapshot(

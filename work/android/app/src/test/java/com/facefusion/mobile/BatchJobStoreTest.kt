@@ -24,6 +24,8 @@ class BatchJobStoreTest {
                     state = "Done",
                     outputPath = "/app/files/swapped_001.mp4",
                     savedUri = "content://media/external/video/1",
+                    framesDone = 240,
+                    framesTotal = 900,
                 ),
                 BatchJobItemRecord(
                     uri = "content://provider/tree/video%20two",
