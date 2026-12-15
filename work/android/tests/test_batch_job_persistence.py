@@ -1,3 +1,4 @@
+# Batch checkpoint contract; behavioral round-trip coverage lives in BatchJobStoreTest.kt.
 from pathlib import Path
 import unittest
 
