@@ -1,3 +1,12 @@
+## 2026-12-16 — Part 3 Library and launcher integration
+
+- Added a Library destination with Images, Videos, Saved Faces and Jobs sections. Images and Videos query the app's own MediaStore folders, support opening in the app, sharing and deletion, and display the persisted storage location. Saved Faces reuses the existing saved-face state and picker callbacks rather than migrating or duplicating its records. Jobs reads Part 2's durable `VideoJobStore` manifests and exposes the existing pause, resume, cancel, open and remove actions.
+- Added the supplied Potara Emerald launcher artwork as an Android mipmap resource, with Classic and Emerald launcher aliases. The MainActivity no longer has a separate launcher filter; the default alias is enabled and the Emerald alias is disabled at install. The Settings selector enables the requested alias before disabling the other.
+- Removed the Buy Me a Coffee and unrelated-project promotional block from Settings > About. Kept author attribution, project and upstream links, copyright and licence notice.
+- Preserved the existing `ModelPaths` and native runtime checks for optional processor models; the proposed Agent 3 filename-pattern gate was not integrated because it did not match the app's actual model inventory/backend paths.
+- Remaining gaps are recorded in [AGENT_3_HANDOFF_REPORT.md](AGENT_3_HANDOFF_REPORT.md): batch queue jobs are not yet shown in the unified Jobs list; physical-device icon switching/upgrade tests, full backend feature-gating QA, the device QA matrix, new performance/thermal measurements, fresh model-license audit and signed release build remain open.
+- CI for the current Part 3 source is running; no APK or release success is claimed until those workflows complete. Existing emulator performance figures remain historical and are not new Part 3 measurements.
+
 ## 2026-12-12 — audit remediation and hosted BFS parity
 
 - Fixed I420/YUV native bounds: packed I420 now rejects odd/oversized 4:2:0 frames before allocation; direct Y/U/V and encoder planes validate stride/capacity before access; all BGR JNI entry points and resize destinations enforce the 64-million-pixel/JNI byte budget. Live camera recordings crop incomplete odd edges, and ordinary video/photo-video encoder dimensions are aligned to both the hardware capability and an even 4:2:0 boundary.
