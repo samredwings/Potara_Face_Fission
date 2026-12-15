@@ -36,7 +36,7 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
         self.assertIn("!hasEmbeddingDependentSelection", analysis)
         self.assertIn("p_->assignEnabled", analysis)
         self.assertIn("p_->haveReference", analysis)
-        self.assertIn("!p_->lipRefs.empty()", analysis)
+        self.assertIn("hasLipReferences", analysis)
         reuse = analysis.index("if (reuseTrackEmbedding)")
         recognition = analysis.index('ffnn::execute(p_->n.arc, {"input"}', reuse)
         self.assertLess(reuse, recognition)
@@ -52,7 +52,7 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
         )
 
     def test_only_a_confident_single_face_refreshes_the_cache(self):
-        start = self.source.index("if (trackPeriod > 0 && !noTrack)")
+        start = self.source.index("if (trackPeriod > 0 && !noTrack && !boxesOnly && !needsFreshDetection)")
         end = self.source.index("// Not a processed frame", start)
         update = self.source[start:end]
         self.assertIn("faces.size() == 1", update)
@@ -66,8 +66,8 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
         self.assertIn("tr.reset()", update)
 
     def test_source_analyses_cannot_seed_the_detector_or_embedding_cache(self):
-        start = self.source.index("if (trackPeriod > 0 && !noTrack)")
-        self.assertIn("if (trackPeriod > 0 && !noTrack)", self.source[start:])
+        start = self.source.index("if (trackPeriod > 0 && !noTrack && !boxesOnly && !needsFreshDetection)")
+        self.assertIn("if (trackPeriod > 0 && !noTrack && !boxesOnly && !needsFreshDetection)", self.source[start:])
         source_analysis = self.source[
             self.source.index("Pipeline::setSource"):
             self.source.index("Pipeline::addSource")
@@ -82,6 +82,17 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
         self.assertIn("} else {", analysis)
         self.assertIn('ffnn::execute(p_->n.arc, {"input"}', analysis)
         self.assertIn("std::memcpy(f.embedding, emb[0].data(), sizeof(f.embedding))", analysis)
+
+
+    def test_single_face_tracker_cannot_hide_faces_in_multi_face_modes(self):
+        start = self.source.index("const bool needsFreshDetection =")
+        end = self.source.index("if (useTrack)", start)
+        guard = self.source[start:end]
+        self.assertIn("!cfg.swapLargestOnly", guard)
+        self.assertIn("p_->haveReference", guard)
+        self.assertIn("p_->assignEnabled", guard)
+        self.assertIn("hasLipReferences", guard)
+        self.assertIn("!boxesOnly && !noTrack", guard)
 
 
 if __name__ == "__main__":

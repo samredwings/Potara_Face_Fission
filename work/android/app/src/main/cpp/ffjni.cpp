@@ -604,6 +604,7 @@ JNIEXPORT jfloatArray JNICALL
 Java_com_facefusion_mobile_NativePipe_detectFaces(JNIEnv* env, jclass, jbyteArray jBgr,
                                                   jint w, jint h) {
   return ffjni::guarded(g_err, "NativePipe.detectFaces", [&]() -> jfloatArray {
+  g_err.clear();
   if (!g_pipe) { g_err = "pipeline not initialised"; return env->NewFloatArray(0); }
   if (!checkBgrArray(env, jBgr, w, h, "NativePipe.detectFaces")) return env->NewFloatArray(0);
   ffcv::Image img(w, h, 3);
@@ -614,6 +615,10 @@ Java_com_facefusion_mobile_NativePipe_detectFaces(JNIEnv* env, jclass, jbyteArra
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.detectFaces")) return env->NewFloatArray(0);
   std::vector<ffpipe::Face> faces = g_pipe->analyse(img, /*boxesOnly=*/true);
+  if (!g_pipe->error().empty()) {
+    g_err = g_pipe->error();
+    return env->NewFloatArray(0);
+  }
 
   std::vector<float> flat;
   flat.reserve(faces.size() * 5);
@@ -1204,6 +1209,7 @@ Java_com_facefusion_mobile_NativePipe_portraitFrame(JNIEnv* env, jclass, jbyteAr
                                                     jint dw, jint dh, jbyteArray jFrame,
                                                     jint w, jint h, jint frameIndex) {
   return ffjni::guarded(g_err, "NativePipe.portraitFrame", [&]() -> jint {
+  g_err.clear();
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
   if (!checkBgrArray(env, jFrame, w, h, "NativePipe.portraitFrame")) return -1;
   ffcv::Image img(w, h, 3);
@@ -1220,6 +1226,7 @@ Java_com_facefusion_mobile_NativePipe_portraitFrame(JNIEnv* env, jclass, jbyteAr
   }
   // noTrack: these frames are not a filmed sequence the tracker could follow.
   auto faces = g_pipe->analyse(img, false, /*noTrack=*/true);
+  if (!g_pipe->error().empty()) { g_err = g_pipe->error(); return -1; }
   if (!faces.empty()) {
     if (!g_pipe->editFaces(img, faces)) { g_err = g_pipe->error(); return -1; }
     if (frameIndex >= 0 && g_pipe->hasLipSyncer() && g_pipe->melWindowTotal() > 0 &&
@@ -1240,12 +1247,14 @@ JNIEXPORT jint JNICALL
 Java_com_facefusion_mobile_NativePipe_processFrame(JNIEnv* env, jclass, jbyteArray jBgr,
                                                    jint w, jint h) {
   return ffjni::guarded(g_err, "NativePipe.processFrame", [&]() -> jint {
+  g_err.clear();
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
   if (!checkBgrArray(env, jBgr, w, h, "NativePipe.processFrame")) return -1;
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.processFrame")) return -1;
   auto faces = g_pipe->analyse(img);
+  if (!g_pipe->error().empty()) { g_err = g_pipe->error(); return -1; }
   if (!faces.empty()) {
     if (!g_pipe->swapAll(img, faces)) { g_err = g_pipe->error(); return -1; }
     if (!g_pipe->editFaces(img, faces)) { g_err = g_pipe->error(); return -1; }
@@ -1317,12 +1326,14 @@ JNIEXPORT jint JNICALL
 Java_com_facefusion_mobile_NativePipe_processFrameAt(JNIEnv* env, jclass, jbyteArray jBgr,
                                                      jint w, jint h, jint frameIndex) {
   return ffjni::guarded(g_err, "NativePipe.processFrameAt", [&]() -> jint {
+  g_err.clear();
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
   if (!checkBgrArray(env, jBgr, w, h, "NativePipe.processFrameAt")) return -1;
   ffcv::Image img(w, h, 3);
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.processFrameAt")) return -1;
   auto faces = g_pipe->analyse(img);
+  if (!g_pipe->error().empty()) { g_err = g_pipe->error(); return -1; }
   if (!faces.empty()) {
     if (!g_pipe->swapAll(img, faces)) { g_err = g_pipe->error(); return -1; }
     // The editor before the lip syncer and the enhancer, which then work on the edited face.
@@ -1680,6 +1691,7 @@ Java_com_facefusion_mobile_NativePipe_liveFrame(JNIEnv* env, jclass,
                                                 jbyteArray jOriginalBgrOut,
                                                 jfloatArray jFaceBoxesOut) {
   return ffjni::guarded(g_err, "NativePipe.liveFrame", [&]() -> jint {
+  g_err.clear();
   if (!g_pipe) { g_err = "pipeline not initialised"; return -1; }
   if (dstW <= 0 || dstH <= 0) { dstW = w; dstH = h; }
   size_t pixelCount = 0, frameBytes = 0, dstPixels = 0;
@@ -1753,6 +1765,7 @@ Java_com_facefusion_mobile_NativePipe_liveFrame(JNIEnv* env, jclass,
   // per-person association need accurate boxes. Costs one yoloface per frame while the
   // mode is on -- the price of the feature being correct.
   auto faces = g_pipe->analyse(frame, /*boxesOnly=*/false, /*noTrack=*/g_assignEnabled);
+  if (!g_pipe->error().empty()) { g_err = g_pipe->error(); return -1; }
 
   // Assignment taps, consumed HERE on the PRE-SWAP detections: the identity pinned is
   // the real person's, not the swapped result the display will draw. The tap arrives in

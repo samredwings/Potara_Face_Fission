@@ -1047,6 +1047,10 @@ class MainActivity : ComponentActivity() {
         swapSelectedPerson = -1
         swapBrushKeepOriginal = false
         NativePipe.clearFaceSourceAssignments()
+        // Clearing is also the explicit rescan gesture: no Person N -> identity mapping
+        // remains to preserve, so the next detection may capture the current frame.
+        swapPersonSnapshotTarget = -1
+        faceDetectNonce++
         status = getString(R.string.swap_assign_cleared)
         previewOptionsChanged(reloads = false)
     }
@@ -1828,6 +1832,7 @@ class MainActivity : ComponentActivity() {
                         faceDetectNonce++
                         return@LaunchedEffect
                     }
+                    var detectionError: String? = null
                     val found = try {
                         // A different owner may have replaced the warm pipeline since the
                         // preview rendered this frame. Never detect against that owner's
@@ -1846,15 +1851,30 @@ class MainActivity : ComponentActivity() {
                                     ?: return@runCatching null
                                 val px = IntArray(soft.width * soft.height)
                                 soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
-                                NativePipe.detectFaces(
+                                val boxes = NativePipe.detectFaces(
                                     NativePipe.argbToBgr(px, soft.width, soft.height),
                                     soft.width, soft.height)
+                                // Empty is a valid no-face answer. A native failure is not:
+                                // do not freeze an empty people row when FAN/backend setup failed.
+                                if (boxes.isEmpty()) {
+                                    val reason = NativePipe.lastError()
+                                    if (reason.isNotBlank()) {
+                                        detectionError = reason
+                                        return@runCatching null
+                                    }
+                                }
+                                boxes
                             }.getOrNull()
                         }
                     } finally {
                         PipeGuard.release()
                     }
-                    if (decide) {
+                    detectionError?.let {
+                        appendLog("face detection: $it")
+                        status = getString(R.string.status_failed, it)
+                        return@LaunchedEffect
+                    }
+                    if (decide && found != null) {
                         // Once per target, whatever the answer: a user who turns the
                         // overlay back off must not have it turned on again by the next
                         // preview frame of the same clip.
@@ -1867,12 +1887,13 @@ class MainActivity : ComponentActivity() {
                     }
                     faceBoxes = if (showFaceBoxes) found else null
                     // Assign per person uses a PHOTO snapshot, not the moving preview.
-                    // The detector may still refresh faceBoxes for the optional overlay,
-                    // but the row and its assignment coordinates are created only once per
-                    // target. This removes thumbnail churn and prevents detector score
-                    // order from silently changing what Person 1/2 means.
-                    if (swapAssignMode && showFaceBoxes && found != null &&
-                        swapPersonSnapshotTarget != targetVersion) {
+                    // Before the first assignment it may follow the current frame: an initial
+                    // empty/one-person sample must not permanently hide people who appear later.
+                    // The first assignment freezes the row, so detector score order cannot
+                    // silently change what Person 1/2 means. Clear rescans explicitly.
+                    val recapturePeople = swapPersonSnapshotTarget != targetVersion ||
+                        (swapPersonAssignments.isEmpty() && swapPersonSnapshot !== frame)
+                    if (swapAssignMode && showFaceBoxes && found != null && recapturePeople) {
                         val detections = found.asList().chunked(5).filter { it.size == 5 }
                         val people = pairFaceBoxesWithThumbnails(detections) { box ->
                             cropPersonThumb(frame, box)

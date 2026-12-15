@@ -647,6 +647,8 @@ ContentVerdict Pipeline::checkContent(const ffcv::Image& frame) {
 std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
                                     bool noTrack) {
   std::vector<Face> faces;
+  err_.clear();
+  if (!p_) { err_ = "pipeline not initialised"; return faces; }
   const Config& cfg = p_->cfg;
   const int S = cfg.detectorSize;
 
@@ -665,15 +667,22 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
   auto& tr = p_->track;
   const int trackPeriod =
       p_->trackPeriodOverride >= 0 ? p_->trackPeriodOverride : ffTrackPeriod();
-  // ⚠ boxesOnly never tracks: reconstructing the box from the PREVIOUS frame is
-  // meaningless for a UI question about one frame the user is looking at, and it would
-  // answer with a box the detector never found.
-  // ⚠ noTrack never tracks either, and also never UPDATES the tracker below: a source
-  // image is a different face at a different scale, and carrying its geometry into the
-  // next analysis would crop it wrong -- which is exactly the deformed-swap bug this
-  // flag exists to stop (a 3rd+ source photo analysed through the 2nd one's tracker box).
-  const bool useTrack = !boxesOnly && !noTrack && trackPeriod > 0 && tr.valid &&
-                        tr.since < trackPeriod;
+  // A track preserves one already-detected face; it cannot discover another person
+  // entering between detector passes. Multi-face, reference, assignment and explicit
+  // lip-target modes therefore always require fresh detections. The speed option is
+  // available only for the deliberately largest-face-only workflow.
+  bool hasLipReferences;
+  {
+    std::lock_guard<std::mutex> lk(p_->lipMu);
+    hasLipReferences = !p_->lipRefs.empty();
+  }
+  const bool needsFreshDetection = !cfg.swapLargestOnly || p_->haveReference ||
+                                   p_->assignEnabled || hasLipReferences;
+  if (!boxesOnly && !noTrack && needsFreshDetection) tr.reset();
+  // boxesOnly is read-only: it must not track OR mutate a video/Live track.
+  // noTrack is also read-only; source images are unrelated to the preceding video frame.
+  const bool useTrack = !needsFreshDetection && !boxesOnly && !noTrack &&
+                        trackPeriod > 0 && tr.valid && tr.since < trackPeriod;
 
   if (useTrack) {
     // The landmarker still runs, every frame, on the reconstructed box. ONLY the search
@@ -720,9 +729,13 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
   std::vector<std::vector<float>> out;
   if (!ffnn::execute(p_->n.det, {"input"}, {in.data()}, out)) {
     err_ = std::string("detector: ") + ffnn::lastError();
-    return faces;
+    tr.reset();
+    return {};
   }
-  if (!requireOutputElements(out, 8400 * 20, "detector output", &err_)) return faces;
+  if (!requireOutputElements(out, 8400 * 20, "detector output", &err_)) {
+    tr.reset();
+    return {};
+  }
   msDetect += nowMs() - t0;
 
   if (ffdebug()) {
@@ -863,9 +876,13 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
     std::vector<std::vector<float>> hm;
     if (!ffnn::execute(p_->n.fan, {"input"}, {fin.data()}, hm)) {
       err_ = std::string("landmarker: ") + ffnn::lastError();
-      return faces;
+      tr.reset();
+      return {};
     }
-    if (!requireOutputElements(hm, 68 * 64 * 64, "landmarker output", &err_)) return faces;
+    if (!requireOutputElements(hm, 68 * 64 * 64, "landmarker output", &err_)) {
+      tr.reset();
+      return {};
+    }
     msLandmark += nowMs() - t0;
 
     t0 = nowMs();
@@ -918,7 +935,7 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
     // whenever a user-selected identity path consumes the target embedding.
     const float targetEmbeddingBlend = 0.35f - 0.70f * cfg.swapperWeight;
     const bool hasEmbeddingDependentSelection =
-        p_->assignEnabled || p_->haveReference || !p_->lipRefs.empty();
+        p_->assignEnabled || p_->haveReference || hasLipReferences;
     const bool reuseTrackEmbedding =
         useTrack && tr.embeddingValid && f.lmScore >= kTrackMinScore &&
         targetEmbeddingBlend == 0.0f && !hasEmbeddingDependentSelection;
@@ -952,15 +969,24 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
       std::vector<std::vector<float>> emb;
       if (!ffnn::execute(p_->n.arc, {"input"}, {rin.data()}, emb)) {
         err_ = std::string("recogniser: ") + ffnn::lastError();
-        return faces;
+        tr.reset();
+        return {};
       }
-      if (!requireOutputElements(emb, 512, "recogniser output", &err_)) return faces;
+      if (!requireOutputElements(emb, 512, "recogniser output", &err_)) {
+        tr.reset();
+        return {};
+      }
       msRecognise += nowMs() - t0;
 
       std::memcpy(f.embedding, emb[0].data(), sizeof(f.embedding));
       double nrm = 0;
       for (int i = 0; i < 512; ++i) nrm += (double)f.embedding[i] * f.embedding[i];
       nrm = std::sqrt(nrm);
+      if (!std::isfinite(nrm) || nrm <= 1e-12) {
+        err_ = "recogniser: zero or non-finite embedding";
+        tr.reset();
+        return {};
+      }
       for (int i = 0; i < 512; ++i) f.embeddingNorm[i] = (float)(f.embedding[i] / nrm);
     }
 
@@ -970,7 +996,7 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
 
   // !noTrack: a source image's analysis must not leave tracker state behind for the
   // next caller. setSource/addSource call with noTrack=true and rely on this half.
-  if (trackPeriod > 0 && !noTrack) {
+  if (trackPeriod > 0 && !noTrack && !boxesOnly && !needsFreshDetection) {
     // Exactly one face, and the landmarker still confident: keep tracking. Anything else
     // -- no face, a second face, a low score -- drops back to detecting every frame.
     if (faces.size() == 1 && faces[0].lmScore >= kTrackMinScore) {
@@ -1580,8 +1606,9 @@ bool Pipeline::setReferenceFaceAt(const ffcv::Image& frame, float x, float y, fl
   err_.clear();
   if (!p_) { err_ = "pipeline not initialised"; return false; }
   // The FULL analyse: this needs the embedding, which boxesOnly deliberately does not
-  // compute. It is the one place the extra 3.55 ms/face is the whole point.
-  auto faces = analyse(frame);
+  // compute. It is the one place the extra 3.55 ms/face is the whole point. A stale
+  // single-face track must not hide the other face the user tapped.
+  auto faces = analyse(frame, /*boxesOnly=*/false, /*noTrack=*/true);
   const Face* hit = nullptr;
   for (const auto& f : faces) {
     if (x >= f.box[0] && x <= f.box[2] && y >= f.box[1] && y <= f.box[3]) {
@@ -1593,7 +1620,10 @@ bool Pipeline::setReferenceFaceAt(const ffcv::Image& frame, float x, float y, fl
         hit = &f;
     }
   }
-  if (!hit) { err_ = "no face at that point"; return false; }
+  if (!hit) {
+    if (err_.empty()) err_ = "no face at that point";
+    return false;
+  }
   std::memcpy(p_->refEmbeddingNorm, hit->embeddingNorm, sizeof(p_->refEmbeddingNorm));
   p_->haveReference = true;
   if (outBox) for (int i = 0; i < 4; ++i) outBox[i] = hit->box[i];
@@ -1621,8 +1651,9 @@ bool Pipeline::addLipReferenceFaceAt(const ffcv::Image& frame, float x, float y,
   err_.clear();
   if (!p_) { err_ = "pipeline not initialised"; return false; }
   // The FULL analyse: this needs the embedding, which boxesOnly deliberately does not
-  // compute. It is the one place the extra 3.55 ms/face is the whole point.
-  auto faces = analyse(frame);
+  // compute. It is the one place the extra 3.55 ms/face is the whole point. A stale
+  // single-face track must not hide the other face the user tapped.
+  auto faces = analyse(frame, /*boxesOnly=*/false, /*noTrack=*/true);
   const Face* hit = nullptr;
   for (const auto& f : faces) {
     if (x >= f.box[0] && x <= f.box[2] && y >= f.box[1] && y <= f.box[3]) {
@@ -1632,7 +1663,10 @@ bool Pipeline::addLipReferenceFaceAt(const ffcv::Image& frame, float x, float y,
         hit = &f;
     }
   }
-  if (!hit) { err_ = "no face at that point"; return false; }
+  if (!hit) {
+    if (err_.empty()) err_ = "no face at that point";
+    return false;
+  }
   // Always appends: add-vs-remove is the caller's tap decision (hit inside an
   // existing marker box = remove), never an embedding guess -- two similar
   // faces must both be listable, and the export matches by identity anyway.
@@ -2055,8 +2089,9 @@ bool Pipeline::enhance(ffcv::Image& frame, const std::vector<Face>& faces) {
 
   ffcv::MatF mask = ffcv::createBoxMask(CS, CS, cfg.maskBlur, cfg.maskPadding);
 
+  const bool byReference = p_->haveReference;
   const Face* only = nullptr;
-  if (cfg.swapLargestOnly) {
+  if (!byReference && cfg.swapLargestOnly) {
     float best = -1.f;
     for (const Face& f : faces) {
       float a = (f.box[2] - f.box[0]) * (f.box[3] - f.box[1]);
@@ -2068,6 +2103,9 @@ bool Pipeline::enhance(ffcv::Image& frame, const std::vector<Face>& faces) {
   for (size_t fi = 0; fi < faces.size(); ++fi) {
     const Face& f = faces[fi];
     if (only && &f != only) continue;
+    if (byReference &&
+        faceDistance(f.embeddingNorm, p_->refEmbeddingNorm) >= cfg.referenceDistance)
+      continue;
     // ⚠ The enhancer is a SECOND pass over the same faces, so it needs the same answer.
     // A person the swapper left alone must be left alone here too -- gpen would otherwise
     // redraw the face this mode exists to preserve, and the result would be neither the
@@ -2279,8 +2317,9 @@ bool Pipeline::editFaces(ffcv::Image& frame, const std::vector<Face>& faces) {
   const int noPadding[4] = {0, 0, 0, 0};
   ffcv::MatF mask = ffcv::createBoxMask(kLpCrop, kLpCrop, cfg.maskBlur, noPadding);
 
+  const bool byReference = p_->haveReference;
   const Face* only = nullptr;
-  if (cfg.swapLargestOnly) {
+  if (!byReference && cfg.swapLargestOnly) {
     float best = -1.f;
     for (const Face& f : faces) {
       float a = (f.box[2] - f.box[0]) * (f.box[3] - f.box[1]);
@@ -2292,6 +2331,9 @@ bool Pipeline::editFaces(ffcv::Image& frame, const std::vector<Face>& faces) {
   for (size_t fi = 0; fi < faces.size(); ++fi) {
     const Face& f = faces[fi];
     if (only && &f != only) continue;
+    if (byReference &&
+        faceDistance(f.embeddingNorm, p_->refEmbeddingNorm) >= cfg.referenceDistance)
+      continue;
     if (p_->sourceForFace(f, fi, faces.size(), cfg.referenceDistance) == kNoSource) continue;
 
     double t0 = nowMs();

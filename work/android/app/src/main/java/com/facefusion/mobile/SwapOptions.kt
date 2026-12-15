@@ -108,6 +108,11 @@ data class SwapOptions(
      * Frames between real face detections during a VIDEO run. 0 = detect every frame,
      * which is upstream's behaviour and the default.
      *
+     * Correctness guard: all-face, reference, per-person assignment and explicit lip-target
+     * modes ignore this optimization and detect every frame, because a reconstructed track
+     * cannot discover a person entering between detector passes. Tracking is used only for
+     * the explicitly largest-face-only workflow.
+     *
      * The only option here that trades OUTPUT for speed. Everything else in this class
      * either changes the result on purpose (weight, blur) or is free; this one reconstructs
      * the detector's box from the previous frame's landmarks and skips yoloface plus its

@@ -86,7 +86,9 @@ object NativePipe {
      * new UI/API/self-test entry point cannot silently omit the device's rejected tiers.
      */
     /**
-     * Frames between real face detections; 0 detects every frame.
+     * Frames between real face detections; 0 detects every frame. Native ignores a nonzero
+     * period in all-face/reference/assignment/explicit-lip-target modes so additional people
+     * cannot be hidden by a stale track; the optimization is for largest-face-only runs.
      *
      * ⚠ Video runs ONLY, and it must be cleared afterwards. [processFrame] is shared with
      * the preview, whose consecutive calls are unrelated frames the user seeked to -- a
