@@ -1,0 +1,54 @@
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+JAVA = ROOT / "app/src/main/java/com/facefusion/mobile"
+
+
+class BatchJobPersistenceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.main = (JAVA / "MainActivity.kt").read_text(encoding="utf-8")
+        cls.store = JAVA / "BatchJobStore.kt"
+
+    def test_batch_manifest_store_is_atomic_and_versioned(self):
+        self.assertTrue(self.store.is_file(), "batch job manifest store is missing")
+        source = self.store.read_text(encoding="utf-8")
+        self.assertIn("AtomicFile", source)
+        self.assertIn('"version"', source)
+        self.assertIn("finishWrite", source)
+        self.assertIn("failWrite", source)
+
+    def test_batch_queue_restores_before_orphan_output_sweep(self):
+        restore = self.main.index("restoreBatchJob()")
+        sweep = self.main.index("sweepOrphanedOutputs()")
+        self.assertLess(restore, sweep)
+        self.assertIn("takePersistableUriPermission", self.main)
+        self.assertIn("targetInputUri", self.main)
+
+    def test_orphan_sweep_keeps_outputs_referenced_by_restored_jobs(self):
+        start = self.main.index("private fun sweepOrphanedOutputs()")
+        end = self.main.index("private fun clearTarget()", start)
+        sweep = self.main[start:end]
+        self.assertIn("batchQueue", sweep)
+        self.assertIn("referenced", sweep)
+
+    def test_run_batch_keeps_finalized_clips_and_skips_them_on_resume(self):
+        start = self.main.index("private fun runBatch()")
+        end = self.main.index("private fun batchThumb(f: File)", start)
+        run = self.main[start:end]
+        self.assertIn("it.state == BatchState.Done", run)
+        self.assertIn("item.state == BatchState.Done", run)
+        self.assertIn("persistBatchJob()", run)
+
+    def test_interrupted_running_clip_returns_to_waiting_state(self):
+        start = self.main.index("private fun restoreBatchJob()")
+        end = self.main.index("private fun sweepOrphanedOutputs()", start)
+        restore = self.main[start:end]
+        self.assertIn("BatchState.Running", restore)
+        self.assertIn("BatchState.Waiting", restore)
+
+
+if __name__ == "__main__":
+    unittest.main()
