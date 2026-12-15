@@ -1729,7 +1729,7 @@ class MainActivity : ComponentActivity() {
                     runCatching { VideoJobStore.forJob(applicationContext, id).load() }.getOrNull()
                 } ?: VideoJobService.recoverInterrupted(applicationContext)
             }
-            restored?.let(::restoreVideoJobUi)
+            if (restored != null) restoreVideoJobUi(restored)
         }
         sweepOrphanedOutputs()
         probeDevice()
