@@ -2317,6 +2317,32 @@ class MainActivity : ComponentActivity() {
                                 onToggleRecord = ::toggleLiveRecording,
                             )
 
+                            Screen.Library -> LibraryScreen(
+                                savedFacesDir = savedDir(),
+                                onOpenMedia = { uri, isVideo ->
+                                    screen = Screen.Swap
+                                    if (isVideo) loadTarget(uri) else loadTargetImage(uri)
+                                },
+                                onUseSavedFace = { uri ->
+                                    screen = Screen.Swap
+                                    useSavedFace(uri)
+                                },
+                                onDeleteSavedFace = ::deleteSavedFace,
+                                onPauseJob = { id -> VideoJobService.pause(this@MainActivity, id) },
+                                onResumeJob = { id -> VideoJobService.resume(this@MainActivity, id) },
+                                onCancelJob = { id -> VideoJobService.cancel(this@MainActivity, id) },
+                                onOpenJob = { record ->
+                                    screen = Screen.Swap
+                                    lifecycleScope.launch { restoreVideoJobUi(record) }
+                                },
+                                onRemoveJob = { id ->
+                                    runCatching {
+                                        VideoJobStore.forJob(this@MainActivity, id).clear()
+                                        VideoJobStore.directory(this@MainActivity, id).deleteRecursively()
+                                    }
+                                },
+                            )
+
                             Screen.Settings -> SettingsScreen(
                                 sections = modelSections(),
                                 modelDirPath = modelDir().absolutePath,

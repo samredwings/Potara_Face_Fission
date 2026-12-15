@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Settings
 // icons-core only. The extended icon pack is a multi-megabyte dependency for
 // one glyph, and PlayArrow reads as a running feed well enough.
@@ -18,7 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.facefusion.mobile.R
 
-enum class Screen { Swap, Live, Settings }
+enum class Screen { Swap, Live, Library, Settings }
 
 /**
  * The frame around both screens: brand band above, two destinations below.
@@ -102,6 +103,12 @@ fun AppScaffold(
                     onClick = { onScreen(Screen.Live) },
                     icon = { Icon(Icons.Default.PlayArrow, stringResource(R.string.nav_live)) },
                     label = { Text(stringResource(R.string.nav_live)) },
+                )
+                NavigationBarItem(
+                    selected = screen == Screen.Library,
+                    onClick = { onScreen(Screen.Library) },
+                    icon = { Icon(Icons.Default.Folder, "Library") },
+                    label = { Text("Library") },
                 )
                 NavigationBarItem(
                     selected = screen == Screen.Settings,

@@ -89,12 +89,27 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="${appLabel}"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" />
+
+        <!-- Only one alias is enabled as a launcher entry; MainActivity itself is not. -->
+        <activity-alias android:name=".MainActivityAliasDefault" android:enabled="true"
+            android:exported="true" android:icon="@mipmap/ic_launcher"
+            android:label="${appLabel}" android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias android:name=".MainActivityAliasEmerald" android:enabled="false"
+            android:exported="true" android:icon="@mipmap/ic_launcher_emerald"
+            android:label="${appLabel}" android:roundIcon="@mipmap/ic_launcher_emerald"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".DownloadService"
