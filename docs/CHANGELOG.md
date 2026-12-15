@@ -228,3 +228,12 @@
   QAIRT/QNN SDK (`QnnBackend.h`); Android CMake 3.22.1 is also absent. No device test passed.
 - Android lint reports 29 existing project errors and 72 warnings, in unchanged UI and
   translation resources; none of the changed Kotlin files has a lint error.
+
+## 2026-12-15 — Agent 1 JNI exception-safety supplement integrated
+
+- Integrated the delivered JNI hardening supplement into the repository's existing native boundary rather than replacing the existing pipeline. JNI array-length reads now go through one exception-aware helper; JNI byte/float/int array writes are checked and pending Java exceptions are cleared and reported through the native error diagnostic.
+- Removed redundant unchecked frame-length queries after the existing bounded BGR validation. Added a jsize multiplication guard for the n × 512 lip-reference buffer before size calculation and allocation, and applied checked length handling to optional JNI arrays used by tunables, face editor, PCM, YUV planes and Live output buffers.
+- Extended the existing JNI regression module to check the centralized length helper, write-side exception cleanup, optional array guards, lip-reference overflow ordering, and native/Kotlin declaration counts (65 each).
+- Verification in the integration workspace: **173/173 Python regressions passed**, **2/2 native host executables passed** (ffjni_buffer_test and ffjni_guard_test), git diff --check passed, and the source contains one direct GetArrayLength call (inside the checked helper) plus three direct Set*ArrayRegion calls (inside the checked writer helpers).
+- Android Gradle/Kotlin/lint and Android NDK compilation of this supplement were not run locally: the Gradle 8.13 wrapper download timed out, and the workspace did not have the configured Android NDK/CMake installation. The untouched main baseline CI had passed before this change; a new GitHub Actions run for the integrated commit is required before Part 2 handoff.
+- Audit traceability limitation: the supplied Agent 1 report and current repository history do not include the historical text for F-08, F-09, F-10, F-12, F-15, F-17, F-22 and F-24 through F-28. These IDs remain **unclassified/deferred**, not marked fixed or absent. This supplement does not replace the missing original audit memo and does not claim physical-device validation.

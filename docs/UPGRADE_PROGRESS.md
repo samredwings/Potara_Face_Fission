@@ -163,3 +163,13 @@ The emulator test proves packaging, JNI/backend selection and startup survivabil
 | Android ARM64 CPU-only Debug APK | **BUILD SUCCESSFUL** | NCNN pinned CPU build; QNN and Vulkan disabled |
 | Physical realme C71 benchmark | **Not run here** | Must compare full-quality vs Fast mobile preset on the supplied clip; capture actual elapsed time, stage ms/frame, PSS/RSS and thermal state |
 | Output-quality evaluation | **Pending** | The report includes no exported result frame, so source likeness/alignment/blending cannot yet be measured |
+
+## 2026-12-15 — Agent 1 JNI supplement integrated
+
+The JNI exception-safety supplement delivered in Potara_Face_Fission_Agent_1_Audited_Source.zip has been applied to the current main source. ffjni.cpp centralizes checked array-length reads, verifies JNI array writes and reports/clears pending write exceptions, checks optional JNI array lengths, removes redundant unchecked BGR length reads, and bounds the lip-reference n × 512 calculation before allocation. The existing test_jni_exception_guard.py now contains the corresponding regressions.
+
+Local verification: 173/173 Python tests and both native host boundary executables passed; git diff --check passed. Local Gradle/Android native build could not run because the Gradle wrapper distribution fetch timed out and the sandbox lacked Android NDK/CMake. The baseline GitHub CI passed before this source change; the exact integrated revision still requires a fresh CI result.
+
+The original Agent 1 report's 12 deferred historical finding IDs (F-08, F-09, F-10, F-12, F-15, F-17, F-22, F-24, F-25, F-26, F-27, F-28) remain unclassified because their source descriptions were not present in the delivered handoff package or current repository history. They are not treated as fixed, absent or waived.
+
+**Agent 2 gate:** pending the new CI run for the Part 1 integration commit and a source review of the delivered handoff. Do not infer physical-device or full inference validation from host tests.

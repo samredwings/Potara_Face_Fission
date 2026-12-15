@@ -41,14 +41,10 @@ bool checkArrayRead(JNIEnv* env, const char* operation) noexcept {
   return false;
 }
 
-bool checkArrayLength(JNIEnv* env, jarray array, size_t expected,
-                      const char* operation) noexcept {
-  if (!array) {
+bool checkedArrayLength(JNIEnv* env, jarray array, jsize* outLength,
+                        const char* operation) noexcept {
+  if (!array || !outLength) {
     ffjni::setErrorNoThrow(g_err, operation, "input array is null");
-    return false;
-  }
-  if (expected > static_cast<size_t>(std::numeric_limits<jsize>::max())) {
-    ffjni::setErrorNoThrow(g_err, operation, "input frame exceeds JNI array limits");
     return false;
   }
   const jsize actual = env->GetArrayLength(array);
@@ -57,11 +53,67 @@ bool checkArrayLength(JNIEnv* env, jarray array, size_t expected,
     ffjni::setErrorNoThrow(g_err, operation, "JNI array length failed");
     return false;
   }
-  if (actual < 0 || static_cast<size_t>(actual) != expected) {
+  if (actual < 0) {
+    ffjni::setErrorNoThrow(g_err, operation, "JNI returned an invalid array length");
+    return false;
+  }
+  *outLength = actual;
+  return true;
+}
+
+bool checkArrayLength(JNIEnv* env, jarray array, size_t expected,
+                      const char* operation) noexcept {
+  if (expected > static_cast<size_t>(std::numeric_limits<jsize>::max())) {
+    ffjni::setErrorNoThrow(g_err, operation, "input frame exceeds JNI array limits");
+    return false;
+  }
+  jsize actual = 0;
+  if (!checkedArrayLength(env, array, &actual, operation)) return false;
+  if (static_cast<size_t>(actual) != expected) {
     ffjni::setErrorNoThrow(g_err, operation, "input array length does not match frame dimensions");
     return false;
   }
   return true;
+}
+
+bool checkArrayWrite(JNIEnv* env, const char* operation) noexcept {
+  if (!env->ExceptionCheck()) return true;
+  env->ExceptionClear();
+  ffjni::setErrorNoThrow(g_err, operation, "JNI array write failed");
+  return false;
+}
+
+bool writeByteArray(JNIEnv* env, jbyteArray array, jsize start, jsize length,
+                    const jbyte* values, const char* operation) noexcept {
+  if (!array) {
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    ffjni::setErrorNoThrow(g_err, operation, "output byte array is null");
+    return false;
+  }
+  env->SetByteArrayRegion(array, start, length, values);
+  return checkArrayWrite(env, operation);
+}
+
+bool writeFloatArray(JNIEnv* env, jfloatArray array, jsize start, jsize length,
+                     const jfloat* values, const char* operation) noexcept {
+  if (!array) {
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    ffjni::setErrorNoThrow(g_err, operation, "output float array is null");
+    return false;
+  }
+  env->SetFloatArrayRegion(array, start, length, values);
+  return checkArrayWrite(env, operation);
+}
+
+bool writeIntArray(JNIEnv* env, jintArray array, jsize start, jsize length,
+                   const jint* values, const char* operation) noexcept {
+  if (!array) {
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    ffjni::setErrorNoThrow(g_err, operation, "output int array is null");
+    return false;
+  }
+  env->SetIntArrayRegion(array, start, length, values);
+  return checkArrayWrite(env, operation);
 }
 
 bool checkBgrArray(JNIEnv* env, jbyteArray array, jint width, jint height,
@@ -194,7 +246,13 @@ bool tunables(JNIEnv* env, ffpipe::Config& cfg, jfloat weight, jfloat maskBlur,
   cfg.lipSyncWeight = std::fmin(1.f, std::fmax(0.f, lipSyncWeight));
   cfg.referenceDistance = std::fmin(1.f, std::fmax(0.f, referenceDistance));
   applyFaceEditor(cfg);
-  if (jPadding && env->GetArrayLength(jPadding) == 4) {
+  if (jPadding) {
+    jsize paddingLength = 0;
+    if (!checkedArrayLength(env, jPadding, &paddingLength, operation)) return false;
+    if (paddingLength != 4) {
+      ffjni::setErrorNoThrow(g_err, operation, "mask padding must contain four values");
+      return false;
+    }
     jint pad[4];
     env->GetIntArrayRegion(jPadding, 0, 4, pad);
     if (!checkArrayRead(env, operation)) return false;
@@ -310,11 +368,19 @@ Java_com_facefusion_mobile_NativePipe_setFaceEditor(JNIEnv* env, jclass, jboolea
                                                     jfloatArray jSliders) {
   ffjni::guardedVoid(g_err, "NativePipe.setFaceEditor", [&]() {
   g_faceEdit = false;
-  if (enabled == JNI_TRUE && jSliders && env->GetArrayLength(jSliders) == 14) {
-    env->GetFloatArrayRegion(jSliders, 0, 14, g_faceEditor);
-    if (!checkArrayRead(env, "NativePipe.setFaceEditor")) return;
-    for (float& v : g_faceEditor) v = std::isfinite(v) ? std::fmin(1.f, std::fmax(-1.f, v)) : 0.f;
-    g_faceEdit = true;
+  if (enabled == JNI_TRUE && jSliders) {
+    jsize sliderLength = 0;
+    if (checkedArrayLength(env, jSliders, &sliderLength, "NativePipe.setFaceEditor")) {
+      if (sliderLength == 14) {
+        env->GetFloatArrayRegion(jSliders, 0, 14, g_faceEditor);
+        if (checkArrayRead(env, "NativePipe.setFaceEditor")) {
+          for (float& v : g_faceEditor) v = std::isfinite(v) ? std::fmin(1.f, std::fmax(-1.f, v)) : 0.f;
+          g_faceEdit = true;
+        }
+      } else {
+        ffjni::setErrorNoThrow(g_err, "NativePipe.setFaceEditor", "face editor requires fourteen slider values");
+      }
+    }
   }
   if (g_pipe) {
     ffpipe::Config cfg = g_pipe->config();
@@ -423,10 +489,6 @@ Java_com_facefusion_mobile_NativePipe_assignFaceAt(JNIEnv* env, jclass,
   if (!g_pipe) { g_err = "pipeline not initialised"; return env->NewFloatArray(0); }
   if (!checkBgrArray(env, jBgr, w, h, "NativePipe.assignFaceAt")) return env->NewFloatArray(0);
   ffcv::Image img(w, h, 3);
-  if (!jBgr || (size_t)env->GetArrayLength(jBgr) != img.data.size()) {
-    g_err = "assignFaceAt: frame is not w*h*3 bytes";
-    return env->NewFloatArray(0);
-  }
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.assignFaceAt")) return env->NewFloatArray(0);
   float embedding[512] = {0};
@@ -436,7 +498,7 @@ Java_com_facefusion_mobile_NativePipe_assignFaceAt(JNIEnv* env, jclass,
     return env->NewFloatArray(0);
   }
   jfloatArray out = env->NewFloatArray(512);
-  if (out) env->SetFloatArrayRegion(out, 0, 512, embedding);
+  if (!writeFloatArray(env, out, 0, 512, embedding, "NativePipe.assignFaceAt")) return nullptr;
   return out;
 
   }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
@@ -450,7 +512,7 @@ Java_com_facefusion_mobile_NativePipe_restoreFaceAssignment(JNIEnv* env, jclass,
                                                             jboolean keepOriginal) {
   return ffjni::guarded(g_err, "NativePipe.restoreFaceAssignment", [&]() -> jboolean {
   if (!g_pipe) { g_err = "pipeline not initialised"; return JNI_FALSE; }
-  if (!jEmbedding || env->GetArrayLength(jEmbedding) != 512) {
+  if (!checkArrayLength(env, jEmbedding, 512, "NativePipe.restoreFaceAssignment")) {
     g_err = "restoreFaceAssignment: embedding is not 512 floats";
     return JNI_FALSE;
   }
@@ -479,17 +541,16 @@ Java_com_facefusion_mobile_NativePipe_takeAssignmentResult(JNIEnv* env, jclass) 
   g_assignResult.consumed = false;
   if (!g_assignResult.have) {
     jfloatArray miss = env->NewFloatArray(1);
-    if (miss) { float m = -1.0f; env->SetFloatArrayRegion(miss, 0, 1, &m); }
+    float m = -1.0f;
+    if (!writeFloatArray(env, miss, 0, 1, &m, "NativePipe.takeAssignmentResult")) return nullptr;
     return miss;
   }
   g_assignResult.have = false;
   jfloatArray out = env->NewFloatArray(5);
-  if (out) {
-    float five[5] = {g_assignResult.box[0], g_assignResult.box[1],
-                     g_assignResult.box[2], g_assignResult.box[3],
-                     (float)g_assignResult.source};
-    env->SetFloatArrayRegion(out, 0, 5, five);
-  }
+  float five[5] = {g_assignResult.box[0], g_assignResult.box[1],
+                   g_assignResult.box[2], g_assignResult.box[3],
+                   (float)g_assignResult.source};
+  if (!writeFloatArray(env, out, 0, 5, five, "NativePipe.takeAssignmentResult")) return nullptr;
   return out;
 
   }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
@@ -518,11 +579,9 @@ Java_com_facefusion_mobile_NativePipe_takeSelectionBox(JNIEnv* env, jclass) {
   float raw[4]; int source = -1;
   if (!g_pipe->selectedFaceBox(raw, &source)) return env->NewFloatArray(0);
   jfloatArray out = env->NewFloatArray(5);
-  if (out) {
-    float five[5] = {raw[0] * g_scaleX, raw[1] * g_scaleY,
-                     raw[2] * g_scaleX, raw[3] * g_scaleY, (float)source};
-    env->SetFloatArrayRegion(out, 0, 5, five);
-  }
+  float five[5] = {raw[0] * g_scaleX, raw[1] * g_scaleY,
+                   raw[2] * g_scaleX, raw[3] * g_scaleY, (float)source};
+  if (!writeFloatArray(env, out, 0, 5, five, "NativePipe.takeSelectionBox")) return nullptr;
   return out;
 
   }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
@@ -574,10 +633,6 @@ Java_com_facefusion_mobile_NativePipe_contentScore(JNIEnv* env, jclass, jbyteArr
   if (!g_pipe) { g_err = "pipeline not initialised"; return NAN; }
   if (!checkBgrArray(env, jBgr, w, h, "NativePipe.contentScore")) return NAN;
   ffcv::Image img(w, h, 3);
-  if ((size_t)env->GetArrayLength(jBgr) != img.data.size()) {
-    g_err = "contentScore: frame is not w*h*3 bytes";
-    return NAN;
-  }
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.contentScore")) return NAN;
   ffpipe::ContentVerdict v = g_pipe->checkContent(img);
@@ -608,10 +663,6 @@ Java_com_facefusion_mobile_NativePipe_detectFaces(JNIEnv* env, jclass, jbyteArra
   if (!g_pipe) { g_err = "pipeline not initialised"; return env->NewFloatArray(0); }
   if (!checkBgrArray(env, jBgr, w, h, "NativePipe.detectFaces")) return env->NewFloatArray(0);
   ffcv::Image img(w, h, 3);
-  if ((size_t)env->GetArrayLength(jBgr) != img.data.size()) {
-    g_err = "detectFaces: frame is not w*h*3 bytes";
-    return env->NewFloatArray(0);
-  }
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.detectFaces")) return env->NewFloatArray(0);
   std::vector<ffpipe::Face> faces = g_pipe->analyse(img, /*boxesOnly=*/true);
@@ -629,7 +680,7 @@ Java_com_facefusion_mobile_NativePipe_detectFaces(JNIEnv* env, jclass, jbyteArra
   }
   jfloatArray out = env->NewFloatArray((jsize)flat.size());
   if (out && !flat.empty())
-    env->SetFloatArrayRegion(out, 0, (jsize)flat.size(), flat.data());
+    if (!writeFloatArray(env, out, 0, (jsize)flat.size(), flat.data(), "NativePipe.detectFaces")) return env->NewFloatArray(0);
   return out;
 
   }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
@@ -653,10 +704,6 @@ Java_com_facefusion_mobile_NativePipe_setReferenceFaceAt(JNIEnv* env, jclass,
   if (!g_pipe) { g_err = "pipeline not initialised"; return env->NewFloatArray(0); }
   if (!checkBgrArray(env, jBgr, w, h, "NativePipe.setReferenceFaceAt")) return env->NewFloatArray(0);
   ffcv::Image img(w, h, 3);
-  if ((size_t)env->GetArrayLength(jBgr) != img.data.size()) {
-    g_err = "setReferenceFaceAt: frame is not w*h*3 bytes";
-    return env->NewFloatArray(0);
-  }
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.setReferenceFaceAt")) return env->NewFloatArray(0);
   float box[4] = {0, 0, 0, 0};
@@ -669,7 +716,7 @@ Java_com_facefusion_mobile_NativePipe_setReferenceFaceAt(JNIEnv* env, jclass,
   if (!g_pipe->referenceEmbedding(g_refEmbedding.data())) g_refEmbedding.clear();
 
   jfloatArray out = env->NewFloatArray(4);
-  if (out) env->SetFloatArrayRegion(out, 0, 4, box);
+  if (!writeFloatArray(env, out, 0, 4, box, "NativePipe.setReferenceFaceAt")) return nullptr;
   return out;
 
   }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
@@ -706,10 +753,6 @@ Java_com_facefusion_mobile_NativePipe_addLipReferenceFaceAt(JNIEnv* env, jclass,
   if (!g_pipe) { g_err = "pipeline not initialised"; return env->NewFloatArray(0); }
   if (!checkBgrArray(env, jBgr, w, h, "NativePipe.addLipReferenceFaceAt")) return env->NewFloatArray(0);
   ffcv::Image img(w, h, 3);
-  if ((size_t)env->GetArrayLength(jBgr) != img.data.size()) {
-    g_err = "addLipReferenceFaceAt: frame is not w*h*3 bytes";
-    return env->NewFloatArray(0);
-  }
   env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
   if (!checkArrayRead(env, "NativePipe.addLipReferenceFaceAt")) return env->NewFloatArray(0);
   float box[4] = {0, 0, 0, 0};
@@ -734,10 +777,8 @@ Java_com_facefusion_mobile_NativePipe_addLipReferenceFaceAt(JNIEnv* env, jclass,
   // FIVE floats: the box plus the index in the list. A same-person tap returns
   // the existing index, so the caller toggles it off instead of doubling.
   jfloatArray out = env->NewFloatArray(5);
-  if (out) {
-    float five[5] = {box[0], box[1], box[2], box[3], (float)index};
-    env->SetFloatArrayRegion(out, 0, 5, five);
-  }
+  float five[5] = {box[0], box[1], box[2], box[3], (float)index};
+  if (!writeFloatArray(env, out, 0, 5, five, "NativePipe.addLipReferenceFaceAt")) return nullptr;
   return out;
 
   }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
@@ -798,7 +839,7 @@ Java_com_facefusion_mobile_NativePipe_lipReferenceEmbedding(JNIEnv* env, jclass,
     return env->NewFloatArray(0);
   }
   jfloatArray out = env->NewFloatArray(512);
-  if (out) env->SetFloatArrayRegion(out, 0, 512, embedding);
+  if (!writeFloatArray(env, out, 0, 512, embedding, "NativePipe.lipReferenceEmbedding")) return nullptr;
   return out;
 
   }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
@@ -817,17 +858,21 @@ Java_com_facefusion_mobile_NativePipe_setLipReferences(JNIEnv* env, jclass,
                                                        jfloatArray jFlat, jint n) {
   return ffjni::guarded(g_err, "NativePipe.setLipReferences", [&]() -> jboolean {
   if (!g_pipe) { g_err = "pipeline not initialised"; return JNI_FALSE; }
-  if (n < 0) { g_err = "setLipReferences: negative count"; return JNI_FALSE; }
+  if (n < 0 || n > std::numeric_limits<jsize>::max() / 512) {
+    g_err = "setLipReferences: invalid reference count";
+    return JNI_FALSE;
+  }
   if (n == 0) {
     g_pipe->clearLipReferenceFace();
     return JNI_TRUE;
   }
-  if (!jFlat || env->GetArrayLength(jFlat) != n * 512) {
+  const size_t expectedFloats = static_cast<size_t>(n) * 512;
+  if (!checkArrayLength(env, jFlat, expectedFloats, "NativePipe.setLipReferences")) {
     g_err = "setLipReferences: buffer is not n*512 floats";
     return JNI_FALSE;
   }
-  std::vector<float> flat((size_t)n * 512);
-  env->GetFloatArrayRegion(jFlat, 0, n * 512, (jfloat*)flat.data());
+  std::vector<float> flat(expectedFloats);
+  env->GetFloatArrayRegion(jFlat, 0, static_cast<jsize>(expectedFloats), (jfloat*)flat.data());
   if (!checkArrayRead(env, "NativePipe.setLipReferences")) return JNI_FALSE;
   g_pipe->clearLipReferenceFace();
   for (int i = 0; i < n; ++i)
@@ -1236,7 +1281,7 @@ Java_com_facefusion_mobile_NativePipe_portraitFrame(JNIEnv* env, jclass, jbyteAr
     }
     if (!g_pipe->enhance(img, faces)) { g_err = g_pipe->error(); return -1; }
   }
-  env->SetByteArrayRegion(jFrame, 0, (jsize)img.data.size(), (const jbyte*)img.data.data());
+  if (!writeByteArray(env, jFrame, 0, (jsize)img.data.size(), (const jbyte*)img.data.data(), "NativePipe.portraitFrame")) return -1;
   return (jint)faces.size();
 
   }, [&]() -> jint { return -1; });
@@ -1261,7 +1306,7 @@ Java_com_facefusion_mobile_NativePipe_processFrame(JNIEnv* env, jclass, jbyteArr
     // No lip sync on this path (see processFrameAt), so this is straight after the swap
     // -- still its own pass, never fused; see Pipeline::enhance's doc.
     if (!g_pipe->enhance(img, faces)) { g_err = g_pipe->error(); return -1; }
-    env->SetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (const jbyte*)img.data.data());
+    if (!writeByteArray(env, jBgr, 0, (jsize)img.data.size(), (const jbyte*)img.data.data(), "NativePipe.processFrame")) return -1;
   }
   return (jint)faces.size();
 
@@ -1290,7 +1335,8 @@ Java_com_facefusion_mobile_NativePipe_setAudio(JNIEnv* env, jclass, jshortArray 
                                                jint channels, jint sampleRate, jdouble fps) {
   return ffjni::guarded(g_err, "NativePipe.setAudio", [&]() -> jboolean {
   if (!g_pipe) { g_err = "pipeline not initialised"; return JNI_FALSE; }
-  const jsize n = env->GetArrayLength(jPcm);
+  jsize n = 0;
+  if (!checkedArrayLength(env, jPcm, &n, "NativePipe.setAudio")) return JNI_FALSE;
   if (n <= 0 || channels <= 0) { g_err = "no audio samples"; return JNI_FALSE; }
   std::vector<int16_t> pcm((size_t)n);
   env->GetShortArrayRegion(jPcm, 0, n, (jshort*)pcm.data());
@@ -1348,7 +1394,7 @@ Java_com_facefusion_mobile_NativePipe_processFrameAt(JNIEnv* env, jclass, jbyteA
     // word on a face edtalk's whole-face regeneration may have softened. A no-op when
     // the enhancer is off or not loaded -- see Pipeline::enhance's doc.
     if (!g_pipe->enhance(img, faces)) { g_err = g_pipe->error(); return -1; }
-    env->SetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (const jbyte*)img.data.data());
+    if (!writeByteArray(env, jBgr, 0, (jsize)img.data.size(), (const jbyte*)img.data.data(), "NativePipe.processFrameAt")) return -1;
   }
   return (jint)faces.size();
 
@@ -1422,7 +1468,7 @@ Java_com_facefusion_mobile_NativePipe_argbToBgr(JNIEnv* env, jclass, jintArray j
     bgr[i * 3 + 1] = (uint8_t)((v >> 8) & 0xFF);    // G
     bgr[i * 3 + 2] = (uint8_t)((v >> 16) & 0xFF);   // R
   }
-  env->SetByteArrayRegion(out, 0, n * 3, (const jbyte*)bgr.data());
+  if (!writeByteArray(env, out, 0, n * 3, (const jbyte*)bgr.data(), "NativePipe.argbToBgr")) return nullptr;
   return out;
 
   }, [&]() -> jbyteArray { return env->NewByteArray(0); });
@@ -1462,10 +1508,6 @@ Java_com_facefusion_mobile_NativePipe_resizeBgr(JNIEnv* env, jclass, jbyteArray 
     return nullptr;
   }
   ffcv::Image src(w, h, 3);
-  if ((size_t)env->GetArrayLength(jBgr) != src.data.size()) {
-    g_err = "resizeBgr: buffer is not w*h*3 bytes";
-    return nullptr;
-  }
   env->GetByteArrayRegion(jBgr, 0, (jsize)src.data.size(), (jbyte*)src.data.data());
   if (!checkArrayRead(env, "NativePipe.resizeBgr")) return env->NewByteArray(0);
   ffcv::Image dst = ffcv::resizeLinear(src, dw, dh);
@@ -1474,8 +1516,7 @@ Java_com_facefusion_mobile_NativePipe_resizeBgr(JNIEnv* env, jclass, jbyteArray 
     return nullptr;
   }
   jbyteArray out = env->NewByteArray((jsize)dst.data.size());
-  if (out)
-    env->SetByteArrayRegion(out, 0, (jsize)dst.data.size(), (const jbyte*)dst.data.data());
+  if (!writeByteArray(env, out, 0, (jsize)dst.data.size(), (const jbyte*)dst.data.data(), "NativePipe.resizeBgr")) return nullptr;
   return out;
 
   }, [&]() -> jbyteArray { return env->NewByteArray(0); });
@@ -1496,7 +1537,7 @@ Java_com_facefusion_mobile_NativePipe_rotateBgr(JNIEnv* env, jclass, jbyteArray 
   int deg = ((degrees % 360) + 360) % 360;
   if (deg == 0) {
     jbyteArray out = env->NewByteArray(n);
-    env->SetByteArrayRegion(out, 0, n, (const jbyte*)src.data());
+    if (!writeByteArray(env, out, 0, n, (const jbyte*)src.data(), "NativePipe.rotateBgr")) return nullptr;
     return out;
   }
 
@@ -1521,7 +1562,7 @@ Java_com_facefusion_mobile_NativePipe_rotateBgr(JNIEnv* env, jclass, jbyteArray 
   }
 
   jbyteArray out = env->NewByteArray(n);
-  env->SetByteArrayRegion(out, 0, n, (const jbyte*)dst.data());
+  if (!writeByteArray(env, out, 0, n, (const jbyte*)dst.data(), "NativePipe.rotateBgr")) return nullptr;
   return out;
 
   }, [&]() -> jbyteArray { return env->NewByteArray(0); });
@@ -1546,12 +1587,10 @@ Java_com_facefusion_mobile_NativePipe_yuvToBgr(JNIEnv* env, jclass,
     ffjni::setErrorNoThrow(g_err, "NativePipe.yuvToBgr", "invalid or oversized YUV frame");
     return env->NewByteArray(0);
   }
-  const jsize yLen = env->GetArrayLength(jY);
-  if (!checkArrayRead(env, "NativePipe.yuvToBgr")) return env->NewByteArray(0);
-  const jsize uLen = env->GetArrayLength(jU);
-  if (!checkArrayRead(env, "NativePipe.yuvToBgr")) return env->NewByteArray(0);
-  const jsize vLen = env->GetArrayLength(jV);
-  if (!checkArrayRead(env, "NativePipe.yuvToBgr")) return env->NewByteArray(0);
+  jsize yLen = 0, uLen = 0, vLen = 0;
+  if (!checkedArrayLength(env, jY, &yLen, "NativePipe.yuvToBgr") ||
+      !checkedArrayLength(env, jU, &uLen, "NativePipe.yuvToBgr") ||
+      !checkedArrayLength(env, jV, &vLen, "NativePipe.yuvToBgr")) return env->NewByteArray(0);
   const int cw = (w + 1) / 2, ch = (h + 1) / 2;
   if (!ffjni::checkedPlaneSpan(w, h, yRow, 1, static_cast<size_t>(yLen), &ySpan) ||
       !ffjni::checkedPlaneSpan(cw, ch, uRow, uPix, static_cast<size_t>(uLen), &uSpan) ||
@@ -1586,7 +1625,7 @@ Java_com_facefusion_mobile_NativePipe_yuvToBgr(JNIEnv* env, jclass,
     }
   }
   jbyteArray out = env->NewByteArray((jsize)bgr.size());
-  env->SetByteArrayRegion(out, 0, (jsize)bgr.size(), (const jbyte*)bgr.data());
+  if (!writeByteArray(env, out, 0, (jsize)bgr.size(), (const jbyte*)bgr.data(), "NativePipe.yuvToBgr")) return env->NewByteArray(0);
   return out;
 
   }, [&]() -> jbyteArray { return env->NewByteArray(0); });
@@ -1642,7 +1681,7 @@ Java_com_facefusion_mobile_NativePipe_bgrToArgb(JNIEnv* env, jclass, jbyteArray 
     }
   }
   jintArray ja = env->NewIntArray((jsize)out.size());
-  env->SetIntArrayRegion(ja, 0, (jsize)out.size(), (const jint*)out.data());
+  if (!writeIntArray(env, ja, 0, (jsize)out.size(), (const jint*)out.data(), "NativePipe.bgrToArgb")) return nullptr;
   return ja;
 
   }, [&]() -> jintArray { return env->NewIntArray(0); });
@@ -1813,12 +1852,16 @@ Java_com_facefusion_mobile_NativePipe_liveFrame(JNIEnv* env, jclass,
   // ordinary Live path keeps its zero-copy/zero-allocation behaviour.
   if (jOriginalBgrOut) {
     const jsize want = (jsize)(w * h * 3);
-    if (env->GetArrayLength(jOriginalBgrOut) == want)
-      env->SetByteArrayRegion(jOriginalBgrOut, 0, want,
-                              (const jbyte*)frame.data.data());
+    jsize originalCapacity = 0;
+    if (!checkedArrayLength(env, jOriginalBgrOut, &originalCapacity, "NativePipe.liveFrame")) return -1;
+    if (originalCapacity == want &&
+        !writeByteArray(env, jOriginalBgrOut, 0, want,
+                        (const jbyte*)frame.data.data(), "NativePipe.liveFrame")) return -1;
   }
   if (jFaceBoxesOut) {
-    const jsize cap = env->GetArrayLength(jFaceBoxesOut) / 5;
+    jsize faceBoxCapacity = 0;
+    if (!checkedArrayLength(env, jFaceBoxesOut, &faceBoxCapacity, "NativePipe.liveFrame")) return -1;
+    const jsize cap = faceBoxCapacity / 5;
     const jsize n = std::min<jsize>((jsize)faces.size(), cap);
     if (n > 0) {
       std::vector<float> flat((size_t)n * 5);
@@ -1832,7 +1875,7 @@ Java_com_facefusion_mobile_NativePipe_liveFrame(JNIEnv* env, jclass,
         flat[(size_t)i * 5 + 3] = f.box[3] * sy;
         flat[(size_t)i * 5 + 4] = f.detScore;
       }
-      env->SetFloatArrayRegion(jFaceBoxesOut, 0, n * 5, flat.data());
+      if (!writeFloatArray(env, jFaceBoxesOut, 0, n * 5, flat.data(), "NativePipe.liveFrame")) return -1;
     }
   }
 
@@ -1850,7 +1893,9 @@ Java_com_facefusion_mobile_NativePipe_liveFrame(JNIEnv* env, jclass,
   // the downsampled picture instead of the one that was computed.
   if (jBgrOut) {
     const jsize want = (jsize)(w * h * 3);
-    if (env->GetArrayLength(jBgrOut) == want) {
+    jsize outputCapacity = 0;
+    if (!checkedArrayLength(env, jBgrOut, &outputCapacity, "NativePipe.liveFrame")) return -1;
+    if (outputCapacity == want) {
       // ⚠ Mirrored into the COPY, never into `frame` itself. `frame` is the one
       // static pump buffer that the display downsample below and the next frame's
       // detector both read; mirroring it in place -- even restored immediately after --
@@ -1871,9 +1916,9 @@ Java_com_facefusion_mobile_NativePipe_liveFrame(JNIEnv* env, jclass,
             d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
           }
         }
-        env->SetByteArrayRegion(jBgrOut, 0, want, (const jbyte*)flip.data());
+        if (!writeByteArray(env, jBgrOut, 0, want, (const jbyte*)flip.data(), "NativePipe.liveFrame")) return -1;
       } else {
-        env->SetByteArrayRegion(jBgrOut, 0, want, (const jbyte*)frame.data.data());
+        if (!writeByteArray(env, jBgrOut, 0, want, (const jbyte*)frame.data.data(), "NativePipe.liveFrame")) return -1;
       }
     }
     // A wrong-sized array is the caller's bug and must not be half-filled: a partial frame
@@ -2050,8 +2095,8 @@ Java_com_facefusion_mobile_NativePipe_bgrToI420(JNIEnv* env, jclass, jbyteArray 
       V[ci] = clamp8(((112 * R - 94 * G - 18 * B + 128) >> 8) + 128);
     }
   jbyteArray ja = env->NewByteArray(static_cast<jsize>(out.size()));
-  if (ja) env->SetByteArrayRegion(ja, 0, static_cast<jsize>(out.size()),
-                                  (const jbyte*)out.data());
+  if (!writeByteArray(env, ja, 0, static_cast<jsize>(out.size()),
+                      (const jbyte*)out.data(), "NativePipe.bgrToI420")) return env->NewByteArray(0);
   if (!checkArrayRead(env, "NativePipe.bgrToI420")) return env->NewByteArray(0);
   return ja;
 

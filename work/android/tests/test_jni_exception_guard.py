@@ -140,14 +140,18 @@ class JniExceptionGuardTests(unittest.TestCase):
                     self.assertIn(allocation, body)
                     self.assertLess(body.index(check), body.index(copy), f"{name} copies before length validation")
                     self.assertLess(body.index(check), body.index(allocation), f"{name} allocates before length validation")
-        helper_start = source.index("bool checkArrayLength(")
+        helper_start = source.index("bool checkedArrayLength(")
         helper_end = source.index("\n}", helper_start) + 2
         helper = source[helper_start:helper_end]
         self.assertIn("env->GetArrayLength", helper)
         self.assertIn("env->ExceptionCheck()", helper)
         self.assertIn("env->ExceptionClear()", helper)
-        self.assertIn("std::numeric_limits<jsize>::max()", helper)
-        self.assertIn("ffjni::checkedBgrByteCount", source)
+        length_check_start = source.index("bool checkArrayLength(")
+        length_check = source[length_check_start:source.index("\n}", length_check_start) + 2]
+        self.assertIn("std::numeric_limits<jsize>::max()", length_check)
+        bgr_check_start = source.index("bool checkBgrArray(")
+        bgr_check = source[bgr_check_start:source.index("\n}", bgr_check_start) + 2]
+        self.assertIn("ffjni::checkedBgrByteCount", bgr_check)
 
     def test_checked_bgr_byte_count_rejects_invalid_and_unrepresentable_dimensions(self):
         compiler = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
@@ -215,6 +219,53 @@ class JniExceptionGuardTests(unittest.TestCase):
             if not re.search(r"checkArrayRead\s*\(", after):
                 missing.append(line)
         self.assertEqual([], missing, f"array reads without immediate exception check at lines {missing}")
+
+
+    def test_raw_array_length_query_is_centralized(self):
+        source = CPP.read_text(encoding="utf-8")
+        self.assertEqual(1, source.count("env->GetArrayLength("))
+        helper = source.split("bool checkedArrayLength(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("env->ExceptionCheck()", helper)
+        self.assertIn("env->ExceptionClear()", helper)
+        self.assertIn("*outLength = actual", helper)
+
+    def test_raw_array_writes_exist_only_inside_checked_helpers(self):
+        source = CPP.read_text(encoding="utf-8")
+        writes = re.findall(r"env->Set\w+ArrayRegion\s*\(", source)
+        self.assertEqual(3, len(writes))
+        for name in ("writeByteArray", "writeFloatArray", "writeIntArray"):
+            self.assertIn("bool " + name + "(", source)
+            body = source.split("bool " + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("checkArrayWrite(env, operation)", body)
+
+    def test_jni_write_exception_is_cleared_and_reported(self):
+        source = CPP.read_text(encoding="utf-8")
+        body = source.split("bool checkArrayWrite(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("env->ExceptionCheck()", body)
+        self.assertIn("env->ExceptionClear()", body)
+        self.assertIn("JNI array write failed", body)
+        self.assertIn("ffjni::setErrorNoThrow", body)
+
+    def test_lip_reference_count_is_bounded_before_multiplication_or_allocation(self):
+        source = CPP.read_text(encoding="utf-8")
+        body = source.split("Java_com_facefusion_mobile_NativePipe_setLipReferences", 1)[1]
+        body = body.split("}, [&]() -> jboolean", 1)[0]
+        bound = body.index("n > std::numeric_limits<jsize>::max() / 512")
+        multiply = body.index("static_cast<size_t>(n) * 512")
+        allocate = body.index("std::vector<float> flat(expectedFloats)")
+        self.assertLess(bound, multiply)
+        self.assertLess(multiply, allocate)
+        self.assertIn("checkArrayLength(env, jFlat, expectedFloats", body)
+
+    def test_optional_jni_arrays_use_checked_lengths_and_native_declarations_stay_aligned(self):
+        source = CPP.read_text(encoding="utf-8")
+        for name in ("jPadding", "jSliders", "jPcm", "jY", "jU", "jV",
+                     "jOriginalBgrOut", "jFaceBoxesOut", "jBgrOut"):
+            self.assertIn("checkedArrayLength(env, " + name, source)
+        kotlin = (ROOT / "app/src/main/java/com/facefusion/mobile/NativePipe.kt").read_text(encoding="utf-8")
+        self.assertEqual(65, source.count("JNIEXPORT "))
+        self.assertEqual(65, kotlin.count("external fun "))
+
 
 
 if __name__ == "__main__":
