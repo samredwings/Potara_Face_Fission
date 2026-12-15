@@ -1269,41 +1269,35 @@ class MainActivity : ComponentActivity() {
         batchJobStore().clear()
         batchQueue = emptyList()
         uris.forEach(::retainBatchReadPermission)
-        loadTarget(uris.first())
-        // ⚠ VIDEOS ONLY, and the first pick decides whether there is a queue at all.
-        //
-        // A still target has no Swap button -- the pane already IS the result -- so a queue
-        // behind one would be a list with no way to start it. And runBatch drives
-        // VideoSwapper, which has nothing to do with a photo. Both are real limits rather
-        // than oversights, so the picker enforces them here instead of letting the run fail
-        // per item with "cannot read".
         val images = uris.count {
             contentResolver.getType(it)?.startsWith("image/") == true
         }
         val videos = uris.filter {
             contentResolver.getType(it)?.startsWith("image/") != true
         }
-        if (images > 0 && videos.size < 2) {
-            // Nothing to queue: either the visible target is the still, or every other pick
-            // was one. The single-target flow is exactly right for that.
+        // A mixed selection is a video batch. The visible target must therefore be the
+        // first video too; choosing an image here leaves the runner without targetFile.
+        val firstTarget = if (contentResolver.getType(uris.first())?.startsWith("image/") == true)
+            videos.firstOrNull() ?: uris.first()
+        else uris.first()
+        loadTarget(firstTarget)
+
+        // A still target has no video Swap run. With fewer than two videos, keep only the
+        // first playable target and do not create a batch manifest.
+        if (videos.size < 2) {
             if (images == uris.size) status = getString(R.string.status_batch_images_only)
             return@registerForActivityResult
         }
-        if (uris.size > 1) {
-            // ⚠ INCLUDING the first. The queue holds every item with the visible target at
-            // index 0, from the pick until the run ends -- one representation, so the UI
-            // and the runner cannot disagree about whether item one is in the list. The
-            // first version kept it out and had both of them add it back, which drew the
-            // visible clip twice.
-            batchQueue = videos.map {
-                BatchItem(it, displayName(it) ?: getString(R.string.batch_unnamed_clip))
-            }
-            persistBatchJob()
-            seedBatchThumbs(videos, 0)
-            status = if (images > 0)
-                         getString(R.string.status_batch_queued_some, videos.size, images)
-                     else getString(R.string.status_batch_queued, videos.size)
+        // Item 0 stays in the queue as the visible target; the runner uses its loaded cache
+        // copy while the manifest retains the durable URI for process recovery.
+        batchQueue = videos.map {
+            BatchItem(it, displayName(it) ?: getString(R.string.batch_unnamed_clip))
         }
+        persistBatchJob()
+        seedBatchThumbs(videos, 0)
+        status = if (images > 0)
+                     getString(R.string.status_batch_queued_some, videos.size, images)
+                 else getString(R.string.status_batch_queued, videos.size)
     }
     /**
      * Add clips to the queue WITHOUT disturbing the visible target -- roadmap 14.
