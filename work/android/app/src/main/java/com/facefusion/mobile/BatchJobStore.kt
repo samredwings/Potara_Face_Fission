@@ -129,7 +129,9 @@ class BatchJobStore(private val file: File) {
 
     private fun floatRows(rows: List<List<Float>>): JSONArray = JSONArray().apply {
         rows.forEach { row ->
-            put(JSONArray().apply { row.forEach { put(it.toDouble()) } })
+            put(JSONArray().apply {
+                row.forEach { value -> put(if (value.isFinite()) value.toDouble() else 0.0) }
+            })
         }
     }
 
