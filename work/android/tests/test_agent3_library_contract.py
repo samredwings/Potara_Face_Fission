@@ -52,6 +52,9 @@ class Agent3LibraryContractTest(unittest.TestCase):
             self.icons.index("COMPONENT_ENABLED_STATE_DISABLED"),
         )
         self.assertNotIn("com.potara.facefission", self.icons)
+        self.assertIn('ComponentName(context.packageName, "$COMPONENT_NAMESPACE.$alias")', self.icons)
+        self.assertIn('COMPONENT_NAMESPACE = "com.facefusion.mobile"', self.icons)
+        self.assertNotIn('ComponentName(context, "${context.packageName}.', self.icons)
 
     def test_library_reads_app_media_and_both_job_stores(self):
         for required in (

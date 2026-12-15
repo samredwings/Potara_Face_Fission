@@ -28,18 +28,24 @@ enum class AppIconVariant(val id: String, val label: String, val description: St
 object LauncherIconManager {
     private const val PREFS = "launcher_icon_preferences"
     private const val KEY = "selected_variant"
+    // Activity-alias class names use the Android namespace, not applicationId.
+    // The debug applicationId adds ".debug" but the alias class remains in this package.
+    private const val COMPONENT_NAMESPACE = "com.facefusion.mobile"
+
+    private fun component(context: Context, alias: String) =
+        ComponentName(context.packageName, "$COMPONENT_NAMESPACE.$alias")
     fun active(context: Context): AppIconVariant {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY, AppIconVariant.EMERALD.id)
-        return AppIconVariant.entries.firstOrNull { it.id == saved } ?: AppIconVariant.CLASSIC
+        return AppIconVariant.entries.firstOrNull { it.id == saved } ?: AppIconVariant.EMERALD
     }
     fun select(context: Context, variant: AppIconVariant) {
         val pm = context.packageManager
-        val target = ComponentName(context, "${context.packageName}.${variant.alias}")
+        val target = component(context, variant.alias)
         pm.setComponentEnabledSetting(target, PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
             PackageManager.DONT_KILL_APP)
         AppIconVariant.entries.filterNot { it == variant }.forEach { other ->
-            pm.setComponentEnabledSetting(ComponentName(context, "${context.packageName}.${other.alias}"),
+            pm.setComponentEnabledSetting(component(context, other.alias),
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
