@@ -3672,12 +3672,15 @@ class MainActivity : ComponentActivity() {
      * [MediaMetadataRetriever] (the `has_audio` check here) and [AudioDecoder] need one,
      * and SAF only ever hands back a stream.
      */
+    private fun voiceStorageFile(): File =
+        File(filesDir, "voices/voice.audio").apply { parentFile?.mkdirs() }
+
     private fun loadVoice(uri: Uri) {
         voiceName = displayName(uri)
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val f = File(cacheDir, "voice.audio")
+                    val f = voiceStorageFile()
                     contentResolver.openInputStream(uri).use { i ->
                         f.outputStream().use { o -> i!!.copyTo(o) }
                     }
@@ -3700,6 +3703,7 @@ class MainActivity : ComponentActivity() {
                 voiceTrimEndMs = durMs.toFloat()
                 voicePosMs = 0f
                 stopVoicePlayback()
+                persistBatchJob()
                 status = getString(R.string.status_voice_ready, fmt(durMs.toFloat()))
             }.onFailure {
                 voiceFile = null
@@ -3783,6 +3787,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun clearVoice() {
+        runCatching { voiceFile?.delete() }
+        runCatching { voiceStorageFile().delete() }
         voiceFile = null
         voiceName = null
         voiceDurationMs = 0
@@ -3790,6 +3796,7 @@ class MainActivity : ComponentActivity() {
         voiceTrimEndMs = 0f
         voicePosMs = 0f
         stopVoicePlayback()
+        persistBatchJob()
         if (opts.lipSync) previewOptionsChanged(reloads = false)
     }
 
@@ -3905,6 +3912,7 @@ class MainActivity : ComponentActivity() {
         if (voicePosMs < start) { voicePosMs = start; onVoiceSeek(start) }
         if (voicePosMs > end) { voicePosMs = end; onVoiceSeek(end) }
         if (opts.lipSync) previewOptionsChanged(reloads = false)
+        persistBatchJob()
     }
 
     /**
@@ -5200,7 +5208,11 @@ class MainActivity : ComponentActivity() {
         val src = sourceUri
         if (opts.swapsFace && src == null) return
         val first = targetFile ?: return
-        if (opts.lipSync && voiceFile == null) return
+        if (opts.lipSync && voiceFile == null) {
+            failStatus(getString(R.string.status_cannot_read_audio,
+                "Saved driving voice is unavailable; pick it again."))
+            return
+        }
         invalidatePreview()
         cancelRequested = false
         busy = true; progress = 0f; log = ""
@@ -5485,6 +5497,11 @@ class MainActivity : ComponentActivity() {
                     savedUri = item.savedUri?.toString(),
                 )
             },
+            voicePath = voiceFile?.absolutePath,
+            voiceName = voiceName,
+            voiceDurationMs = voiceDurationMs,
+            voiceTrimStartMs = voiceTrimStartMs,
+            voiceTrimEndMs = voiceTrimEndMs,
         )
         runCatching { batchJobStore().save(snapshot) }
             .onFailure { android.util.Log.e("ffbatch", "could not persist batch job", it) }
@@ -5507,6 +5524,21 @@ class MainActivity : ComponentActivity() {
         }
         targetInputUri = target
         targetName = snapshot.targetName
+        val restoredVoice = snapshot.voicePath?.let { path ->
+            runCatching {
+                val candidate = File(path).canonicalFile
+                if (candidate == voiceStorageFile().canonicalFile && candidate.isFile)
+                    candidate else null
+            }.getOrNull()
+        }
+        voiceFile = restoredVoice
+        voiceName = if (restoredVoice != null) snapshot.voiceName else null
+        voiceDurationMs = if (restoredVoice != null) snapshot.voiceDurationMs else 0L
+        voiceTrimStartMs = if (restoredVoice != null)
+            snapshot.voiceTrimStartMs.coerceIn(0f, snapshot.voiceDurationMs.toFloat()) else 0f
+        voiceTrimEndMs = if (restoredVoice != null)
+            snapshot.voiceTrimEndMs.coerceIn(voiceTrimStartMs, snapshot.voiceDurationMs.toFloat())
+            else 0f
         batchQueue = snapshot.items.map { saved ->
             val output = saved.outputPath?.let { path ->
                 runCatching {

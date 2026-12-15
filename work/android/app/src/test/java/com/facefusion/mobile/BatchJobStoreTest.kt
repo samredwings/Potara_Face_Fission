@@ -33,6 +33,11 @@ class BatchJobStoreTest {
                 ),
             ),
             updatedAtMs = 1_765_000_000_000L,
+            voicePath = "/app/files/voices/voice.audio",
+            voiceName = "voice-note.m4a",
+            voiceDurationMs = 12_500L,
+            voiceTrimStartMs = 1_250f,
+            voiceTrimEndMs = 10_750f,
         )
 
         store.save(expected)

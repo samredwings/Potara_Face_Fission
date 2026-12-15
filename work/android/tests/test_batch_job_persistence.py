@@ -27,6 +27,8 @@ class BatchJobPersistenceTests(unittest.TestCase):
         self.assertLess(restore, sweep)
         self.assertIn("takePersistableUriPermission", self.main)
         self.assertIn("targetInputUri", self.main)
+        self.assertIn("voiceStorageFile()", self.main)
+        self.assertIn("voiceTrimStartMs", self.main)
 
     def test_orphan_sweep_keeps_outputs_referenced_by_restored_jobs(self):
         start = self.main.index("private fun sweepOrphanedOutputs()")
