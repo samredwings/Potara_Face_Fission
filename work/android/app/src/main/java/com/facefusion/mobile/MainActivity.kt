@@ -5377,6 +5377,7 @@ class MainActivity : ComponentActivity() {
                 it.state == BatchState.Done && it.output?.isFile == true
             }
             var failed = 0
+            var partialOutputCreated = false
             for ((i, item) in batchQueue.withIndex()) {
                 if (item.state == BatchState.Done && item.output?.isFile == true) {
                     BatchStatus.item(i + 1, item.name)
@@ -5492,6 +5493,7 @@ class MainActivity : ComponentActivity() {
                     if (j != i) it else r.fold(
                         { (f, th) ->
                             if (cancelRequested || BatchStatus.cancelled) {
+                                partialOutputCreated = true
                                 it.copy(
                                     state = BatchState.Skipped,
                                     output = f,
@@ -5552,7 +5554,7 @@ class MainActivity : ComponentActivity() {
             status = getString(R.string.status_batch_done, done, failed)
             appendLog("batch: %d done, %d failed, %.1f s total"
                 .format(done, failed, (System.currentTimeMillis() - t0) / 1000.0))
-            outputPartial = cancelRequested || BatchStatus.cancelled
+            outputPartial = partialOutputCreated
             } finally {
                 NativePipe.release()
                 PipeGuard.release()
@@ -5749,15 +5751,14 @@ class MainActivity : ComponentActivity() {
         lipIdentities = restoredLipPairs.map { it.second }
         swapAssignMode = snapshot.swapAssignMode
         val restoredAssignments = snapshot.swapAssignments.mapNotNull { saved ->
-            val slot = when {
+            val slot: Int? = when {
                 saved.sourceSlot == KEEP_ORIGINAL -> KEEP_ORIGINAL
                 saved.sourceUri != null -> sources.indexOfFirst {
                     it.uri.toString() == saved.sourceUri
-                }
-                else -> saved.sourceSlot
+                }.takeIf { it >= 0 }
+                else -> saved.sourceSlot.takeIf { it in sources.indices }
             }
-            if (slot == KEEP_ORIGINAL || slot in sources.indices)
-                saved.copy(sourceSlot = slot) else null
+            slot?.let { saved.copy(sourceSlot = it) }
         }
         swapPersonAssignments = restoredAssignments.associate { it.personIndex to it.sourceSlot }
         swapPersonIdentity = restoredAssignments.associate {
