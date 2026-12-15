@@ -5630,7 +5630,11 @@ class MainActivity : ComponentActivity() {
             swapAssignments = swapPersonAssignments.mapNotNull { (person, slot) ->
                 val identity = swapPersonIdentity[person] ?: return@mapNotNull null
                 if (identity.size != 512 || identity.any { !it.isFinite() }) return@mapNotNull null
-                BatchSwapAssignmentRecord(person, slot, identity.toList())
+                BatchSwapAssignmentRecord(
+                    person, slot, identity.toList(),
+                    sourceUri = if (slot == KEEP_ORIGINAL) null
+                                else sources.getOrNull(slot)?.uri?.toString(),
+                )
             },
             items = batchQueue.map { item ->
                 BatchJobItemRecord(
@@ -5744,8 +5748,16 @@ class MainActivity : ComponentActivity() {
         lipBoxes = restoredLipPairs.map { it.first }
         lipIdentities = restoredLipPairs.map { it.second }
         swapAssignMode = snapshot.swapAssignMode
-        val restoredAssignments = snapshot.swapAssignments.filter {
-            it.sourceSlot == KEEP_ORIGINAL || it.sourceSlot in sources.indices
+        val restoredAssignments = snapshot.swapAssignments.mapNotNull { saved ->
+            val slot = when {
+                saved.sourceSlot == KEEP_ORIGINAL -> KEEP_ORIGINAL
+                saved.sourceUri != null -> sources.indexOfFirst {
+                    it.uri.toString() == saved.sourceUri
+                }
+                else -> saved.sourceSlot
+            }
+            if (slot == KEEP_ORIGINAL || slot in sources.indices)
+                saved.copy(sourceSlot = slot) else null
         }
         swapPersonAssignments = restoredAssignments.associate { it.personIndex to it.sourceSlot }
         swapPersonIdentity = restoredAssignments.associate {

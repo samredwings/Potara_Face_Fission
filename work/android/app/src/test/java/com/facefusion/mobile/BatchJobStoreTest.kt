@@ -50,6 +50,12 @@ class BatchJobStoreTest {
                     sourceSlot = -1,
                     identity = List(512) { (511 - it) / 512f },
                 ),
+                BatchSwapAssignmentRecord(
+                    personIndex = 3,
+                    sourceSlot = 1,
+                    identity = List(512) { it / 512f },
+                    sourceUri = "file:///app/files/sources/second-face.img",
+                ),
             ),
         )
 

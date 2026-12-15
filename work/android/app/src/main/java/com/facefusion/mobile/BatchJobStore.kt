@@ -24,6 +24,7 @@ data class BatchSwapAssignmentRecord(
     /** Source slot index, or -1 for KEEP_ORIGINAL. */
     val sourceSlot: Int,
     val identity: List<Float>,
+    val sourceUri: String? = null,
 )
 
 data class BatchJobSnapshot(
@@ -71,6 +72,7 @@ class BatchJobStore(private val file: File) {
             assignments.put(JSONObject()
                 .put("personIndex", assignment.personIndex)
                 .put("sourceSlot", assignment.sourceSlot)
+                .put("sourceUri", assignment.sourceUri ?: JSONObject.NULL)
                 .put("identity", JSONArray().apply {
                     assignment.identity.forEach { value ->
                         put(if (value.isFinite()) value.toDouble() else 0.0)
@@ -179,6 +181,7 @@ class BatchJobStore(private val file: File) {
                 personIndex = row.optInt("personIndex", -1),
                 sourceSlot = row.optInt("sourceSlot", -1),
                 identity = identity,
+                sourceUri = nullableString(row, "sourceUri"),
             ).takeIf { it.personIndex >= 0 }
         }
     }
