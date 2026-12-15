@@ -149,7 +149,6 @@ class BatchService : Service() {
                 } catch (failure: Throwable) {
                     Log.e(TAG, "batch worker failed", failure)
                 } finally {
-                    BatchStatus.end()
                     notificationJob?.cancel()
                     withContext(Dispatchers.Main.immediate) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -171,6 +170,7 @@ class BatchService : Service() {
     override fun onDestroy() {
         notificationJob?.cancel()
         serviceScope.cancel()
+        BatchStatus.end()
         super.onDestroy()
     }
 

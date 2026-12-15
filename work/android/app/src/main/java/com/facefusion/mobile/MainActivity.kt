@@ -5295,7 +5295,6 @@ class MainActivity : ComponentActivity() {
         val serviceStarted = BatchService.start(this) {
             if (!PipeGuard.acquire("batch", 5000)) {
                 status = pipeBusyMessage(); busy = false
-                BatchStatus.end()
                 return@start
             }
             // ⚠ Keep try/finally around EVERYTHING after the acquire. The Service owns
@@ -5526,7 +5525,6 @@ class MainActivity : ComponentActivity() {
                 PipeGuard.release()
                 busy = false
                 // Ends the notify thread, which stops the service itself.
-                BatchStatus.end()
                 persistBatchJob()
             }
         }

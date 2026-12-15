@@ -63,6 +63,7 @@ class BatchJobPersistenceTests(unittest.TestCase):
         self.assertIn("CoroutineScope(SupervisorJob() + Dispatchers.IO)", service)
         self.assertIn("BatchService.start(this) {", run)
         self.assertNotIn("lifecycleScope.launch", run)
+        self.assertNotIn("BatchStatus.end()", run)
 
     def test_frame_progress_is_persisted_and_pause_gate_is_checked_per_frame(self):
         video = (JAVA / "VideoSwapper.kt").read_text(encoding="utf-8")
