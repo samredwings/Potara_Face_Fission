@@ -5210,7 +5210,8 @@ class MainActivity : ComponentActivity() {
         invalidatePreview()
         cancelRequested = false
         busy = true; progress = 0f; log = ""
-        discardOutput()
+        // The selected output may itself be one of the completed queue rows. Defer any
+        // discard until after the checkpoint-preserving decision below.
         preview = null; framesDone = 0; framesTotal = 0; elapsedS = 0.0
 
         // Keep every fully finalized clip when recovering an interrupted batch. A Running

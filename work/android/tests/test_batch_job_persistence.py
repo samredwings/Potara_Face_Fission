@@ -41,10 +41,12 @@ class BatchJobPersistenceTests(unittest.TestCase):
         self.assertIn("it.state == BatchState.Done", run)
         self.assertIn("item.state == BatchState.Done", run)
         self.assertIn("persistBatchJob()", run)
+        before_checkpoint = run[:run.index("val completedBeforeRun")]
+        self.assertNotIn("discardOutput()", before_checkpoint)
 
     def test_interrupted_running_clip_returns_to_waiting_state(self):
         start = self.main.index("private fun restoreBatchJob()")
-        end = self.main.index("private fun sweepOrphanedOutputs()", start)
+        end = self.main.index("private fun batchThumb(f: File)", start)
         restore = self.main[start:end]
         self.assertIn("BatchState.Running", restore)
         self.assertIn("BatchState.Waiting", restore)
