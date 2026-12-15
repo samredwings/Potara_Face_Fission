@@ -5349,21 +5349,20 @@ class MainActivity : ComponentActivity() {
                     if (!ok) error("init: " + NativePipe.lastError())
                     NativePipe.setSwapEnabled(opts.swapsFace)
 
-                    // face_swapper off and no source: there is no source image to register.
-                    if (src != null) {
+                    // Register the complete source-slot list, not only the active
+                    // brush. Per-person assignments refer to these stable slot indices.
+                    val prepared = if (opts.swapsFace) {
                         status = getString(R.string.status_reading_source)
-                        val bmp = decodeOriented(src) ?: error("cannot decode source image")
-                        val soft = bmp.asArgb8888()
-                        val px = IntArray(soft.width * soft.height)
-                        soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
-                        if (!NativePipe.setSource(
-                                NativePipe.argbToBgr(px, soft.width, soft.height),
-                                soft.width, soft.height))
-                            error("source: " + NativePipe.lastError())
-                    }
+                        prepareSources() ?: error("cannot decode source images")
+                    } else PreparedSources(emptyList())
+                    val sourceError = registerSources(prepared)
+                    if (sourceError != null) error(sourceError)
+                    val assigned = if (opts.swapsFace) restoreSwapAssignments() else 0
                     val lipsN = pushLipSelection()
-                    appendLog((if (src != null) "source ready" else "face_swapper off") +
-                        " for " + batchQueue.size + " clips, lips target: " +
+                    appendLog((if (prepared.slots.isNotEmpty()) "source ready" else "face_swapper off") +
+                        " for " + batchQueue.size + " clips, " +
+                        (if (assigned > 0) "$assigned assigned, " else "") +
+                        "lips target: " +
                         (if (lipsN > 0) "$lipsN face" + (if (lipsN > 1) "s" else "")
                          else "all faces"))
                 }
@@ -5627,6 +5626,12 @@ class MainActivity : ComponentActivity() {
             selectedSourceUri = sourceUri?.toString(),
             lipBoxes = lipBoxes.map { box -> box.map { it } },
             lipIdentities = lipIdentities.map { identity -> identity.map { it } },
+            swapAssignMode = swapAssignMode,
+            swapAssignments = swapPersonAssignments.mapNotNull { (person, slot) ->
+                val identity = swapPersonIdentity[person] ?: return@mapNotNull null
+                if (identity.size != 512 || identity.any { !it.isFinite() }) return@mapNotNull null
+                BatchSwapAssignmentRecord(person, slot, identity.toList())
+            },
             items = batchQueue.map { item ->
                 BatchJobItemRecord(
                     uri = item.uri.toString(),
@@ -5738,6 +5743,20 @@ class MainActivity : ComponentActivity() {
         }
         lipBoxes = restoredLipPairs.map { it.first }
         lipIdentities = restoredLipPairs.map { it.second }
+        swapAssignMode = snapshot.swapAssignMode
+        val restoredAssignments = snapshot.swapAssignments.filter {
+            it.sourceSlot == KEEP_ORIGINAL || it.sourceSlot in sources.indices
+        }
+        swapPersonAssignments = restoredAssignments.associate { it.personIndex to it.sourceSlot }
+        swapPersonIdentity = restoredAssignments.associate {
+            it.personIndex to it.identity.toFloatArray()
+        }
+        swapSelectedPerson = -1
+        swapBrushKeepOriginal = false
+        swapPersonSnapshot = null
+        swapPersonBoxes = null
+        swapPersonSnapshotTarget = -1
+        swapPersonThumbs = emptyList()
         busy = BatchStatus.running
         persistBatchJob()
         android.util.Log.i("ffbatch", "restored " + batchQueue.size + " batch item(s)")

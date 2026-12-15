@@ -81,6 +81,8 @@ class BatchJobPersistenceTests(unittest.TestCase):
         self.assertIn("batchPreviewDeferred", self.main)
         self.assertIn("preserveLipSelection = true", restore)
         self.assertIn("lipIdentities = restoredLipPairs", restore)
+        self.assertIn("swapAssignments = restoredAssignments", restore)
+        self.assertIn("restoreSwapAssignments()", self.main)
 
 
 if __name__ == "__main__":

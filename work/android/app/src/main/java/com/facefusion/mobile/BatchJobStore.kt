@@ -19,6 +19,13 @@ data class BatchJobItemRecord(
 )
 
 /** The first target URI is kept separately because it is also the visible Swap target. */
+data class BatchSwapAssignmentRecord(
+    val personIndex: Int,
+    /** Source slot index, or -1 for KEEP_ORIGINAL. */
+    val sourceSlot: Int,
+    val identity: List<Float>,
+)
+
 data class BatchJobSnapshot(
     val targetUri: String,
     val targetName: String,
@@ -33,6 +40,8 @@ data class BatchJobSnapshot(
     /** 4-float display boxes and 512-float identities, kept in matching order. */
     val lipBoxes: List<List<Float>> = emptyList(),
     val lipIdentities: List<List<Float>> = emptyList(),
+    val swapAssignMode: Boolean = false,
+    val swapAssignments: List<BatchSwapAssignmentRecord> = emptyList(),
 )
 
 /**
@@ -57,6 +66,17 @@ class BatchJobStore(private val file: File) {
                 .put("framesDone", item.framesDone)
                 .put("framesTotal", item.framesTotal))
         }
+        val assignments = JSONArray()
+        snapshot.swapAssignments.forEach { assignment ->
+            assignments.put(JSONObject()
+                .put("personIndex", assignment.personIndex)
+                .put("sourceSlot", assignment.sourceSlot)
+                .put("identity", JSONArray().apply {
+                    assignment.identity.forEach { value ->
+                        put(if (value.isFinite()) value.toDouble() else 0.0)
+                    }
+                }))
+        }
         val json = JSONObject()
             .put("version", VERSION)
             .put("targetUri", snapshot.targetUri)
@@ -70,6 +90,8 @@ class BatchJobStore(private val file: File) {
             .put("selectedSourceUri", snapshot.selectedSourceUri ?: JSONObject.NULL)
             .put("lipBoxes", floatRows(snapshot.lipBoxes))
             .put("lipIdentities", floatRows(snapshot.lipIdentities))
+            .put("swapAssignMode", snapshot.swapAssignMode)
+            .put("swapAssignments", assignments)
             .put("items", rows)
 
         var stream: FileOutputStream? = null
@@ -116,6 +138,8 @@ class BatchJobStore(private val file: File) {
             selectedSourceUri = nullableString(json, "selectedSourceUri"),
             lipBoxes = readFloatRows(json, "lipBoxes"),
             lipIdentities = readFloatRows(json, "lipIdentities"),
+            swapAssignMode = json.optBoolean("swapAssignMode", false),
+            swapAssignments = readSwapAssignments(json),
         )
     }
 
@@ -140,6 +164,22 @@ class BatchJobStore(private val file: File) {
         return (0 until rows.length()).mapNotNull { rowIndex ->
             val row = rows.optJSONArray(rowIndex) ?: return@mapNotNull null
             (0 until row.length()).map { column -> row.getDouble(column).toFloat() }
+        }
+    }
+
+    private fun readSwapAssignments(json: JSONObject): List<BatchSwapAssignmentRecord> {
+        val rows = json.optJSONArray("swapAssignments") ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val identityJson = row.optJSONArray("identity") ?: return@mapNotNull null
+            val identity = (0 until identityJson.length())
+                .map { identityJson.getDouble(it).toFloat() }
+            if (identity.size != 512 || identity.any { !it.isFinite() }) return@mapNotNull null
+            BatchSwapAssignmentRecord(
+                personIndex = row.optInt("personIndex", -1),
+                sourceSlot = row.optInt("sourceSlot", -1),
+                identity = identity,
+            ).takeIf { it.personIndex >= 0 }
         }
     }
 
