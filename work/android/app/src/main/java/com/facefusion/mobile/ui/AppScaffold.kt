@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Settings
 // icons-core only. The extended icon pack is a multi-megabyte dependency for
 // one glyph, and PlayArrow reads as a running feed well enough.
@@ -107,7 +106,7 @@ fun AppScaffold(
                 NavigationBarItem(
                     selected = screen == Screen.Library,
                     onClick = { onScreen(Screen.Library) },
-                    icon = { Icon(Icons.Default.Folder, "Library") },
+                    icon = { Text("▦", style = MaterialTheme.typography.titleMedium) },
                     label = { Text("Library") },
                 )
                 NavigationBarItem(
