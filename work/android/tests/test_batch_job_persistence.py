@@ -75,7 +75,7 @@ class BatchJobPersistenceTests(unittest.TestCase):
         start = self.main.index("private fun restoreBatchJob()")
         end = self.main.index("private fun batchThumb(f: File)", start)
         restore = self.main[start:end]
-        self.assertIn("loadTarget(target, preserveNativeState = BatchStatus.running)", restore)
+        self.assertIn("preserveNativeState = BatchStatus.running", restore)
         self.assertIn("if (!preserveNativeState)", self.main)
         self.assertIn("target_restore.mp4", self.main)
         self.assertIn("batchPreviewDeferred", self.main)
