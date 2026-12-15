@@ -43,8 +43,8 @@ private data class LibraryMedia(val uri: Uri, val name: String, val date: Long,
     val bytes: Long, val video: Boolean, val location: String)
 
 @Composable
-fun LibraryScreen(
-    savedFacesDir: File,
+internal fun LibraryScreen(
+    savedFaces: List<SavedFace>,
     onOpenMedia: (Uri, Boolean) -> Unit,
     onUseSavedFace: (Uri) -> Unit,
     onDeleteSavedFace: (Uri) -> Unit,
@@ -66,11 +66,7 @@ fun LibraryScreen(
             else -> emptyList()
         }
     }
-    val faces = remember(refresh, section, savedFacesDir) {
-        if (section != LibrarySection.FACES) emptyList()
-        else (savedFacesDir.listFiles() ?: emptyArray()).filter { it.isFile }
-            .sortedByDescending { it.lastModified() }
-    }
+    val faces = if (section == LibrarySection.FACES) savedFaces else emptyList()
     val jobs = remember(refresh, section) {
         if (section != LibrarySection.JOBS) emptyList() else readVideoJobs(context)
     }
@@ -120,15 +116,15 @@ fun LibraryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp))
                 else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(faces, key = { it.absolutePath }) { face ->
+                    items(faces, key = { it.uri.toString() }) { face ->
                         Card(Modifier.fillMaxWidth()) {
                             ListItem(
-                                headlineContent = { Text(face.nameWithoutExtension) },
-                                supportingContent = { Text(formatDate(face.lastModified() / 1000L)) },
+                                headlineContent = { Text(File(face.uri.path.orEmpty()).nameWithoutExtension) },
+                                supportingContent = { Text(formatDate(face.addedMs / 1000L)) },
                                 trailingContent = {
                                     Row {
-                                        TextButton(onClick = { onUseSavedFace(Uri.fromFile(face)) }) { Text("Use") }
-                                        TextButton(onClick = { onDeleteSavedFace(Uri.fromFile(face)); refresh++ }) { Text("Delete") }
+                                        TextButton(onClick = { onUseSavedFace(face.uri) }) { Text("Use") }
+                                        TextButton(onClick = { onDeleteSavedFace(face.uri) }) { Text("Delete") }
                                     }
                                 }
                             )

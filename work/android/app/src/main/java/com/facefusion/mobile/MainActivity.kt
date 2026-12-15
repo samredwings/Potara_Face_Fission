@@ -2318,7 +2318,7 @@ class MainActivity : ComponentActivity() {
                             )
 
                             Screen.Library -> LibraryScreen(
-                                savedFacesDir = savedDir(),
+                                savedFaces = savedFaces,
                                 onOpenMedia = { uri, isVideo ->
                                     screen = Screen.Swap
                                     if (isVideo) loadTarget(uri) else loadTargetImage(uri)
