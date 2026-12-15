@@ -27,6 +27,7 @@ data class BatchJobSnapshot(
     val voiceDurationMs: Long = 0L,
     val voiceTrimStartMs: Float = 0f,
     val voiceTrimEndMs: Float = 0f,
+    val selectedSourceUri: String? = null,
 )
 
 /**
@@ -59,6 +60,7 @@ class BatchJobStore(private val file: File) {
             .put("voiceDurationMs", snapshot.voiceDurationMs)
             .put("voiceTrimStartMs", snapshot.voiceTrimStartMs.toDouble())
             .put("voiceTrimEndMs", snapshot.voiceTrimEndMs.toDouble())
+            .put("selectedSourceUri", snapshot.selectedSourceUri ?: JSONObject.NULL)
             .put("items", rows)
 
         var stream: FileOutputStream? = null
@@ -100,6 +102,7 @@ class BatchJobStore(private val file: File) {
             voiceDurationMs = json.optLong("voiceDurationMs", 0L),
             voiceTrimStartMs = json.optDouble("voiceTrimStartMs", 0.0).toFloat(),
             voiceTrimEndMs = json.optDouble("voiceTrimEndMs", 0.0).toFloat(),
+            selectedSourceUri = nullableString(json, "selectedSourceUri"),
         )
     }
 

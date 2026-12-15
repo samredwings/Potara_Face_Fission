@@ -121,6 +121,8 @@ class MainActivity : ComponentActivity() {
     private var targetFile by mutableStateOf<File?>(null)
     /** Original URI retained for persistent batch recovery; targetFile is only a cache copy. */
     private var targetInputUri by mutableStateOf<Uri?>(null)
+    /** True when a recovered job's previously selected face is no longer in saved sources. */
+    private var batchSourceMissing = false
     private var targetName by mutableStateOf<String?>(null)
 
     /**
@@ -627,6 +629,8 @@ class MainActivity : ComponentActivity() {
         swapSourceIndex = at
         liveSourceIndex = at
         swapBrushKeepOriginal = false
+        batchSourceMissing = false
+        persistBatchJob()
         // A different face means the loaded pipeline is holding the wrong embedding.
         previewOptionsChanged()
     }
@@ -835,6 +839,8 @@ class MainActivity : ComponentActivity() {
             resetSwapAssign()
             status = ""
         }
+        batchSourceMissing = false
+        persistBatchJob()
         previewOptionsChanged()
     }
 
@@ -913,6 +919,8 @@ class MainActivity : ComponentActivity() {
         if (index !in sources.indices) return
         swapBrushKeepOriginal = false
         swapSourceIndex = index
+        batchSourceMissing = false
+        persistBatchJob()
         if (previewWarm) NativePipe.setActiveSource(index)
         // In assign mode the row is a BRUSH: picking a source while a person is selected
         // applies it to them at once, which is what makes either tap order work.
@@ -5206,7 +5214,10 @@ class MainActivity : ComponentActivity() {
      */
     private fun runBatch() {
         val src = sourceUri
-        if (opts.swapsFace && src == null) return
+        if (opts.swapsFace && (src == null || batchSourceMissing)) {
+            failStatus(getString(R.string.status_cannot_read_source))
+            return
+        }
         val first = targetFile ?: return
         if (opts.lipSync && voiceFile == null) {
             failStatus(getString(R.string.status_cannot_read_audio,
@@ -5487,6 +5498,7 @@ class MainActivity : ComponentActivity() {
         val snapshot = BatchJobSnapshot(
             targetUri = target.toString(),
             targetName = targetName ?: target.lastPathSegment ?: "video",
+            selectedSourceUri = sourceUri?.toString(),
             items = batchQueue.map { item ->
                 BatchJobItemRecord(
                     uri = item.uri.toString(),
@@ -5524,6 +5536,16 @@ class MainActivity : ComponentActivity() {
         }
         targetInputUri = target
         targetName = snapshot.targetName
+        batchSourceMissing = snapshot.selectedSourceUri != null
+        if (snapshot.selectedSourceUri != null) {
+            val selectedIndex = sources.indexOfFirst {
+                it.uri.toString() == snapshot.selectedSourceUri
+            }
+            if (selectedIndex >= 0) {
+                swapSourceIndex = selectedIndex
+                batchSourceMissing = false
+            }
+        }
         val restoredVoice = snapshot.voicePath?.let { path ->
             runCatching {
                 val candidate = File(path).canonicalFile

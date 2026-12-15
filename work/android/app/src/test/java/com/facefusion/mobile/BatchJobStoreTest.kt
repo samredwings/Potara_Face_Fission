@@ -38,6 +38,7 @@ class BatchJobStoreTest {
             voiceDurationMs = 12_500L,
             voiceTrimStartMs = 1_250f,
             voiceTrimEndMs = 10_750f,
+            selectedSourceUri = "file:///app/files/sources/source-face.img",
         )
 
         store.save(expected)
