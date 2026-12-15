@@ -28,8 +28,8 @@
 <application
         android:label="${appLabel}"
         android:localeConfig="@xml/locales_config"
-        android:icon="@mipmap/ic_launcher_custom"
-        android:roundIcon="@mipmap/ic_launcher_custom"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.FaceFusion"
         android:largeHeap="true"
         android:extractNativeLibs="true"
@@ -91,9 +91,18 @@
             android:label="${appLabel}"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" />
 
-        <!-- Only one alias is enabled as a launcher entry; MainActivity itself is not. -->
-        <activity-alias android:name=".MainActivityAliasDefault" android:enabled="true"
+        <!-- Exactly one launcher alias is enabled. Emerald is the shipped default icon. -->
+        <activity-alias android:name=".MainActivityAliasDefault" android:enabled="false"
             android:exported="true" android:icon="@mipmap/ic_launcher_custom"
+            android:label="${appLabel}" android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".MainActivityAliasEmerald" android:enabled="true"
+            android:exported="true" android:icon="@mipmap/ic_launcher"
             android:label="${appLabel}" android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

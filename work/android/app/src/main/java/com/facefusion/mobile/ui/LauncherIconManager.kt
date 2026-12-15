@@ -30,16 +30,16 @@ object LauncherIconManager {
     private const val KEY = "selected_variant"
     fun active(context: Context): AppIconVariant {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY, AppIconVariant.CLASSIC.id)
+            .getString(KEY, AppIconVariant.EMERALD.id)
         return AppIconVariant.entries.firstOrNull { it.id == saved } ?: AppIconVariant.CLASSIC
     }
     fun select(context: Context, variant: AppIconVariant) {
         val pm = context.packageManager
-        val target = ComponentName(context, "\${context.packageName}.\${variant.alias}")
+        val target = ComponentName(context, "${context.packageName}.${variant.alias}")
         pm.setComponentEnabledSetting(target, PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
             PackageManager.DONT_KILL_APP)
         AppIconVariant.entries.filterNot { it == variant }.forEach { other ->
-            pm.setComponentEnabledSetting(ComponentName(context, "\${context.packageName}.\${other.alias}"),
+            pm.setComponentEnabledSetting(ComponentName(context, "${context.packageName}.${other.alias}"),
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

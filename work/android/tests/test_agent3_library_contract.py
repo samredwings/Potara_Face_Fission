@@ -37,9 +37,10 @@ class Agent3LibraryContractTest(unittest.TestCase):
             )
         }
         self.assertEqual(set(aliases), {".MainActivityAliasDefault", ".MainActivityAliasEmerald"})
-        self.assertEqual(aliases[".MainActivityAliasDefault"].get(ANDROID + "enabled"), "true")
-        self.assertEqual(aliases[".MainActivityAliasEmerald"].get(ANDROID + "enabled"), "false")
+        self.assertEqual(aliases[".MainActivityAliasDefault"].get(ANDROID + "enabled"), "false")
+        self.assertEqual(aliases[".MainActivityAliasEmerald"].get(ANDROID + "enabled"), "true")
         self.assertTrue((MAIN / "res/mipmap-nodpi/ic_launcher_emerald.png").is_file())
+        self.assertEqual(aliases[".MainActivityAliasEmerald"].get(ANDROID + "icon"), "@mipmap/ic_launcher")
 
     def test_launcher_manager_targets_only_declared_aliases(self):
         for alias in ("MainActivityAliasDefault", "MainActivityAliasEmerald"):
