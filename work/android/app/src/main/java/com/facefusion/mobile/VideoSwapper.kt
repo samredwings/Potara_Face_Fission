@@ -101,6 +101,12 @@ class VideoSwapper(
      */
     private val voiceTrimStartUs: Long = 0L,
     private val voiceTrimEndUs: Long = Long.MAX_VALUE,
+    /** Segment jobs use half-open [start,end) windows to avoid duplicated boundary frames. */
+    private val trimEndExclusive: Boolean = false,
+    /** Original and post-native frames with one shared output timestamp. */
+    private val onFramePair: ((originalBgr: ByteArray, swappedBgr: ByteArray,
+                               w: Int, h: Int, ptsUs: Long) -> Unit)? = null,
+    private val previewIntervalMs: Long = 250L,
 ) {
 
     private var encTrack = -1
@@ -306,8 +312,8 @@ class VideoSwapper(
         var syncing = false
         if (lipSync && NativePipe.hasLipSyncer()) {
             val pcm = if (voicePath != null)
-                          AudioDecoder.decode(voicePath, voiceTrimStartUs, voiceTrimEndUs)
-                      else AudioDecoder.decode(inputPath, trimStartUs, trimEndUs)
+                          AudioDecoder.decode(voicePath, voiceTrimStartUs, voiceTrimEndUs, trimEndExclusive)
+                      else AudioDecoder.decode(inputPath, trimStartUs, trimEndUs, trimEndExclusive)
             when {
                 pcm == null || pcm.frames == 0 ->
                     onLog("lip sync: no audio track, skipping")
@@ -421,7 +427,7 @@ class VideoSwapper(
                     // failure this falls back to the old video-only behaviour rather than
                     // costing the run.
                     val t = runCatching {
-                        transcodeToAac(voicePath ?: inputPath, copyStartUs, copyEndUs)
+                        transcodeToAac(voicePath ?: inputPath, copyStartUs, copyEndUs, trimEndExclusive)
                     }.getOrNull()
                     if (t == null) {
                         onLog("audio: MP4 will not carry $amime and it would not " +
@@ -459,6 +465,7 @@ class VideoSwapper(
         var cancelled = false
         // The last output slot already written, for rate conversion. -1 so slot 0 is free.
         var lastSlot = -1L
+        var lastFramePairMs = 0L
 
         while (!sawDecodeEOS) {
             // Checked before the work, not after, so pressing Cancel stops the next frame
@@ -484,9 +491,11 @@ class VideoSwapper(
             if (!sawInputEOS) {
                 val inIx = decoder.dequeueInputBuffer(10_000)
                 if (inIx >= 0) {
-                    val n = extractor.readSampleData(decoder.getInputBuffer(inIx)!!, 0)
+                        val n = extractor.readSampleData(decoder.getInputBuffer(inIx)!!, 0)
                     val pts = extractor.sampleTime
-                    if (n < 0 || pts > trimEndUs) {
+                    val beyondEnd = if (trimEndExclusive && trimEndUs != Long.MAX_VALUE)
+                        pts >= trimEndUs else pts > trimEndUs
+                    if (n < 0 || beyondEnd) {
                         decoder.queueInputBuffer(inIx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                         sawInputEOS = true
                     } else {
@@ -499,7 +508,9 @@ class VideoSwapper(
             if (outIx >= 0) {
                 val pts = info.presentationTimeUs
                 // frames between the sync point and the trim mark are decoded but dropped
-                var inRange = info.size > 0 && pts >= trimStartUs && pts <= trimEndUs
+                val beforeEnd = if (trimEndExclusive) pts < trimEndUs else pts <= trimEndUs
+                var inRange = info.size > 0 && pts >= trimStartUs &&
+                    (trimEndUs == Long.MAX_VALUE || beforeEnd)
                 // Rate conversion, as decimation: which output slot would this frame fill?
                 // If that slot is taken, the frame is surplus and is dropped BEFORE the
                 // swap, so a lower rate genuinely costs less NPU time rather than just
@@ -534,12 +545,26 @@ class VideoSwapper(
                         }
                         // `swapped` is the OUTPUT frame index: it counts frames written,
                         // so it already accounts for the ones decimation dropped.
+                        val previewNow = System.currentTimeMillis()
+                        val capturePair = onFramePair != null &&
+                            previewNow - lastFramePairMs >= previewIntervalMs
+                        val originalForPreview = if (capturePair) bgr.copyOf() else null
                         val faces = NativePipe.processFrameAt(bgr, outW, outH,
                                                               if (syncing) swapped else -1)
                         if (faces < 0) error("native: ${NativePipe.lastError()}")
-                        onFrame(bgr, outW, outH)
-                        feedEncoder(encoder, cropBgr(bgr, outW, outH, encW, encH),
-                                    encW, encH, pts - trimStartUs)
+                        val encoded = feedEncoder(
+                            encoder, cropBgr(bgr, outW, outH, encW, encH),
+                            encW, encH, pts - trimStartUs)
+                        if (encoded) {
+                            if (originalForPreview != null) {
+                                lastFramePairMs = previewNow
+                                onFramePair?.invoke(originalForPreview, bgr.copyOf(),
+                                                    outW, outH, pts - trimStartUs)
+                            }
+                            onFrame(bgr, outW, outH)
+                        }
+                        // The native lip-sync index follows decoded output cadence even
+                        // when the encoder temporarily has no input slot.
                         swapped++
                         onProgress(swapped, expected)
                     }
@@ -596,7 +621,9 @@ class VideoSwapper(
                 while (true) {
                     val n = ae.readSampleData(buf, 0)
                     val pts = ae.sampleTime
-                    if (n < 0 || pts > copyEndUs) break
+                    val beyondAudioEnd = if (trimEndExclusive && copyEndUs != Long.MAX_VALUE)
+                        pts >= copyEndUs else pts > copyEndUs
+                    if (n < 0 || beyondAudioEnd) break
                     if (pts >= copyStartUs) {
                         ai.offset = 0; ai.size = n
                         ai.presentationTimeUs = pts - copyStartUs
@@ -660,9 +687,10 @@ class VideoSwapper(
      * The decode is deliberately a SECOND one, not shared with the lip syncer's PCM: that
      * one exists only when lipSync is on, and this bug bites any PCM source, swap alone.
      */
-    internal fun transcodeToAac(path: String, startUs: Long, endUs: Long):
+    internal fun transcodeToAac(path: String, startUs: Long, endUs: Long,
+                                endExclusive: Boolean = false):
             Pair<MediaFormat, List<AacPacket>>? {
-        val pcm = AudioDecoder.decode(path, startUs, endUs) ?: return null
+        val pcm = AudioDecoder.decode(path, startUs, endUs, endExclusive) ?: return null
         if (pcm.samples.isEmpty() || pcm.channels < 1) return null
 
         val fmt = MediaFormat.createAudioFormat(
@@ -779,19 +807,20 @@ class VideoSwapper(
      * reason and the per-frame path was left as it was; a field report then arrived as four
      * lines of stack with no number in them.
      */
-    private fun feedEncoder(encoder: MediaCodec, bgr: ByteArray, w: Int, h: Int, ptsUs: Long) {
+    private fun feedEncoder(encoder: MediaCodec, bgr: ByteArray, w: Int, h: Int,
+                            ptsUs: Long): Boolean {
         val ix = encoder.dequeueInputBuffer(100_000)
         if (ix < 0) {
-            // Dropped, and SAID so. Silence here makes a short output look like a decode
-            // problem, and on the ncnn path -- where a frame costs a third of a second --
-            // this is the one place a stalled encoder would be invisible.
             onLog("encoder took no input for 100 ms: one frame dropped")
-            return
+            return false
         }
-        runCatching { queueBgrFrame(encoder, ix, bgr, w, h, ptsUs, onLog) }.onFailure { e ->
+        try {
+            queueBgrFrame(encoder, ix, bgr, w, h, ptsUs, onLog)
+            return true
+        } catch (e: Throwable) {
             val name = runCatching { encoder.codecInfo.name }.getOrDefault("encoder")
-            error(codecWhy(e, "$name would not take a ${w}x$h frame at " +
-                              "${ptsUs / 1000} ms"))
+            error(codecWhy(e, name + " would not take a " + w + "x" + h +
+                " frame at " + (ptsUs / 1000) + " ms"))
         }
     }
 

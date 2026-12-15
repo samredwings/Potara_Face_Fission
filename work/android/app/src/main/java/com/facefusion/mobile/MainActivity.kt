@@ -224,6 +224,10 @@ class MainActivity : ComponentActivity() {
     private fun failStatus(value: String) { statusText = value; statusIsError = true }
     private var log by mutableStateOf("")
     private var busy by mutableStateOf(false)
+    private var activeVideoJobId by mutableStateOf<String?>(null)
+    private var videoJobPaused by mutableStateOf(false)
+    private var videoJobRecoverable by mutableStateOf(false)
+    private var videoJobPreviewAtMs by mutableStateOf(0f)
     private var preparing by mutableStateOf(false)
     private var progress by mutableStateOf(0f)
     private var framesDone by mutableStateOf(0)
@@ -1714,6 +1718,15 @@ class MainActivity : ComponentActivity() {
         }
 
         restoreBatchJob()
+        val launchedJobId = intent?.getStringExtra(VideoJobService.EXTRA_JOB_ID)
+        val launchedJob = launchedJobId?.let { id ->
+            runCatching { VideoJobStore.forJob(this, id).load() }.getOrNull()
+        }
+        (launchedJob ?: VideoJobService.recoverInterrupted(this))?.let(::restoreVideoJobUi)
+        if (launchedJobId != null) {
+            intent?.removeExtra(VideoJobService.EXTRA_JOB_ID)
+            intent?.let(::setIntent)
+        }
         sweepOrphanedOutputs()
         probeDevice()
 
@@ -1774,6 +1787,35 @@ class MainActivity : ComponentActivity() {
                         }
                         wasRunning = active
                         delay(500)
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    var lastRecord: VideoJobRecord? = null
+                    var lastPreviewPts = Long.MIN_VALUE
+                    while (true) {
+                        val id = activeVideoJobId
+                        if (id != null && (lastRecord?.id != id || busy)) {
+                            val record = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    VideoJobStore.forJob(applicationContext, id).load()
+                                }.getOrNull()
+                            }
+                            if (record != null && record != lastRecord) {
+                                lastRecord = record
+                                syncVideoJobProgress(record)
+                            }
+                        }
+                        val pair = VideoJobRuntime.preview
+                        if (activeVideoJobId != null && pair != null &&
+                            pair.ptsUs != lastPreviewPts) {
+                            lastPreviewPts = pair.ptsUs
+                            originalFrame = pair.original
+                            swappedFrame = pair.swapped
+                            preview = pair.swapped
+                            videoJobPreviewAtMs = pair.ptsUs / 1000f
+                        }
+                        delay(400)
                     }
                 }
 
@@ -2010,16 +2052,22 @@ class MainActivity : ComponentActivity() {
                                 targetH = targetH,
                                 fmt = ::fmt,
                                 preview = PreviewUi(
-                                    original = originalFrame,
-                                    // During a run the pane becomes the live output, which is
-                                    // the same thing one frame later. It KEEPS that frame
-                                    // after the run: the run invalidated the preview to hand
-                                    // the pipeline over, so falling back to swappedFrame here
-                                    // meant the pane emptied itself the instant the swap
-                                    // finished and sat on "Preparing preview..." for good --
-                                    // nothing re-warms a pipeline the finished run released.
-                                    swapped = if (busy || bfsResultReady) preview else (swappedFrame ?: preview),
-                                    timeLabel = if (durationMs > 0) fmt(previewAtMs) else "",
+                                    // Durable jobs publish the original and swapped panes in
+                                    // one immutable snapshot carrying their shared timestamp.
+                                    original = if (activeVideoJobId != null)
+                                        (VideoJobRuntime.preview?.original ?: originalFrame)
+                                    else originalFrame,
+                                    // Ordinary Activity-owned runs retain their existing
+                                    // preview behavior.
+                                    swapped = if (activeVideoJobId != null && busy)
+                                        (VideoJobRuntime.preview?.swapped ?: preview)
+                                    else if (busy || bfsResultReady) preview
+                                    else (swappedFrame ?: preview),
+                                    timeLabel = if (durationMs > 0) fmt(
+                                        if (activeVideoJobId != null)
+                                            (VideoJobRuntime.preview?.ptsUs?.div(1000f)
+                                                ?: videoJobPreviewAtMs)
+                                        else previewAtMs) else "",
                                     warm = previewWarm,
                                     hostedResult = bfsResultReady,
                                     busy = previewBusy,
@@ -2123,7 +2171,7 @@ class MainActivity : ComponentActivity() {
                                     // one range cannot mean anything across clips of
                                     // different lengths.
                                     if (photoMakesVideo) runPortrait()
-                                    else if (batchQueue.size > 1) runBatch() else runSwap()
+                                    else if (batchQueue.size > 1) runBatch() else startDurableVideoJob()
                                 },
                                 batch = batchQueue,
                                 batchAutoSave = opts.batchAutoSave,
@@ -2170,13 +2218,26 @@ class MainActivity : ComponentActivity() {
                                     else removeFromBatch(i)
                                 },
                                 onCancel = {
-                                    cancelRequested = true
-                                    BatchStatus.cancel()
-                                    status = getString(R.string.status_cancelling)
+                                    val id = activeVideoJobId
+                                    val active = VideoJobRuntime.job
+                                    if (id != null && active?.id == id && active.state.keepsRunControls) {
+                                        cancelVideoJob()
+                                    } else {
+                                        cancelRequested = true
+                                        BatchStatus.cancel()
+                                        status = getString(R.string.status_cancelling)
+                                    }
                                 },
                                 batchPaused = BatchStatus.paused,
                                 onPauseBatch = { BatchStatus.pause() },
                                 onResumeBatch = { BatchStatus.resume() },
+                                videoJobActive = activeVideoJobId != null &&
+                                    VideoJobRuntime.job?.id == activeVideoJobId &&
+                                    VideoJobRuntime.job?.state?.keepsRunControls == true,
+                                videoJobPaused = videoJobPaused,
+                                videoJobRecoverable = videoJobRecoverable,
+                                onPauseVideoJob = ::pauseVideoJob,
+                                onResumeVideoJob = ::resumeVideoJob,
                                 modelsMissing = modelsMissing,
                                 modelsMissingNote = refusedTierNote(),
                                 onDownload = { onDownloadTapped() },
@@ -2515,6 +2576,15 @@ class MainActivity : ComponentActivity() {
         if (intent.getStringExtra("api") == "start") {
             intent.removeExtra("api")
             toggleApi(on = true, lan = false, remember = false)
+        }
+        intent.getStringExtra(VideoJobService.EXTRA_JOB_ID)?.let { id ->
+            lifecycleScope.launch {
+                val record = withContext(Dispatchers.IO) {
+                    runCatching { VideoJobStore.forJob(applicationContext, id).load() }.getOrNull()
+                }
+                if (record != null) restoreVideoJobUi(record)
+            }
+            intent.removeExtra(VideoJobService.EXTRA_JOB_ID)
         }
         intent.getStringExtra("backend")?.let {
             val value = if (it == "auto") "" else it
@@ -3585,6 +3655,10 @@ class MainActivity : ComponentActivity() {
         preserveNativeState: Boolean = false,
         preserveLipSelection: Boolean = false,
     ) {
+        activeVideoJobId = null
+        videoJobPaused = false
+        videoJobRecoverable = false
+        VideoJobRuntime.clearPreview()
         targetInputUri = uri
         if (!preserveNativeState) {
             runCatching { File(cacheDir, "target_restore.mp4").delete() }
@@ -4100,6 +4174,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun clearTarget() {
+        activeVideoJobId = null
+        videoJobPaused = false
+        videoJobRecoverable = false
+        VideoJobRuntime.clearPreview()
         resetSwapPersonState()
         dropLipReferenceFace()
         lipPickMode = false
@@ -4952,6 +5030,279 @@ class MainActivity : ComponentActivity() {
                 }
             }
             busy = false
+        }
+    }
+
+    private fun restoreVideoJobUi(record: VideoJobRecord) {
+        if (activeVideoJobId != record.id) VideoJobRuntime.clearPreview()
+        VideoJobRuntime.publish(record)
+        VideoJobRuntime.attach(record.id)
+        activeVideoJobId = record.id
+        opts = record.options
+        val input = File(record.inputPath)
+        if (input.isFile) {
+            targetFile = input
+            targetInputUri = Uri.fromFile(input)
+            targetName = record.inputName
+            targetImage = null
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(input.absolutePath)
+                durationMs = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                val storedW = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                val storedH = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                val rotation = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                targetW = if (rotation == 90 || rotation == 270) storedH else storedW
+                targetH = if (rotation == 90 || rotation == 270) storedW else storedH
+                val capturedFps = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toFloatOrNull()
+                val frameCount = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toIntOrNull()
+                inputFps = when {
+                    capturedFps != null && capturedFps > 1f -> capturedFps.toInt()
+                    frameCount != null && durationMs > 0L ->
+                        (frameCount * 1000.0 / durationMs).toInt()
+                    else -> 30
+                }.coerceIn(1, 120)
+                if (targetW > 0 && targetH > 0)
+                    targetAspect = targetW.toFloat() / targetH.toFloat()
+            } finally {
+                retriever.release()
+            }
+            trimStartMs = record.trimStartUs / 1000f
+            trimEndMs = if (record.trimEndUs == Long.MAX_VALUE) durationMs.toFloat()
+                else record.trimEndUs / 1000f
+            targetVersion++
+            outputFile = if (record.state == VideoJobState.COMPLETED &&
+                File(record.outputPath).isFile) File(record.outputPath) else null
+            outputPartial = false
+            videoJobPreviewAtMs = trimStartMs
+            runCatching {
+                previews.openTarget(input.absolutePath, inputFps)
+                originalFrame = previews.frameAt(trimStartMs)
+            }
+        }
+        progress = record.progress
+        framesDone = record.framesDone
+        framesTotal = record.framesTotal
+        elapsedS = record.elapsedMs / 1000.0
+        VideoJobRuntime.preview?.let { pair ->
+            originalFrame = pair.original
+            swappedFrame = pair.swapped
+            preview = pair.swapped
+            videoJobPreviewAtMs = pair.ptsUs / 1000f
+        }
+        syncVideoJobProgress(record)
+    }
+
+    private fun syncVideoJobProgress(record: VideoJobRecord) {
+        if (activeVideoJobId != null && activeVideoJobId != record.id) return
+        activeVideoJobId = record.id
+        VideoJobRuntime.publish(record)
+        videoJobRecoverable = record.state == VideoJobState.PAUSED ||
+            record.state == VideoJobState.RECOVERABLE
+        videoJobPaused = videoJobRecoverable
+        preparing = record.state == VideoJobState.QUEUED || record.state == VideoJobState.PREPARING
+        busy = record.state.keepsRunControls &&
+            record.state != VideoJobState.PAUSED && record.state != VideoJobState.RECOVERABLE
+        progress = record.progress
+        framesDone = record.framesDone
+        framesTotal = record.framesTotal
+        elapsedS = record.elapsedMs / 1000.0
+        when (record.state) {
+            VideoJobState.QUEUED, VideoJobState.PREPARING ->
+                status = "Preparing background video conversion…"
+            VideoJobState.RUNNING, VideoJobState.RESUMING ->
+                status = "Video conversion running in the background"
+            VideoJobState.PAUSE_REQUESTED ->
+                status = "Finishing the current segment before pausing"
+            VideoJobState.PAUSED ->
+                status = "Paused at a safe segment checkpoint"
+            VideoJobState.CANCEL_REQUESTED ->
+                status = "Cancelling after the current frame…"
+            VideoJobState.FINALIZING ->
+                status = "Combining and validating video segments"
+            VideoJobState.RECOVERABLE ->
+                status = record.lastError ?: "Interrupted safely. Resume from the last checkpoint."
+            VideoJobState.COMPLETED -> {
+                busy = false
+                preparing = false
+                videoJobPaused = false
+                videoJobRecoverable = false
+                val output = File(record.outputPath)
+                if (output.isFile) outputFile = output
+                progress = 1f
+                status = "Video conversion completed"
+            }
+            VideoJobState.FAILED -> {
+                busy = false
+                preparing = false
+                failStatus(record.lastError ?: "Video conversion failed")
+            }
+            VideoJobState.CANCELLED -> {
+                busy = false
+                preparing = false
+                videoJobPaused = false
+                videoJobRecoverable = false
+                status = "Conversion cancelled. Completed segments were kept."
+            }
+        }
+    }
+
+    private fun pauseVideoJob() {
+        val id = activeVideoJobId ?: return
+        VideoJobService.pause(this, id)
+        status = "Pause requested. The current segment will finish first."
+    }
+
+    private fun resumeVideoJob() {
+        val id = activeVideoJobId ?: return
+        invalidatePreview()
+        VideoJobService.resume(this, id)
+        busy = true
+        preparing = true
+        videoJobPaused = false
+        videoJobRecoverable = false
+        status = "Resuming from the last completed segment…"
+    }
+
+    private fun cancelVideoJob() {
+        val id = activeVideoJobId ?: return
+        VideoJobService.cancel(this, id)
+        status = "Cancelling after the current frame…"
+    }
+
+    private fun startDurableVideoJob() {
+        val current = VideoJobRuntime.job
+        if (current != null && current.id == activeVideoJobId &&
+            (current.state == VideoJobState.PAUSED || current.state == VideoJobState.RECOVERABLE)) {
+            resumeVideoJob()
+            return
+        }
+        if (busy || preparing) return
+        val input = targetFile ?: return
+        if (opts.swapsFace && sources.isEmpty()) return
+        if (opts.lipSync && voiceFile == null) return
+
+        val selectedOptions = opts
+        val inputName = targetName ?: input.name
+        val sourceItems = if (selectedOptions.swapsFace) sources.toList() else emptyList()
+        val activeSource = swapSourceIndex
+        val assignments = swapPersonAssignments.mapNotNull { (person, slot) ->
+            swapPersonIdentity[person]?.let { identity ->
+                VideoJobFaceAssignment(person, slot, identity.toList())
+            }
+        }
+        val savedLipIdentities = if (selectedOptions.lipSync)
+            lipIdentities.map { it.toList() } else emptyList()
+        val voice = if (selectedOptions.lipSync) voiceFile else null
+        val savedVoiceName = voiceName
+        val voiceStart = (voiceTrimStartMs * 1000f).toLong()
+        val voiceEnd = if (voiceTrimEndMs >= voiceDurationMs) Long.MAX_VALUE
+            else (voiceTrimEndMs * 1000f).toLong()
+        val startUs = (trimStartMs * 1000f).toLong().coerceAtLeast(0L)
+        val endUs = if (trimEndMs <= 0f || trimEndMs >= durationMs)
+            Long.MAX_VALUE else (trimEndMs * 1000f).toLong()
+
+        invalidatePreview()
+        discardOutput()
+        busy = true
+        preparing = true
+        progress = 0f
+        framesDone = 0
+        framesTotal = 0
+        elapsedS = 0.0
+        log = ""
+        status = "Preparing a resumable video job…"
+
+        lifecycleScope.launch {
+            val created = withContext(Dispatchers.IO) {
+                runCatching {
+                    val id = java.util.UUID.randomUUID().toString()
+                    val directory = VideoJobStore.directory(applicationContext, id)
+                    val inputBytes = input.length().coerceAtLeast(1L)
+                    val knownSourceBytes = sourceItems.sumOf { item ->
+                        item.uri.path?.let(::File)?.takeIf { it.isFile }?.length() ?: 0L
+                    }
+                    val voiceBytes = voice?.length() ?: 0L
+                    val reserveBytes = 64L * 1024L * 1024L
+                    val minimumBytes = runCatching {
+                        Math.addExact(
+                            Math.addExact(Math.multiplyExact(inputBytes, 3L), knownSourceBytes),
+                            Math.addExact(voiceBytes, reserveBytes),
+                        )
+                    }.getOrElse { Long.MAX_VALUE }
+                    require(directory.usableSpace >= minimumBytes) {
+                        "Not enough internal storage for a resumable render. Need about " +
+                            "${minimumBytes / (1024 * 1024)} MiB free."
+                    }
+                    val persistentInput = File(directory, "input.mp4")
+                    input.copyTo(persistentInput, overwrite = true)
+                    val persistentSources = sourceItems.mapIndexed { index, item ->
+                        val copy = File(directory, "source-" + index + ".img")
+                        val sourceFile = item.uri.path?.let(::File)
+                        if (sourceFile != null && sourceFile.isFile) {
+                            sourceFile.copyTo(copy, overwrite = true)
+                        } else {
+                            val stream = applicationContext.contentResolver.openInputStream(item.uri)
+                                ?: error("Source face ${index + 1} is no longer available")
+                            stream.use { source ->
+                                copy.outputStream().use { destination -> source.copyTo(destination) }
+                            }
+                        }
+                        require(copy.isFile && copy.length() > 0L) {
+                            "Source face ${index + 1} could not be saved for background work"
+                        }
+                        copy.absolutePath
+                    }
+                    val persistentVoice = voice?.let { source ->
+                        require(source.isFile) { "Driving voice file is no longer available" }
+                        val copy = File(directory, "voice.audio")
+                        source.copyTo(copy, overwrite = true)
+                        copy.absolutePath
+                    }
+                    // Segment and final MP4 files stay on the same private filesystem so
+                    // the finalized assembly can be committed with an atomic rename.
+                    val output = File(directory, "final.mp4")
+                    val now = System.currentTimeMillis()
+                    VideoJobRecord(
+                        id = id,
+                        inputPath = persistentInput.absolutePath,
+                        inputName = inputName,
+                        outputPath = output.absolutePath,
+                        trimStartUs = startUs,
+                        trimEndUs = endUs,
+                        segmentDurationUs = VideoJobStore.DEFAULT_SEGMENT_US,
+                        options = selectedOptions,
+                        sourcePaths = persistentSources,
+                        activeSourceIndex = activeSource,
+                        faceAssignMode = swapAssignMode && selectedOptions.swapsFace,
+                        assignments = if (selectedOptions.swapsFace) assignments else emptyList(),
+                        lipIdentities = savedLipIdentities,
+                        voicePath = persistentVoice,
+                        voiceName = savedVoiceName,
+                        voiceTrimStartUs = voiceStart,
+                        voiceTrimEndUs = voiceEnd,
+                        state = VideoJobState.QUEUED,
+                        createdAtMs = now,
+                        updatedAtMs = now,
+                    ).also { VideoJobStore.forJob(applicationContext, id).save(it) }
+                }
+            }
+            created.onSuccess { record ->
+                restoreVideoJobUi(record)
+                VideoJobService.start(this@MainActivity, record.id)
+            }.onFailure { failure ->
+                busy = false
+                preparing = false
+                failStatus("Could not prepare background job: " +
+                    (failure.message ?: failure.javaClass.simpleName))
+                appendLog(failure.stackTraceToString().take(1200))
+            }
         }
     }
 

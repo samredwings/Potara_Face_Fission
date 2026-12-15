@@ -330,6 +330,11 @@ fun SwapScreen(
     batchPaused: Boolean = false,
     onPauseBatch: () -> Unit = {},
     onResumeBatch: () -> Unit = {},
+    videoJobActive: Boolean = false,
+    videoJobPaused: Boolean = false,
+    videoJobRecoverable: Boolean = false,
+    onPauseVideoJob: () -> Unit = {},
+    onResumeVideoJob: () -> Unit = {},
     modelsMissing: Boolean,
     /** Why the models are missing when it is not simply "never downloaded". */
     modelsMissingNote: String? = null,
@@ -1212,28 +1217,40 @@ fun SwapScreen(
         // button would offer to compute something the user is already looking at, and the
         // Save button below is the only thing left to do.
         if (!imageTarget || photoMakesVideo) Button(
-            onClick = if (run.busy) onCancel else onSwap,
-            enabled = run.busy || (idle && sourceReady && hasTarget && !modelsMissing &&
-                                    (!opts.lipSync || hasVoice) &&
-                                    (!(opts.faceAnimate && imageTarget) || hasDriver)),
+            onClick = if (run.busy) onCancel
+                      else if (videoJobRecoverable) onResumeVideoJob else onSwap,
+            enabled = run.busy || videoJobRecoverable ||
+                (idle && sourceReady && hasTarget && !modelsMissing &&
+                    (!opts.lipSync || hasVoice) &&
+                    (!(opts.faceAnimate && imageTarget) || hasDriver)),
             modifier = Modifier.fillMaxWidth().height(52.dp)
                 .reportOnScreen { actionOnScreen = it },
             // 14.dp everywhere: the stadium default made the two primary buttons the only
             // fully-round things on a screen of 14.dp panes and cards.
             shape = RoundedCornerShape(14.dp),
-        ) { Text(stringResource(
-                    if (run.busy) R.string.swap_cancel
-                    else if (batch.size > 1 && !photoMakesVideo) R.string.swap_action_batch
-                    else if (opts.swapsFace) R.string.swap_action
-                    else R.string.swap_action_run,
-                    batch.size),
-                 fontSize = 16.sp) }
+        ) { Text(
+            if (videoJobRecoverable) stringResource(R.string.notif_resume)
+            else stringResource(
+                if (run.busy) R.string.swap_cancel
+                else if (batch.size > 1 && !photoMakesVideo) R.string.swap_action_batch
+                else if (opts.swapsFace) R.string.swap_action
+                else R.string.swap_action_run,
+                batch.size),
+            fontSize = 16.sp,
+        ) }
         if (run.busy && batch.size > 1) OutlinedButton(
             onClick = if (batchPaused) onResumeBatch else onPauseBatch,
             modifier = Modifier.fillMaxWidth().height(44.dp),
             shape = RoundedCornerShape(14.dp),
         ) {
             Text(stringResource(if (batchPaused) R.string.notif_resume else R.string.notif_pause))
+        }
+        if (videoJobActive && run.busy) OutlinedButton(
+            onClick = if (videoJobPaused) onResumeVideoJob else onPauseVideoJob,
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Text(stringResource(if (videoJobPaused) R.string.notif_resume else R.string.notif_pause))
         }
         if (photoMakesVideo && idle) Text(
             stringResource(R.string.swap_photo_video_hint),
@@ -1678,21 +1695,26 @@ fun SwapScreen(
             shadowElevation = 8.dp,
         ) {
             Button(
-                onClick = if (run.busy) onCancel else onSwap,
-                enabled = run.busy || (idle && sourceReady && hasTarget && !modelsMissing &&
-                                        (!opts.lipSync || hasVoice) &&
-                                        (!(opts.faceAnimate && imageTarget) || hasDriver)),
+                onClick = if (run.busy) onCancel
+                          else if (videoJobRecoverable) onResumeVideoJob else onSwap,
+                enabled = run.busy || videoJobRecoverable ||
+                    (idle && sourceReady && hasTarget && !modelsMissing &&
+                        (!opts.lipSync || hasVoice) &&
+                        (!(opts.faceAnimate && imageTarget) || hasDriver)),
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-            ) { Text(stringResource(
-                        if (run.busy) R.string.swap_cancel
-                        else if (batch.size > 1 && !photoMakesVideo) R.string.swap_action_batch
-                        else if (opts.swapsFace) R.string.swap_action
-                        else R.string.swap_action_run,
-                        batch.size),
-                     fontSize = 16.sp) }
+            ) { Text(
+                if (videoJobRecoverable) stringResource(R.string.notif_resume)
+                else stringResource(
+                    if (run.busy) R.string.swap_cancel
+                    else if (batch.size > 1 && !photoMakesVideo) R.string.swap_action_batch
+                    else if (opts.swapsFace) R.string.swap_action
+                    else R.string.swap_action_run,
+                    batch.size),
+                fontSize = 16.sp,
+            ) }
         }
     }
 

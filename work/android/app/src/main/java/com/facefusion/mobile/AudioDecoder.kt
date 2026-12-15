@@ -73,7 +73,8 @@ object AudioDecoder {
      * with no sound simply cannot be lip synced, and the caller says so rather than
      * failing. Throws only on a decoder that cannot be configured.
      */
-    fun decode(path: String, trimStartUs: Long = 0L, trimEndUs: Long = Long.MAX_VALUE): Pcm? {
+    fun decode(path: String, trimStartUs: Long = 0L, trimEndUs: Long = Long.MAX_VALUE,
+               trimEndExclusive: Boolean = false): Pcm? {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(path)
@@ -127,7 +128,9 @@ object AudioDecoder {
                         val buf = codec.getInputBuffer(inIndex)!!
                         val n = extractor.readSampleData(buf, 0)
                         val pts = extractor.sampleTime
-                        if (n < 0 || (pts > trimEndUs && trimEndUs != Long.MAX_VALUE)) {
+                        val beyondEnd = if (trimEndExclusive && trimEndUs != Long.MAX_VALUE)
+                            pts >= trimEndUs else pts > trimEndUs
+                        if (n < 0 || (beyondEnd && trimEndUs != Long.MAX_VALUE)) {
                             codec.queueInputBuffer(inIndex, 0, 0, 0,
                                 MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             sawInputEnd = true
@@ -152,7 +155,11 @@ object AudioDecoder {
                         }
                     }
                     outIndex >= 0 -> {
-                        if (info.size > 0 && info.presentationTimeUs >= trimStartUs) {
+                        val outputPts = info.presentationTimeUs
+                        val beforeEnd = if (trimEndExclusive) outputPts < trimEndUs
+                            else outputPts <= trimEndUs
+                        if (info.size > 0 && outputPts >= trimStartUs &&
+                            (trimEndUs == Long.MAX_VALUE || beforeEnd)) {
                             val samples = AudioDecodeBudget.sampleCount(info.size, pcmEncoding)
                             AudioDecodeBudget.requireWithin(totalShorts, samples,
                                 info.presentationTimeUs, trimStartUs)

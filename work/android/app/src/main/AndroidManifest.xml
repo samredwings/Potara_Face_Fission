@@ -12,6 +12,8 @@
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Android 15 media-processing jobs have a dedicated service type and time allowance. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
         <!-- Live tab (dev builds only). Not `required`: the app is a file-in/file-out
@@ -116,6 +118,12 @@
             android:name=".BatchService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- Video Swap work is addressed by durable job ID; no Activity closure owns the worker. -->
+        <service
+            android:name=".VideoJobService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProcessing|dataSync" />
 
         <!--
             exported=false controls only Android component intents, not socket access.
