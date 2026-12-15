@@ -3594,7 +3594,11 @@ class MainActivity : ComponentActivity() {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     // MediaExtractor needs a real path; SAF only gives a stream.
-                    val f = File(cacheDir, "target.mp4")
+                    // A recreated Activity must not overwrite target.mp4 while the
+                    // service's MediaExtractor is reading it. Its display-only copy gets
+                    // a separate path and becomes the new Activity's targetFile.
+                    val f = File(cacheDir,
+                        if (preserveNativeState) "target_restore.mp4" else "target.mp4")
                     contentResolver.openInputStream(uri).use { i ->
                         f.outputStream().use { o -> i!!.copyTo(o) }
                     }
@@ -3657,7 +3661,8 @@ class MainActivity : ComponentActivity() {
                 // new clip applies a decision nobody made about it. Reset, not remembered.
                 val defaultOutputEdge = defaultVideoOutputMaxShortEdge(
                     minOf(l.width, l.height), ModelPaths.backend(this@MainActivity) == ModelPaths.NCNN_TIER)
-                if (opts.outputFps != 0 || opts.outputMaxShortEdge != defaultOutputEdge)
+                if (!preserveNativeState &&
+                    (opts.outputFps != 0 || opts.outputMaxShortEdge != defaultOutputEdge))
                     applyOpts(opts.copy(outputFps = 0,
                                         outputMaxShortEdge = defaultOutputEdge))
                 trimStartMs = 0f; trimEndMs = l.durationMs.toFloat()

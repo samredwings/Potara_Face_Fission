@@ -77,6 +77,7 @@ class BatchJobPersistenceTests(unittest.TestCase):
         restore = self.main[start:end]
         self.assertIn("loadTarget(target, preserveNativeState = BatchStatus.running)", restore)
         self.assertIn("if (!preserveNativeState)", self.main)
+        self.assertIn("target_restore.mp4", self.main)
         self.assertIn("batchPreviewDeferred", self.main)
 
 
