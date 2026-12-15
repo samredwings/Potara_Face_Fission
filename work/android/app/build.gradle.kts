@@ -526,8 +526,11 @@ android {
         //        run progress, native stage timings and bounded process-memory diagnostics.
         // 123 = 0.9.45: fix SAF model export parent-document URI, partial-copy cleanup,
         //        and detailed shared-storage backup reporting.
-        versionCode = 123
-        versionName = "0.9.45$variantTag"    // "-dev" marks the explicit developer identity
+        // 124 = 0.9.46: unique identity for the next Agent 3 integration install/test cycle.
+        // Bump both fields for every new APK that leaves CI; never reuse either value
+        // for changed code, so installed builds and bug reports remain unambiguous.
+        versionCode = 124
+        versionName = "0.9.46$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
