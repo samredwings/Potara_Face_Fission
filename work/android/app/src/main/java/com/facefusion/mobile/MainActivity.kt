@@ -1019,6 +1019,7 @@ class MainActivity : ComponentActivity() {
                 // No reload: the assignment is already on the warm pipeline, and this only
                 // needs the swapped pane redrawn through it.
                 previewOptionsChanged(reloads = false)
+                persistBatchJob()
             } finally {
                 PipeGuard.release()
             }
@@ -1051,6 +1052,7 @@ class MainActivity : ComponentActivity() {
             swapPersonThumbs = emptyList()
             previewOptionsChanged(reloads = false)
         }
+        persistBatchJob()
     }
 
     private fun clearSwapAssignments() {
@@ -1065,6 +1067,7 @@ class MainActivity : ComponentActivity() {
         faceDetectNonce++
         status = getString(R.string.swap_assign_cleared)
         previewOptionsChanged(reloads = false)
+        persistBatchJob()
     }
 
     /**
