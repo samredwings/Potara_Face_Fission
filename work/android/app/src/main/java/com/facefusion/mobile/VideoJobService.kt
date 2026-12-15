@@ -440,7 +440,7 @@ class VideoJobService : Service() {
             else ContextCompat.startForegroundService(context, intent)
         }
 
-        fun recoverInterrupted(context: Context): VideoJobRecord? {
+        internal fun recoverInterrupted(context: Context): VideoJobRecord? {
             val root = File(context.filesDir, "video-jobs")
             val manifests = root.listFiles()?.map { File(it, "job.json") }?.filter { it.isFile }
                 ?: return null

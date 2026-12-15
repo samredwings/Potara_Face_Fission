@@ -1719,13 +1719,17 @@ class MainActivity : ComponentActivity() {
 
         restoreBatchJob()
         val launchedJobId = intent?.getStringExtra(VideoJobService.EXTRA_JOB_ID)
-        val launchedJob = launchedJobId?.let { id ->
-            runCatching { VideoJobStore.forJob(this, id).load() }.getOrNull()
-        }
-        (launchedJob ?: VideoJobService.recoverInterrupted(this))?.let(::restoreVideoJobUi)
         if (launchedJobId != null) {
             intent?.removeExtra(VideoJobService.EXTRA_JOB_ID)
             intent?.let(::setIntent)
+        }
+        lifecycleScope.launch {
+            val restored = withContext(Dispatchers.IO) {
+                launchedJobId?.let { id ->
+                    runCatching { VideoJobStore.forJob(applicationContext, id).load() }.getOrNull()
+                } ?: VideoJobService.recoverInterrupted(applicationContext)
+            }
+            restored?.let(::restoreVideoJobUi)
         }
         sweepOrphanedOutputs()
         probeDevice()
@@ -5033,7 +5037,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun restoreVideoJobUi(record: VideoJobRecord) {
+    private suspend fun restoreVideoJobUi(record: VideoJobRecord) {
         if (activeVideoJobId != record.id) VideoJobRuntime.clearPreview()
         VideoJobRuntime.publish(record)
         VideoJobRuntime.attach(record.id)
