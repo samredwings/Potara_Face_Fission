@@ -1,3 +1,33 @@
+## 2026-12-15 — current main status and requested feature reconciliation
+
+**Baseline:** `main` at `b144918feea6d15412f7c1cedae77f5bae7d1c4a`. Android CI, CPU ARM64 APK and Vulkan ARM64 APK workflows succeeded for this commit. See the [Android CI run](https://github.com/samredwings/Potara_Face_Fission/actions/runs/49536409641), [CPU ARM64 APK run](https://github.com/samredwings/Potara_Face_Fission/actions/runs/49536409532) and [Vulkan ARM64 APK run](https://github.com/samredwings/Potara_Face_Fission/actions/runs/49536409517). The test strategy records 154 Python regressions and 68 Kotlin/Robolectric tests; physical target-device acceptance remains separate.
+
+### Already implemented or present in part
+
+- **Multi-face tracking:** current `ffpipe.cpp` uses `needsFreshDetection` to force fresh detection for all-face, reference, assignment and explicit lip-reference workflows. The current source regression is in `work/android/tests/test_track_embedding_cache.py`. The two December 15 attached patches are not pending patches: the broad patch's substantive behavior is present, and the narrow `allowSingleFaceTrack` variant is superseded by the current `needsFreshDetection` implementation.
+- **Image and video pipelines:** still-image processing, video decode/swap/encode, trim, progress reporting, and save/export paths already exist. The implementation plan is about making video lifecycle/recovery reliable, not creating the face-swap pipeline again.
+- **Live:** the Live camera screen/path is present and enabled in the stable package (`showLive = true`). Physical-device Live validation is still required.
+- **Batch service:** `BatchService` owns the batch coroutine in its service scope. It supplies an ongoing notification with progress and Pause/Resume/Cancel actions. `VideoSwapper` supports frame-boundary cancellation/pause callbacks.
+- **Batch persistence:** `BatchJobStore` writes an atomic manifest with queued item URIs, item state, progress, output metadata and source/voice/lip/assignment settings. Completed clips can be preserved when a queue is recovered.
+- **Preview UI:** the draggable before/after comparison slider, seek and trim controls already exist. The preview frame-delivery bug is still open: during conversion, `VideoSwapper.onFrame` receives the post-native buffer, while the original preview is not updated from a matching pre-native frame.
+- **Saved faces:** saved-face state and a picker/popup already exist. They should be migrated/reused by the unified Library, not replaced.
+- **Feature availability:** some model/backend-dependent optional controls already avoid exposing a download when no model file is published for that backend. This needs a complete and consistent audit for the three-workflow scope.
+
+### Confirmed gaps from current source
+
+- **Single-video background conversion:** `MainActivity` still launches the single-video worker from `lifecycleScope`; `onStop` requests cancellation. Minimizing/leaving the Activity therefore does not meet the requested auto-background behavior.
+- **Service ownership:** batch service work is transferred through an in-memory closure that bridges into Activity callbacks. It is not yet a durable job-ID worker that can reconstruct itself after process death.
+- **Notifications:** the batch service removes its ongoing notification on exit but does not issue distinct completion/failure notifications. Single-video conversion does not yet use the same foreground notification path.
+- **Segment checkpoints:** current persisted frame progress is diagnostic progress, not a finalized output checkpoint. The interrupted current clip restarts from the beginning. Independently finalized, validated video segments and timestamp-aware remux are still required.
+- **Pause/resume coverage:** batch has pause/resume; single-video does not yet share that job control.
+- **Library/About:** no unified Images/Videos/Faces/Jobs Library destination exists. The Settings/About Support section still contains Buy Me a Coffee and other-project promotion.
+- **Launcher icon:** manifest still declares fixed `ic_launcher` and `ic_launcher_round` resources on the application/MainActivity path. No selectable `activity-alias` launcher entries exist.
+- **Feature scope:** the requested stable product scope is Image Swap, Video Swap and Live. Unsupported optional processors/experimental controls should be hidden or disabled with accurate backend/model prerequisites; Settings and the Library remain support surfaces.
+
+### Next implementation order
+
+Follow [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md): (1) durable service-owned single/batch job runner and Android media-processing foreground-service contract; (2) common Pause/Resume/Cancel plus terminal notifications; (3) finalized segment checkpoints and relaunch recovery; (4) synchronized original/result frame-pair callbacks; (5) Library and About cleanup; (6) selectable launcher aliases; (7) availability gating; (8) physical-device acceptance. Do not reapply the superseded multi-face patches.
+
 ## 2026-12-12 — audit remediation status
 
 The December 12 source audit findings have now been addressed in the current worktree: native I420/plane/JNI dimensions and model-output bounds; exception-safe VideoSwapper media ownership; PCM memory/duration budget; bounded API request workers/header deadline; Android 15 dataSync timeout cancellation; APK-pinned model-manifest digest; hosted BFS mode/payload/image parity; and release R8/native-symbol settings. The official BFS integration now exposes Turbo and Base, all supported resolution/steps/LoRA/seed/prompt controls and records the actual seed returned by the Space. The ordinary video, live recorder and photo-video encoder paths all enforce even 4:2:0 dimensions.

@@ -5,7 +5,7 @@
 **Upstream reference:** https://github.com/AbrahamPaulJ/facefusion-mobile  
 **Additional source snapshot:** Dropbox `/faceswap`  
 **Platform:** Android | **Stack:** Kotlin, JNI, C++, Gradle, Android NDK  
-**Status (2026-12-02):** Source import and classifier call-site cleanup are complete. The ncnn CPU-only Android arm64 path builds without the proprietary QNN SDK. All 41 Python regression checks, the Gradle test lifecycle, and Debug/Release Kotlin compilation pass. Hosted BFS validates its live Gradio contract before creating temporary upload copies or transmitting either photo. Model downloads now validate exact HTTP byte ranges, response lengths, and per-file write bounds while preserving resumable partial files. The 41 MB CPU-only debug APK builds, installs, and launches on an Android 15 Pixel 9 emulator. Native model inference, the realme C71 6 GB target, image/video/live/batch workflows, and offline BFS remain unverified/open. The full QNN build still requires the proprietary QAIRT/QNN SDK.
+**Status (2026-12-15):** Source recovery and classifier-dependency removal are complete. Current main includes the multi-face tracking guard, still-image and video processing paths, Live camera path, a batch foreground service with pause/resume/cancel, an atomic batch manifest, synchronized before/after preview UI, saved-face management, and CPU optimization controls. The latest main commit is `b144918feea6d15412f7c1cedae77f5bae7d1c4a`; Android CI and CPU ARM64/Vulkan ARM64 APK workflows passed for this commit. Batch processing is only partially background-resilient: single-video conversion remains Activity-owned, interrupted clips restart from the beginning, and batch notifications lack terminal success/failure alerts. The original/result preview does not yet advance both frames together during conversion. A unified Library, About cleanup and selectable launcher aliases remain open. Physical-device acceptance and QNN/HTP inference are not established by CI.
 
 ## 1. Project objective
 
@@ -126,13 +126,19 @@ Do not merely lower a threshold. Do not delete files blindly before tracing refe
 
 ## 6. Phased roadmap
 
-### Current verified phase status
-- **Phase 0, source recovery:** complete in the current source tree.
-- **Phase 1, baseline build:** verified the explicit CPU-only path on a Linux host with JDK 17, Android SDK, NDK 27.2.12479018, Gradle 8.13, and locally staged static ncnn. `./gradlew :app:assembleDebug -PcpuOnly=true --no-daemon` succeeds; Debug/Release Kotlin compilation and the Gradle test lifecycle succeed. The resulting arm64 APK installs and launches on an Android 15 Pixel 9 emulator and loads `libffnative.so`. The QNN-enabled build remains blocked without proprietary QAIRT/QNN headers; no claim is made that the QNN configuration builds. Exact commands and results are in `BUILD_INSTRUCTIONS.md`.
-- **Phase 2, classifier removal:** native/model/download removal is applied; no active `ContentGate` processing calls remain in `MainActivity` or `ApiServer`, and `PreviewEngine` no longer accepts a classifier callback. Source regression tests and Kotlin Debug/Release compilation pass; the CPU-only native library and APK build. Real-device face inference is still unverified, so the full functional acceptance criteria are not yet closed.
-- **Phase 3, model management:** download lifecycle hardening is committed: manifest connection/read timeouts, early-cancel preservation, atomic replacement after checksum verification, single-flight service starts, and bounded manifest validation (4 MiB cap, positive sizes, SHA-256 format, safe paths, unique local names). Integration and target-device download/model-load validation remain open.
+### Current verified phase status (updated 2026-12-15)
 
-
+- **Phase 0, source recovery:** complete. The complete Android project is under `work/android/`; source provenance and inventory are documented.
+- **Phase 1, build/CI baseline:** Android CI and both CPU ARM64 and Vulkan ARM64 APK workflows passed for `b144918feea6d15412f7c1cedae77f5bae7d1c4a`. The recorded test strategy reports 154 Python regressions, 68 Kotlin/Robolectric tests, lint with 0 errors, Release Kotlin compilation/resource shrinking, ARM64 native compile-only coverage and native buffer-boundary tests. CI success does not establish physical-device output quality.
+- **Phase 2, classifier removal:** complete in the active processing path. Compatibility shims may remain for API/JNI stability; no classifier model is a required core-processing dependency.
+- **Phase 3, model management:** implementation is substantially present, including resumable downloads, manifest validation, checksum verification, model inventory and backend-aware availability. Physical target-device download/load validation remains open.
+- **Phase 4, Image Swap:** still-image selection, preview, processing and save paths exist; emulator inference smoke is recorded in `docs/TESTING_STRATEGY.md`. Physical ARM64 acceptance remains open.
+- **Phase 5, Video Swap:** decoder/native/encoder path exists, including frame progress and cooperative cancellation. Single-video conversion is still launched from `MainActivity.lifecycleScope` and is cancelled on Activity stop. Durable background execution and segment-level recovery remain open.
+- **Phase 6, Live:** the Live workflow is present and exposed in the stable package. Physical-device camera/lifecycle/thermal acceptance remains open.
+- **Batch groundwork:** `BatchService` owns the batch coroutine and exposes pause/resume/cancel notification actions; `BatchJobStore` persists an atomic job manifest and frame progress. A process-death-interrupted current clip restarts from its beginning; it is not yet a segment-resumable job.
+- **Preview:** the draggable before/after slider and seek/trim preview exist. During conversion, only the processed frame is sent by the current `VideoSwapper.onFrame` callback, so the original pane does not advance in lockstep.
+- **Library/About/icon:** saved-face picking and media save/export paths exist, but there is no unified Library destination; About still contains coffee/other-project promotion; the manifest still has one static launcher icon and no selectable launcher aliases.
+- **Next execution source of truth:** `docs/IMPLEMENTATION_PLAN.md`. It records the status above and the remaining implementation/acceptance sequence.
 ### Phase 0: Source recovery
 - [x] Import the complete Android project under `work/android/`.
 - [x] Record the pinned upstream commit SHA in `docs/UPSTREAM_SOURCE.md`.

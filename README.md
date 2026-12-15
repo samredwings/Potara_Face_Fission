@@ -12,14 +12,9 @@ Potara Face Fission is an Android on-device face-swapping application based on
   of the core face-processing pipeline. See
   [content-classification removal](docs/CONTENT_GATE_REMOVAL.md).
 - Kotlin/JNI compatibility seams remain so existing app paths keep their interfaces.
-- As of 2026-12-12, **153 Python regressions**, **67 Kotlin/Robolectric tests**, Android
-  lint (0 errors), Release Kotlin compilation, R8/resource shrinking, an Android ARM64
-  JNI/pipeline compile-only build, and native buffer-boundary tests pass. The latest BFS
-  mode/schema contract and local model-manifest SHA pin were rechecked. **realme C71
-  validation, physical-device memory/thermal and face-output quality measurements, and
-  QNN/HTP inference remain pending**. This workspace does not contain the ignored staged
-  NCNN Android archive or proprietary QAIRT/QNN SDK, so no new complete APK build is
-  claimed for this audit pass.
+- As of 2026-12-15, the current main commit is `b144918feea6d15412f7c1cedae77f5bae7d1c4a`. Android CI and CPU ARM64/Vulkan ARM64 APK workflows passed for that commit. The recorded test strategy reports **154 Python regressions**, **68 Kotlin/Robolectric tests**, lint with 0 errors, Release Kotlin compile/resource shrinking, an ARM64 native compile-only job and native buffer-boundary tests. See [testing strategy](docs/TESTING_STRATEGY.md) and [upgrade progress](docs/UPGRADE_PROGRESS.md).
+- Core Image Swap, Video Swap and Live code paths exist. Batch processing has a service, pause/resume/cancel controls and durable job-manifest groundwork, but single-video conversion is not yet background-owned and interrupted clips restart from the beginning. The original/result slider UI exists, but its two frames are not yet synchronized during conversion.
+- The unified Library, removal of promotional About content, selectable launcher icons and final disabled-feature gating remain in the implementation plan. Physical-device inference, video/background/recovery acceptance, memory/thermal measurements and QNN/HTP validation must not be inferred from CI builds. See [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## Build
 
@@ -63,6 +58,7 @@ individual weights. There is no single blanket model licence; see the detailed
 ## Project documentation
 
 - [Development roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [Implementation plan and current feature status](docs/IMPLEMENTATION_PLAN.md)
 - [Source inventory and Dropbox comparison](docs/SOURCE_INVENTORY.md)
 - [Content-classification removal](docs/CONTENT_GATE_REMOVAL.md)
 - [Build instructions](docs/BUILD_INSTRUCTIONS.md)
