@@ -367,6 +367,9 @@
     <!-- %1$d file index, %2$d file count -->
     <string name="notif_file_of">File %1$d of %2$d</string>
     <string name="notif_cancel">Cancel</string>
+    <string name="notif_pause">Pause</string>
+    <string name="notif_resume">Resume</string>
+    <string name="status_batch_paused">Batch paused at the current frame. Resume to continue.</string>
     <string name="notif_ready_text">The face models are on this device.</string>
 
     <!-- ==================================================== bug report -->

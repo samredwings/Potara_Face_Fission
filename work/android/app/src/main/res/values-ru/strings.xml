@@ -303,6 +303,9 @@
     <string name="notif_progress">%1$s  (%2$d / %3$d МБ)</string>
     <string name="notif_file_of">Файл %1$d из %2$d</string>
     <string name="notif_cancel">Отмена</string>
+    <string name="notif_pause">Приостановить</string>
+    <string name="notif_resume">Продолжить</string>
+    <string name="status_batch_paused">Пакет приостановлен на текущем кадре. Продолжите, чтобы продолжить обработку.</string>
     <string name="notif_ready_text">Модели лиц загружены на это устройство.</string>
 
     <string name="set_bug_report">Отчёт об ошибке</string>

@@ -1739,6 +1739,31 @@ class MainActivity : ComponentActivity() {
                 // The download runs in a service, on its own thread. Rather than trust a
                 // cross-thread state write to invalidate exactly the right scope, re-read
                 // the disk while it matters; the loop exits as soon as the set is complete.
+                // A service-owned batch outlives Activity recreation. Re-read its atomic
+                // manifest while it runs so a newly created Activity follows row completion,
+                // frame checkpoints, pause/resume and cancellation without owning the worker.
+                LaunchedEffect(Unit) {
+                    var wasRunning = false
+                    while (true) {
+                        val active = BatchStatus.running
+                        if (active || wasRunning) {
+                            val snapshot = withContext(Dispatchers.IO) {
+                                runCatching { batchJobStore().load() }.getOrNull()
+                            }
+                            if (snapshot != null) refreshBatchRows(snapshot)
+                            busy = active
+                            framesDone = BatchStatus.framesDone
+                            framesTotal = BatchStatus.framesTotal
+                            progress = if (framesTotal > 0)
+                                framesDone.toFloat() / framesTotal else 0f
+                            if (BatchStatus.paused)
+                                status = getString(R.string.status_batch_paused)
+                        }
+                        wasRunning = active
+                        delay(500)
+                    }
+                }
+
                 LaunchedEffect(modelsMissing, ModelDownload.running) {
                     while (modelsMissing || ModelDownload.running) {
                         refreshModelsMissing()
@@ -2136,6 +2161,9 @@ class MainActivity : ComponentActivity() {
                                     BatchStatus.cancel()
                                     status = getString(R.string.status_cancelling)
                                 },
+                                batchPaused = BatchStatus.paused,
+                                onPauseBatch = { BatchStatus.pause() },
+                                onResumeBatch = { BatchStatus.resume() },
                                 modelsMissing = modelsMissing,
                                 modelsMissingNote = refusedTierNote(),
                                 onDownload = { onDownloadTapped() },
@@ -5487,6 +5515,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+    /** Reconcile the visible queue with the service-owned worker's latest durable snapshot. */
+    private fun refreshBatchRows(snapshot: BatchJobSnapshot) {
+        val old = batchQueue.associateBy { it.uri.toString() }
+        batchQueue = snapshot.items.map { saved ->
+            val uri = Uri.parse(saved.uri)
+            val output = saved.outputPath?.let { path ->
+                runCatching {
+                    val candidate = File(path).canonicalFile
+                    if (candidate.parentFile == outputDir().canonicalFile && candidate.isFile)
+                        candidate else null
+                }.getOrNull()
+            }
+            BatchItem(
+                uri = uri,
+                name = saved.name,
+                state = runCatching { BatchState.valueOf(saved.state) }
+                    .getOrDefault(BatchState.Waiting),
+                output = output,
+                detail = saved.detail,
+                thumb = old[saved.uri]?.thumb,
+                savedUri = saved.savedUri?.let { runCatching { Uri.parse(it) }.getOrNull() },
+                framesDone = saved.framesDone,
+                framesTotal = saved.framesTotal,
+            )
+        }
+    }
 
     /** The durable manifest for the current one-source/many-targets job. */
     private fun batchJobStore() = BatchJobStore(File(filesDir, "batch-job.json"))

@@ -327,6 +327,9 @@ fun SwapScreen(
     /** Run one still image through the explicitly hosted BFS route. */
     onBfsSwap: (BfsHosted.Options) -> Unit = {},
     onCancel: () -> Unit,
+    batchPaused: Boolean = false,
+    onPauseBatch: () -> Unit = {},
+    onResumeBatch: () -> Unit = {},
     modelsMissing: Boolean,
     /** Why the models are missing when it is not simply "never downloaded". */
     modelsMissingNote: String? = null,
@@ -1225,6 +1228,13 @@ fun SwapScreen(
                     else R.string.swap_action_run,
                     batch.size),
                  fontSize = 16.sp) }
+        if (run.busy && batch.size > 1) OutlinedButton(
+            onClick = if (batchPaused) onResumeBatch else onPauseBatch,
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Text(stringResource(if (batchPaused) R.string.notif_resume else R.string.notif_pause))
+        }
         if (photoMakesVideo && idle) Text(
             stringResource(R.string.swap_photo_video_hint),
             style = MaterialTheme.typography.bodySmall,
