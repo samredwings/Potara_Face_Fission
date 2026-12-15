@@ -187,7 +187,8 @@ class BatchService : Service() {
         val b = Notification.Builder(this, CHANNEL)
             .setContentTitle(getString(R.string.notif_batch_title))
             .setContentText(
-                if (BatchStatus.total > 0)
+                if (BatchStatus.paused) getString(R.string.status_batch_paused)
+                else if (BatchStatus.total > 0)
                     getString(R.string.notif_batch_text, BatchStatus.index,
                               BatchStatus.total, BatchStatus.name)
                 else getString(R.string.notif_batch_title))

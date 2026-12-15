@@ -100,15 +100,17 @@
             android:foregroundServiceType="dataSync" />
 
         <!--
-            The batch run's keep-alive. `dataSync` rather than `mediaProcessing`: the latter
-            arrived in API 34 and carries a system-imposed time budget, and a batch of long
-            clips is exactly the case that would be cut off by it. This service does no work
-            of its own (see BatchService); it only stops the process being reclaimed while
-            the Activity grinds through the queue.
+            Owns the batch worker coroutine and foreground notification. The worker runs
+            outside MainActivity's lifecycle, checks pause/cancel at decoded-frame boundaries,
+            and writes durable clip/frame progress to the batch manifest. A process death
+            still restarts the current clip from its beginning; already finalized clips stay
+            committed and are skipped when the user resumes the queue.
 
-            NB: NO DOUBLE HYPHEN anywhere inside this comment. XML forbids it, and the
-            house style of writing asides that way turned this file into a build failure
-            whose entire message was "Error parsing AndroidManifest.xml".
+            dataSync is retained for the current target SDK/service contract. Android may
+            impose a platform time limit; onTimeout requests cancellation and the worker
+            drains/releases its native pipeline.
+
+            NB: NO DOUBLE HYPHEN anywhere inside this comment. XML forbids it.
         -->
         <service
             android:name=".BatchService"
