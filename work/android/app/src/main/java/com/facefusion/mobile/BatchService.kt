@@ -174,7 +174,9 @@ class BatchService : Service() {
     override fun onDestroy() {
         notificationJob?.cancel()
         serviceScope.cancel()
-        if (workerJob?.isActive != true) BatchStatus.end()
+        // isActive becomes false as soon as cancel() is requested, even while a
+        // blocking codec call is still unwinding. Keep the cancel flag until completion.
+        if (workerJob?.isCompleted != false) BatchStatus.end()
         synchronized(pendingLock) { serviceActive = false }
         super.onDestroy()
     }
