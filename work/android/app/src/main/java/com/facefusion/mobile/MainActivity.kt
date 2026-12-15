@@ -5286,10 +5286,9 @@ class MainActivity : ComponentActivity() {
         }
         persistBatchJob()
 
-        // The foreground service, for the process rather than for the work. See
-        // BatchService: it stops Android reclaiming the app mid-batch and puts a progress
-        // line and a Cancel button in the shade. It does NOT make the batch outlive the
-        // Activity -- the loop below still runs in lifecycleScope.
+        // BatchService owns the worker coroutine and foreground notification. The
+        // processing closure still uses this Activity as a compatibility adapter for its
+        // existing pipeline/UI callbacks, but it is no longer launched in lifecycleScope.
         BatchStatus.begin(batchQueue.size)
         if (android.os.Build.VERSION.SDK_INT >= 33)
             askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -5299,13 +5298,9 @@ class MainActivity : ComponentActivity() {
                 BatchStatus.end()
                 return@start
             }
-            // ⚠ try/finally around EVERYTHING after the acquire, for the same reason
-            // DownloadService wraps its whole run. This coroutine lives in lifecycleScope,
-            // so the Activity going away CANCELS it mid-clip -- and without this the
-            // pipeline is never released and PipeGuard is never handed back, so the preview
-            // and the API are locked out for the life of the process. BatchStatus.running
-            // would also stay true for ever, leaving BatchService's notify thread spinning
-            // behind an ongoing notification that cannot be swiped away.
+            // ⚠ Keep try/finally around EVERYTHING after the acquire. The Service owns
+            // this coroutine now; all exits, including a service timeout, must release the
+            // native pipeline and PipeGuard before the notification can be removed.
             try {
             val t0 = System.currentTimeMillis()
             val setup = withContext(Dispatchers.Default) {
@@ -5419,10 +5414,11 @@ class MainActivity : ComponentActivity() {
                             trimEndUs = Long.MAX_VALUE,
                             onProgress = { d, total ->
                                 val now = System.currentTimeMillis()
+                                framesDone = d
+                                framesTotal = total
+                                BatchStatus.frame(d, total)
                                 if (now - lastProgress >= 100 || d >= total) {
                                     lastProgress = now
-                                    framesDone = d; framesTotal = total
-                                    BatchStatus.frame(d, total)
                                     progress = if (total > 0) d.toFloat() / total else 0f
                                     elapsedS = (now - t0) / 1000.0
                                 }
@@ -5463,9 +5459,20 @@ class MainActivity : ComponentActivity() {
                 batchQueue = batchQueue.mapIndexed { j, it ->
                     if (j != i) it else r.fold(
                         { (f, th) ->
-                            done++
-                            it.copy(state = BatchState.Done, output = f, thumb = th,
-                                    framesDone = framesTotal, framesTotal = framesTotal)
+                            if (cancelRequested || BatchStatus.cancelled) {
+                                it.copy(
+                                    state = BatchState.Skipped,
+                                    output = f,
+                                    thumb = th,
+                                    detail = "Partial output stopped at frame $framesDone/$framesTotal",
+                                    framesDone = framesDone,
+                                    framesTotal = framesTotal,
+                                )
+                            } else {
+                                done++
+                                it.copy(state = BatchState.Done, output = f, thumb = th,
+                                        framesDone = framesTotal, framesTotal = framesTotal)
+                            }
                         },
                         { e ->
                             when {
@@ -5488,7 +5495,21 @@ class MainActivity : ComponentActivity() {
                     // AS IT FINISHES, not at the end. A batch is unattended by nature, and
                     // saving twelve clips only once the last one lands means a cancel or a
                     // crash at clip eleven loses ten that were already finished.
-                    if (opts.batchAutoSave) saveToGallery(f)
+                    if (opts.batchAutoSave && !cancelRequested && !BatchStatus.cancelled) {
+                        val saved = withContext(Dispatchers.IO) {
+                            GallerySaver.save(applicationContext, f)
+                        }
+                        saved.onSuccess { uri ->
+                            batchQueue = batchQueue.map { row ->
+                                if (row.output == f) row.copy(savedUri = uri) else row
+                            }
+                            savedUri = uri
+                            savedPathLabel = "Movies/Potara Face Fission/" + f.name
+                            persistBatchJob()
+                        }.onFailure {
+                            status = getString(R.string.status_save_failed, it.message ?: "")
+                        }
+                    }
                 }
                 // The COPY, not the output. A twelve-clip batch would otherwise leave
                 // twelve full-size videos in the cache behind the twelve it produced.
@@ -5499,7 +5520,7 @@ class MainActivity : ComponentActivity() {
             status = getString(R.string.status_batch_done, done, failed)
             appendLog("batch: %d done, %d failed, %.1f s total"
                 .format(done, failed, (System.currentTimeMillis() - t0) / 1000.0))
-            outputPartial = cancelRequested
+            outputPartial = cancelRequested || BatchStatus.cancelled
             } finally {
                 NativePipe.release()
                 PipeGuard.release()

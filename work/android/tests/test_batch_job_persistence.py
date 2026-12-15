@@ -55,6 +55,21 @@ class BatchJobPersistenceTests(unittest.TestCase):
         self.assertIn("BatchState.Running", restore)
         self.assertIn("BatchState.Waiting", restore)
 
+    def test_batch_work_is_owned_by_service_and_not_activity_scope(self):
+        service = (JAVA / "BatchService.kt").read_text(encoding="utf-8")
+        run_start = self.main.index("private fun runBatch()")
+        run_end = self.main.index("private fun batchThumb(f: File)", run_start)
+        run = self.main[run_start:run_end]
+        self.assertIn("CoroutineScope(SupervisorJob() + Dispatchers.IO)", service)
+        self.assertIn("BatchService.start(this) {", run)
+        self.assertNotIn("lifecycleScope.launch", run)
+
+    def test_frame_progress_is_persisted_and_pause_gate_is_checked_per_frame(self):
+        video = (JAVA / "VideoSwapper.kt").read_text(encoding="utf-8")
+        self.assertIn("framesDone = item.framesDone", self.main)
+        self.assertIn("awaitFrame()", video)
+        self.assertIn("BatchStatus.awaitFrame()", self.main)
+
 
 if __name__ == "__main__":
     unittest.main()
