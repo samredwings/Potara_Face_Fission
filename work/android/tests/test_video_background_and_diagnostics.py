@@ -54,7 +54,7 @@ class VideoBackgroundAndDiagnosticsTests(unittest.TestCase):
         self.assertIn("video encoder did not finish finalizing", video)
         self.assertIn("VideoSegmentAssembler.inspect(finalOutput)", video)
         source = MAIN.read_text(encoding="utf-8")
-        body = source.split("private fun runSwap() {", 1)[1].split("\\n    private fun runPortrait()", 1)[0]
+        body = source.split("private fun runSwap() {", 1)[1].split("\n    private fun runPortrait()", 1)[0]
         self.assertIn("onFinalizing = {", body)
         self.assertIn("R.string.status_finalizing_video", body)
 
