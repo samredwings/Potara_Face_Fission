@@ -55,7 +55,7 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertIn("else 1_000L", self.runner)
         self.assertIn("BugReport.memorySnapshot(applicationContext)", self.service)
 
-    def test_service_handles_media_processing_timeout_and_all_terminal_notifications):
+    def test_service_handles_media_processing_timeout_and_all_terminal_notifications(self):
         self.assertIn("FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING", self.service)
         self.assertIn("override fun onTimeout(startId: Int, fgsType: Int)", self.service)
         self.assertIn("publishPaused(id)", self.service)

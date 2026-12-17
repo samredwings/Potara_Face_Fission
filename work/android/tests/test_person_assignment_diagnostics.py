@@ -28,7 +28,8 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         # preview/API re-init, which can temporarily leave zero source slots registered.
         self.assertIn('PipeGuard.acquire("swap-assign", 4000)', body)
         self.assertIn("PipeGuard.uninterrupted(lastPipeSeq)", body)
-        self.assertIn("previews.invalidate()", body)
+        self.assertIn("previewOptionsChanged()", body)
+        self.assertIn("NativePipe.sourceSlotCount()", body)
         self.assertIn("lastPipeSeq = PipeGuard.sequence", body)
         self.assertIn("PipeGuard.release()", body)
         self.assertIn("} finally {", body)
