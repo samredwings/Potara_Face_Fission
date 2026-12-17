@@ -312,6 +312,7 @@
     <string name="status_loading_models">正在加载模型…</string>
     <string name="status_reading_source">正在读取源人脸…</string>
     <string name="status_swapping">正在换脸…</string>
+    <string name="status_finalizing_video">正在完成视频…</string>
     <string name="status_done">完成 - %1$d KB</string>
     <string name="status_failed">失败：%1$s</string>
     <string name="status_target_ready_video">目标已就绪：%1$d x %2$d，%3$s</string>

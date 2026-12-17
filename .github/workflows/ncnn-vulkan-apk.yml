@@ -92,12 +92,29 @@ jobs:
       - name: Build and test NCNN Vulkan Android debug APK
         working-directory: work/android
         run: |
-          ./gradlew \
-            :app:testDebugUnitTest \
-            :app:lintDebug \
-            :app:assembleDebug \
-            -PncnnOnly=true \
-            --no-daemon
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            LOG_FILE="$RUNNER_TEMP/gradle-vulkan-${GITHUB_RUN_ID}.log"
+            set +e
+            ./gradlew \
+              :app:testDebugUnitTest \
+              :app:lintDebug \
+              :app:assembleDebug \
+              -PncnnOnly=true \
+              --no-daemon 2>&1 | tee "$LOG_FILE"
+            GRADLE_STATUS=${PIPESTATUS[0]}
+            set -e
+            if [ "$GRADLE_STATUS" -eq 0 ]; then
+              exit 0
+            fi
+            if grep -Eq 'HTTP 429|status code 429|Too Many Requests' "$LOG_FILE" && [ "$attempt" -lt 3 ]; then
+              echo "Maven Central rate-limited this Gradle attempt (HTTP 429); retrying after backoff."
+              sleep "$((attempt * 30))"
+            else
+              exit "$GRADLE_STATUS"
+            fi
+          done
+          exit 1
 
       - name: Verify Vulkan backend and APK contents
         shell: bash

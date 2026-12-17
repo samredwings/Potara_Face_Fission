@@ -58,6 +58,18 @@ class VideoBackgroundAndDiagnosticsTests(unittest.TestCase):
         self.assertIn("onFinalizing = {", body)
         self.assertIn("R.string.status_finalizing_video", body)
 
+    def test_video_finalizing_status_is_translated_in_all_supported_locales(self):
+        locales = {
+            "values/strings.xml": "Finalizing video…",
+            "values-ru/strings.xml": "Завершается создание видео…",
+            "values-zh-rCN/strings.xml": "正在完成视频…",
+            "values-zh-rTW/strings.xml": "正在完成影片…",
+        }
+        for directory, expected in locales.items():
+            resource = ROOT / "app/src/main/res" / directory
+            xml = resource.read_text(encoding="utf-8")
+            self.assertIn(f'<string name="status_finalizing_video">{expected}</string>', xml)
+
     def test_fast_video_preset_is_accessible_from_output_settings(self):
         screen = SCREEN.read_text(encoding="utf-8")
         self.assertIn("opts.fastVideoPreset(inputFps, srcShort)", screen)
