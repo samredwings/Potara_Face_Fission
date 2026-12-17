@@ -532,9 +532,11 @@ android {
         // 125 = 0.9.47: apply the supplied grey-background Potara launcher artwork.
         // 126 = 0.9.48: resolve activity-alias components by namespace in debug builds,
         //               and keep the Emerald default aligned with the actual launcher state.
+        // 127 = 0.9.49: guard per-person assignments against stale native source slots,
+        //               reduce background preview memory churn, and log resumable-job memory.
         // Every changed install-test APK receives a fresh version name and code.
-        versionCode = 126
-        versionName = "0.9.48$variantTag"    // "-dev" marks the explicit developer identity
+        versionCode = 127
+        versionName = "0.9.49$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }

@@ -362,6 +362,7 @@ object NativePipe {
 
     @JvmStatic external fun setSource(bgr: ByteArray, w: Int, h: Int): Boolean
     @JvmStatic external fun addSource(bgr: ByteArray, w: Int, h: Int): Int
+    @JvmStatic external fun sourceSlotCount(): Int
     @JvmStatic external fun setActiveSource(index: Int)
     @JvmStatic external fun setSwapEnabled(enabled: Boolean)
 

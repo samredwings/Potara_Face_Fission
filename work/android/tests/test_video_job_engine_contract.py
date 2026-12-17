@@ -46,7 +46,16 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertNotIn("lifecycleScope", self.service)
         self.assertNotIn("pendingWork", self.service)
 
-    def test_service_handles_media_processing_timeout_and_all_terminal_notifications(self):
+    def test_background_job_uses_shorter_checkpoints_and_logs_memory(self):
+        self.assertIn("DEFAULT_SEGMENT_US = 15_000_000L", self.store)
+        self.assertIn("BugReport.memorySnapshot(context)", self.runner)
+        self.assertIn("NativePipe.stageMillis()", self.runner)
+        self.assertIn("now - lastDiagnosticAt >= 10_000L", self.runner)
+        self.assertIn("PREVIEW_WIDTH = 320", self.runner)
+        self.assertIn("else 1_000L", self.runner)
+        self.assertIn("BugReport.memorySnapshot(applicationContext)", self.service)
+
+    def test_service_handles_media_processing_timeout_and_all_terminal_notifications):
         self.assertIn("FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING", self.service)
         self.assertIn("override fun onTimeout(startId: Int, fgsType: Int)", self.service)
         self.assertIn("publishPaused(id)", self.service)

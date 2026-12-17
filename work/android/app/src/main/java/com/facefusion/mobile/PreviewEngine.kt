@@ -358,7 +358,7 @@ class PreviewEngine {
             NativePipe.setSwapEnabled(opts.swapsFace)
         } else {
             applyOptions(opts)
-            if (appliedSlots == tags) {
+            if (appliedSlots == tags && NativePipe.sourceSlotCount() == slots.size) {
                 // Same faces in the same order: nothing to reload. The two things that
                 // are NOT part of that identity still get pushed, because both are one
                 // tap away and neither needs a model touched.

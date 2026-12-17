@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
      * [swapSourceIndex] and [liveSourceIndex] are.
      */
     private var sources by mutableStateOf<List<SourceItem>>(emptyList())
+    // Bumped on every source-slot list mutation; async face assignments reject stale indices.
+    @Volatile private var sourceListRevision = 0
     private var swapSourceIndex by mutableIntStateOf(0)
     private var liveSourceIndex by mutableIntStateOf(0)
 
@@ -661,6 +663,7 @@ class MainActivity : ComponentActivity() {
             return null
         }
         sources = sources + SourceItem(kept, thumb)
+        sourceListRevision++
         bfsResultReady = false
         return sources.lastIndex
     }
@@ -828,6 +831,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         sources = sources.filterIndexed { i, _ -> i != index }
+        sourceListRevision++
         bfsResultReady = false
         swapPersonAssignments = swapPersonAssignments.mapNotNull { (person, slot) ->
             when {
@@ -953,27 +957,21 @@ class MainActivity : ComponentActivity() {
         if (!swapAssignMode || person !in swapPersonThumbs.indices) return
         if (!keepOriginal && source !in sources.indices) return
         if (!previewWarm) {
-            // Nothing to assign ON. Said out loud, because the alternative is a tap that
-            // silently does nothing while the pipeline is still coming up.
             status = getString(R.string.swap_assign_not_ready)
             return
         }
-        // Use the frozen detection photo, not the latest video preview frame. The row and
-        // its boxes are target-specific; using the moving frame here reintroduced the same
-        // Person N -> another face problem that the static thumbnails are meant to remove.
         val frame = swapPersonSnapshot ?: return
         val box = swapPersonBoxes?.asList()?.chunked(5)?.getOrNull(person) ?: return
+        val sourceUris = sources.map { it.uri }
+        val requestedSourceUri = sourceUris.getOrNull(source)
+        val sourceRevision = sourceListRevision
+        val targetRevision = swapPersonSnapshotTarget
         val soft = frame.asArgb8888() ?: return
         val px = IntArray(soft.width * soft.height)
         soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
         val cx = (box[0] + box[2]) / 2f
         val cy = (box[1] + box[3]) / 2f
         lifecycleScope.launch {
-            // g_pipe is process-global. Preview, export, Live and the LAN API all replace
-            // or use it, so a UI tap must own the same lease as every other native job.
-            // Without this, assignFaceAt can run against another workflow's freshly
-            // initialised pipeline (with no source slots), producing "source index out of
-            // range" or recording an assignment against the wrong source list.
             val acquired = withContext(Dispatchers.IO) {
                 PipeGuard.acquire("swap-assign", 4000)
             }
@@ -982,12 +980,7 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
             try {
-                // A lease only guarantees exclusivity from NOW on. If another workflow
-                // acquired the pipeline since this preview warmed, its native state is not
-                // ours. Discard the stale warm claim and let the normal preview path rebuild
-                // and register every source slot before another assignment is accepted.
                 if (!PipeGuard.uninterrupted(lastPipeSeq)) {
-                    previews.invalidate()
                     previewWarm = false
                     lastPipeSeq = PipeGuard.sequence
                     previewOptionsChanged()
@@ -995,17 +988,56 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
                 lastPipeSeq = PipeGuard.sequence
+                val currentUris = sources.map { it.uri }
+                val selectionStillCurrent = previewWarm &&
+                    swapPersonSnapshot === frame &&
+                    swapPersonSnapshotTarget == targetRevision &&
+                    targetRevision == targetVersion &&
+                    person in swapPersonThumbs.indices
+                val sourceListStillCurrent = sourceListRevision == sourceRevision &&
+                    currentUris == sourceUris &&
+                    (keepOriginal || (source in currentUris.indices &&
+                        currentUris[source] == requestedSourceUri))
+                val nativeSlots = withContext(Dispatchers.Default) { NativePipe.sourceSlotCount() }
+                if (!selectionStillCurrent || !sourceListStillCurrent ||
+                    nativeSlots != sourceUris.size) {
+                    previewWarm = false
+                    previewOptionsChanged()
+                    status = getString(R.string.swap_assign_not_ready)
+                    return@launch
+                }
                 val (identity, nativeFailure) = withContext(Dispatchers.Default) {
+                    if (sourceListRevision != sourceRevision ||
+                        NativePipe.sourceSlotCount() != sourceUris.size) {
+                        return@withContext FloatArray(0) to
+                            "source list or native slots changed before assignment"
+                    }
                     val bgr = NativePipe.argbToBgr(px, soft.width, soft.height)
                     val result = NativePipe.assignFaceAt(
                         bgr, soft.width, soft.height, cx, cy,
                         if (keepOriginal) 0 else source, keepOriginal)
-                    // Capture the native reason on the same worker immediately: a later JNI
-                    // call may replace the shared lastError string. The UI's generic message
-                    // alone conflates a detector miss with FAN/ArcFace/backend failures.
                     result to if (result.size == 512) "" else NativePipe.lastError()
                 }
+                val stillSameSelection = sourceListRevision == sourceRevision &&
+                    sources.map { it.uri } == sourceUris &&
+                    swapPersonSnapshot === frame &&
+                    swapPersonSnapshotTarget == targetRevision &&
+                    targetRevision == targetVersion &&
+                    person in swapPersonThumbs.indices
+                if (!stillSameSelection) {
+                    previewWarm = false
+                    previewOptionsChanged()
+                    status = getString(R.string.swap_assign_not_ready)
+                    return@launch
+                }
                 if (identity.size != 512) {
+                    if (nativeFailure.startsWith("source list") ||
+                        nativeFailure.startsWith("native source slots")) {
+                        previewWarm = false
+                        previewOptionsChanged()
+                        status = getString(R.string.swap_assign_not_ready)
+                        return@launch
+                    }
                     val reason = nativeFailure.ifBlank { "native returned no face identity" }
                     appendLog("person ${person + 1} assignment failed at " +
                         "(${cx.toInt()},${cy.toInt()}) in ${soft.width}x${soft.height}: $reason")
@@ -1018,10 +1050,8 @@ class MainActivity : ComponentActivity() {
                     (person to if (keepOriginal) KEEP_ORIGINAL else source)
                 swapPersonIdentity = swapPersonIdentity + (person to identity)
                 status = if (keepOriginal)
-                             getString(R.string.swap_assign_kept, person + 1)
-                         else getString(R.string.swap_assign_set, person + 1, source + 1)
-                // No reload: the assignment is already on the warm pipeline, and this only
-                // needs the swapped pane redrawn through it.
+                    getString(R.string.swap_assign_kept, person + 1)
+                else getString(R.string.swap_assign_set, person + 1, source + 1)
                 previewOptionsChanged(reloads = false)
                 persistBatchJob()
             } finally {
@@ -1029,7 +1059,6 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-
     /** Tap a face in the row: select them, and apply whatever the brush currently is. */
     private fun selectSwapPerson(person: Int) {
         if (person !in swapPersonThumbs.indices) return
@@ -1145,6 +1174,7 @@ class MainActivity : ComponentActivity() {
         }
         if (!liveRunning) {
             sources = sources + SourceItem(uri, bmp)
+            sourceListRevision++
             bfsResultReady = false
             liveSourceIndex = sources.lastIndex
             return
@@ -1163,6 +1193,7 @@ class MainActivity : ComponentActivity() {
             }
             if (sourceError != null) { liveNote = sourceError; return@launch }
             sources = sources + SourceItem(uri, bmp)
+            sourceListRevision++
             bfsResultReady = false
             selectLiveSource(sources.lastIndex)
         }
@@ -5250,6 +5281,7 @@ class MainActivity : ComponentActivity() {
         framesTotal = 0
         elapsedS = 0.0
         log = ""
+        BugReport.beginRun(this, "durable background video swap started")
         status = "Preparing a resumable video job…"
 
         lifecycleScope.launch {

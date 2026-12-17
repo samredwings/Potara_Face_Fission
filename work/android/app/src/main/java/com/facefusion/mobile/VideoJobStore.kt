@@ -293,7 +293,7 @@ internal class VideoJobStore(private val manifest: File) {
         const val VERSION = 1
         const val MIN_SEGMENT_US = 5_000_000L
         const val MAX_SEGMENT_US = 60_000_000L
-        const val DEFAULT_SEGMENT_US = 30_000_000L
+        const val DEFAULT_SEGMENT_US = 15_000_000L
         private val IO_LOCK = Any()
 
         private fun checkedId(id: String): String {

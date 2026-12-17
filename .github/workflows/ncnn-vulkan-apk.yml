@@ -152,7 +152,7 @@ jobs:
       - name: Upload verified Vulkan APK
         uses: actions/upload-artifact@v4
         with:
-          name: potara-face-fission-0.9.48-ncnn-vulkan-arm64-debug
+          name: potara-face-fission-0.9.49-ncnn-vulkan-arm64-debug
           path: artifacts/*
           if-no-files-found: error
           retention-days: 14

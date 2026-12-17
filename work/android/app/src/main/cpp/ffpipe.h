@@ -232,6 +232,8 @@ class Pipeline {
 
   bool setSource(const ffcv::Image& sourceImage);
   int addSource(const ffcv::Image& sourceImage);
+  /** Current native source-slot count; used to validate Kotlin slot indices. */
+  int sourceSlotCount() const;
   void clearSourceSlots();
   void setActiveSource(int index);
   /**

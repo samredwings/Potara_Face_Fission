@@ -33,6 +33,27 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         self.assertIn("PipeGuard.release()", body)
         self.assertIn("} finally {", body)
         self.assertLess(body.index("PipeGuard.acquire("), body.index("NativePipe.assignFaceAt("))
+        self.assertIn("sourceListRevision", body)
+        self.assertIn("NativePipe.sourceSlotCount()", body)
+        self.assertIn("currentUris == sourceUris", body)
+        self.assertIn("sourceListRevision == sourceRevision", body)
+
+    def test_native_source_count_is_checked_before_assigning(self):
+        kotlin = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/NativePipe.kt").read_text(encoding="utf-8")
+        preview = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/PreviewEngine.kt").read_text(encoding="utf-8")
+        header = (ROOT / "work/android/app/src/main/cpp/ffpipe.h").read_text(encoding="utf-8")
+        cpp = FFPIPE.read_text(encoding="utf-8")
+        jni = (ROOT / "work/android/app/src/main/cpp/ffjni.cpp").read_text(encoding="utf-8")
+        self.assertIn("external fun sourceSlotCount(): Int", kotlin)
+        self.assertIn("NativePipe.sourceSlotCount() == slots.size", preview)
+        self.assertIn("int sourceSlotCount() const;", header)
+        self.assertIn("Pipeline::sourceSlotCount() const", cpp)
+        self.assertIn("NativePipe_sourceSlotCount", jni)
+
+    def test_source_list_mutations_advance_assignment_generation(self):
+        source = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn("@Volatile private var sourceListRevision = 0", source)
+        self.assertEqual(source.count("sourceListRevision++"), 4)
 
     def test_swap_face_detection_serializes_shared_native_pipeline_access(self):
         source = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")

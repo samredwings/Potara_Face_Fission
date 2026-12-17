@@ -1117,6 +1117,10 @@ int Pipeline::addSource(const ffcv::Image& img) {
   return (int)p_->sourceSlots.size() - 1;
 }
 
+int Pipeline::sourceSlotCount() const {
+  return static_cast<int>(p_->sourceSlots.size());
+}
+
 void Pipeline::clearSourceSlots() {
   p_->sourceSlots.clear(); p_->faceAssignments.clear();
   p_->tracked.clear(); p_->frameSources.clear(); p_->frameSourcesValid = false;

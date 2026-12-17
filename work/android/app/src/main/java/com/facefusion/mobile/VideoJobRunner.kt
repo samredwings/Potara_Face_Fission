@@ -12,7 +12,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 internal object VideoJobRunner {
-    private const val PREVIEW_WIDTH = 480
+    private const val PREVIEW_WIDTH = 320
 
     suspend fun run(
         context: Context,
@@ -35,6 +35,16 @@ internal object VideoJobRunner {
             val models = ModelPaths.dir(context)
             NativePipe.ensureLoaded()
             ModelPaths.apply(context)
+            BugReport.appendRunLog(
+                context,
+                "background worker starting; backend=" +
+                    ModelPaths.forcedBackend(context).ifBlank { ModelPaths.backend(context) } +
+                    "; lowMemory=" + ModelPaths.lowMemoryOn(context) +
+                    "; ncnnGpu=" + ModelPaths.ncnnGpu(context) +
+                    "; segmentSeconds=" + (initial.segmentDurationUs / 1_000_000L) +
+                    "; previouslyCommittedSegments=" + initial.segments.size,
+            )
+            BugReport.appendRunLog(context, BugReport.memorySnapshot(context))
             val tier = ModelPaths.tier(context)
             val missing = ModelPaths.missing(context, tier, initial.options.swapper)
             require(missing.isEmpty()) {
@@ -53,6 +63,8 @@ internal object VideoJobRunner {
             }
             require(initialized) { "Native pipeline init failed: " + NativePipe.lastError() }
             NativePipe.setSwapEnabled(initial.options.swapsFace)
+            BugReport.appendRunLog(context, "native runtime: " + NativePipe.runtimeNote())
+            BugReport.appendRunLog(context, BugReport.memorySnapshot(context))
 
             if (initial.voicePath != null) {
                 val voice = File(initial.voicePath)
@@ -77,6 +89,7 @@ internal object VideoJobRunner {
             val elapsedBefore = record.elapsedMs
             var committedFrames = record.segments.sumOf { it.videoSamples }
             var cursor = record.committedUntilUs
+            var lastDiagnosticAt = 0L
             record = record.copy(
                 state = VideoJobState.RUNNING,
                 framesTotal = frameTotal,
@@ -148,6 +161,19 @@ internal object VideoJobRunner {
                                 updatedAtMs = now,
                             )
                             onRecord(record)
+                        }
+                        if (now - lastDiagnosticAt >= 10_000L || done == 1) {
+                            lastDiagnosticAt = now
+                            BugReport.appendRunLog(
+                                context,
+                                "background progress: segment=$index " +
+                                    "frames=${committedFrames + done}/$frameTotal " +
+                                    "segmentRange=${cursor}..${segmentEnd}",
+                            )
+                            NativePipe.stageMillis().takeIf { it.isNotBlank() }?.let {
+                                BugReport.appendRunLog(context, it)
+                            }
+                            BugReport.appendRunLog(context, BugReport.memorySnapshot(context))
                         }
                     },
                     onFramePair = { originalBgr, swappedBgr, width, height, ptsUs ->
@@ -221,6 +247,12 @@ internal object VideoJobRunner {
                     updatedAtMs = System.currentTimeMillis(),
                 )
                 onRecord(record)
+                BugReport.appendRunLog(
+                    context,
+                    "segment committed: index=$index; input=${segment.inputStartUs}..${segment.inputEndUs}; " +
+                        "frames=${segment.videoSamples}; bytes=${segment.byteCount}",
+                )
+                BugReport.appendRunLog(context, BugReport.memorySnapshot(context))
             }
 
             record = record.copy(
@@ -467,7 +499,7 @@ internal object VideoJobRunner {
 
     private fun previewInterval(context: Context): Long {
         val backend = ModelPaths.forcedBackend(context).ifBlank { ModelPaths.backend(context) }
-        return if (backend == "qnn") 50L else 250L
+        return if (backend == "qnn") 250L else 1_000L
     }
 
     private const val TAG = "ffvideojob"

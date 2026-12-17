@@ -1195,6 +1195,13 @@ Java_com_facefusion_mobile_NativePipe_addSource(JNIEnv* env, jclass, jbyteArray 
   }, [&]() -> jint { return -1; });
 }
 
+JNIEXPORT jint JNICALL
+Java_com_facefusion_mobile_NativePipe_sourceSlotCount(JNIEnv*, jclass) {
+  return ffjni::guarded(g_err, "NativePipe.sourceSlotCount", [&]() -> jint {
+    return g_pipe ? static_cast<jint>(g_pipe->sourceSlotCount()) : 0;
+  }, [&]() -> jint { return 0; });
+}
+
 JNIEXPORT void JNICALL
 Java_com_facefusion_mobile_NativePipe_setActiveSource(JNIEnv* env, jclass, jint index) {
   ffjni::guardedVoid(g_err, "NativePipe.setActiveSource", [&]() {

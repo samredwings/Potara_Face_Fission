@@ -190,6 +190,13 @@ class VideoJobService : Service() {
                     else -> Unit
                 }
             } catch (failure: Throwable) {
+                BugReport.appendRunLog(
+                    applicationContext,
+                    "background worker stopped: " +
+                        (failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName) +
+                        "; timedOut=${VideoJobControl.isTimedOut()}; cancelled=${VideoJobControl.isCancelled()}",
+                )
+                BugReport.appendRunLog(applicationContext, BugReport.memorySnapshot(applicationContext))
                 val old = runCatching { store.load() }.getOrNull()
                 val timedOut = VideoJobControl.isTimedOut()
                 val cancelled = VideoJobControl.isCancelled()
@@ -232,6 +239,8 @@ class VideoJobService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
+        BugReport.appendRunLog(applicationContext, "Android media-processing foreground-service timeout")
+        BugReport.appendRunLog(applicationContext, BugReport.memorySnapshot(applicationContext))
         val id = currentId
         if (id != null) {
             VideoJobControl.requestCancel(timedOut = true)
