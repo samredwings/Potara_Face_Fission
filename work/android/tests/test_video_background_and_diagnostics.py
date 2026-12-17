@@ -46,6 +46,18 @@ class VideoBackgroundAndDiagnosticsTests(unittest.TestCase):
         self.assertIn("NativePipe.stageMillis()", body)
         self.assertIn("BugReport.memorySnapshot", body)
 
+    def test_completed_frame_progress_enters_bounded_verified_mp4_finalization(self):
+        video = VIDEO.read_text(encoding="utf-8")
+        self.assertIn("onFinalizing()", video)
+        self.assertIn("finalizing encoded video", video)
+        self.assertIn("60_000_000_000L", video)
+        self.assertIn("video encoder did not finish finalizing", video)
+        self.assertIn("VideoSegmentAssembler.inspect(finalOutput)", video)
+        source = MAIN.read_text(encoding="utf-8")
+        body = source.split("private fun runSwap() {", 1)[1].split("\\n    private fun runPortrait()", 1)[0]
+        self.assertIn("onFinalizing = {", body)
+        self.assertIn("R.string.status_finalizing_video", body)
+
     def test_fast_video_preset_is_accessible_from_output_settings(self):
         screen = SCREEN.read_text(encoding="utf-8")
         self.assertIn("opts.fastVideoPreset(inputFps, srcShort)", screen)

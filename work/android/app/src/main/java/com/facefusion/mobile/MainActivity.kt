@@ -5509,6 +5509,9 @@ class MainActivity : ComponentActivity() {
                                     BugReport.memorySnapshot(applicationContext))
                             }
                         },
+                        onFinalizing = {
+                            status = getString(R.string.status_finalizing_video)
+                        },
                         onFrame = { bgr, w, h ->
                             // Real-time on the NPU, throttled elsewhere -- see
                             // previewIntervalMs for why the number is derived and not a

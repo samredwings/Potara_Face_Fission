@@ -385,6 +385,7 @@
     <string name="status_loading_models">Loading models…</string>
     <string name="status_reading_source">Reading source face…</string>
     <string name="status_swapping">Swapping…</string>
+    <string name="status_finalizing_video">Finalizing video…</string>
     <!-- %1$d is the output size in kilobytes -->
     <string name="status_done">Done - %1$d KB</string>
     <!-- %1$s is an underlying error message, which is not translated -->

@@ -534,9 +534,11 @@ android {
         //               and keep the Emerald default aligned with the actual launcher state.
         // 127 = 0.9.49: guard per-person assignments against stale native source slots,
         //               reduce background preview memory churn, and log resumable-job memory.
+        // 128 = 0.9.50: expose the MP4 finalization phase, bound encoder-EOS waiting,
+        //               and verify the finalized output before making it available to Save.
         // Every changed install-test APK receives a fresh version name and code.
-        versionCode = 127
-        versionName = "0.9.49$variantTag"    // "-dev" marks the explicit developer identity
+        versionCode = 128
+        versionName = "0.9.50$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }

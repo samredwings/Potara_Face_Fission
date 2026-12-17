@@ -45,6 +45,8 @@ class VideoSwapper(
     private val trimStartUs: Long = 0L,
     private val trimEndUs: Long = Long.MAX_VALUE,
     private val onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    /** Called after all input frames are processed and the encoded MP4 is being finalized. */
+    private val onFinalizing: () -> Unit = {},
     private val onFrame: (bgr: ByteArray, w: Int, h: Int) -> Unit = { _, _, _ -> },
     private val onLog: (String) -> Unit = {},
     /**
@@ -575,9 +577,29 @@ class VideoSwapper(
             }
             muxing = drainEncoder(encoder, muxer, muxing, addTracks = addTracks)
         }
+        // Frame progress reaches 100% before the encoder has necessarily emitted its EOS
+        // buffer. Surface this separate phase instead of leaving the UI saying "Swapping…".
+        onFinalizing()
+        onLog("finalizing encoded video; waiting for encoder end-of-stream")
         var flushed = false
+        val flushStartedNs = System.nanoTime()
+        var flushPolls = 0
         while (!flushed) {
             muxing = drainEncoder(encoder, muxer, muxing, addTracks = addTracks) { flushed = true }
+            if (!flushed) {
+                val elapsedNs = System.nanoTime() - flushStartedNs
+                if (elapsedNs >= 60_000_000_000L) {
+                    error("video encoder did not finish finalizing within 60 seconds")
+                }
+                flushPolls++
+                if (flushPolls % 100 == 0) {
+                    onLog("encoder finalization still waiting: ${elapsedNs / 1_000_000_000L}s")
+                }
+                // dequeueOutputBuffer(..., 0) is non-blocking. Without this backoff a
+                // vendor codec that never emits EOS spins a CPU core forever after the
+                // visible frame counter has already reached 100%.
+                Thread.sleep(10)
+            }
         }
 
         // Cancelled before a single frame reached the encoder: the muxer never had a track
@@ -649,8 +671,18 @@ class VideoSwapper(
             muxer.stop()
             muxerStarted = false
         }
+        val finalOutput = File(outputPath)
+        require(finalOutput.isFile && finalOutput.length() > 0L) {
+            "video encoder finalized without creating a non-empty output file"
+        }
+        val finalInspection = VideoSegmentAssembler.inspect(finalOutput)
+        require(finalInspection.videoSamples > 0) {
+            "finalized output contains no readable video samples"
+        }
+        onLog("verified final MP4: ${finalInspection.videoSamples} video samples, " +
+              "${finalOutput.length() / 1024} KB")
         onLog((if (cancelled) "partial: " else "") +
-              "wrote ${File(outputPath).length() / 1024} KB, $swapped frames")
+              "wrote ${finalOutput.length() / 1024} KB, $swapped frames")
         // The headline number, spelled out rather than left to be divided out of the stage
         // list: this is what a report says when someone is asked how fast it ran.
         val elapsedMs = System.currentTimeMillis() - runStartMs
