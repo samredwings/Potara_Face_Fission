@@ -38,6 +38,12 @@ class PotaraBrandingTests(unittest.TestCase):
         webui = (APP / "assets/webui.html").read_text(encoding="utf-8")
         self.assertIn('<title>Potara Face Fission</title>', webui)
 
+    def test_in_app_mark_uses_the_supplied_emerald_launcher_png(self):
+        components = (JAVA / "ui/Components.kt").read_text(encoding="utf-8")
+        self.assertIn("painterResource(R.mipmap.ic_launcher_emerald)", components)
+        self.assertNotIn("painterResource(R.drawable.ff_mark)", components)
+        self.assertTrue((APP / "res/mipmap-nodpi/ic_launcher_emerald.png").is_file())
+
     def test_launcher_icon_and_brand_mark_are_present(self):
         res = APP / "res"
         for resource in ("drawable/ic_potara_mark.xml", "drawable/ff_mark.xml", "drawable/ic_launcher_plate.xml", "mipmap-anydpi-v26/ic_launcher.xml", "mipmap-anydpi-v26/ic_launcher_round.xml"):
