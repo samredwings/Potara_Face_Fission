@@ -582,4 +582,11 @@
 
     <string name="bfs_turbo_mode_title">快速 / Turbo · Viggle 6 步</string>
     <string name="bfs_base_mode_title">高品質 / Base · Qwen-Image-2.1</string>
+
+    <!-- Explicit per-person assignment workflow -->
+    <string name="swap_assign_apply">指派給選取人物</string>
+    <string name="swap_assign_save">儲存指派</string>
+    <string name="swap_assign_edit">編輯指派</string>
+    <string name="swap_assign_locked">指派已儲存並鎖定。準備好後點選「立即換臉」。</string>
+    <string name="swap_now">立即換臉</string>
 </resources>

@@ -563,4 +563,11 @@
 
     <string name="bfs_turbo_mode_title">Быстрый / Turbo · Viggle 6-step</string>
     <string name="bfs_base_mode_title">Качество / Base · Qwen-Image-2.1</string>
+
+    <!-- Explicit per-person assignment workflow -->
+    <string name="swap_assign_apply">Назначить выбранному</string>
+    <string name="swap_assign_save">Сохранить назначения</string>
+    <string name="swap_assign_edit">Изменить назначения</string>
+    <string name="swap_assign_locked">Назначения сохранены и заблокированы. Нажмите «Заменить сейчас», когда будете готовы.</string>
+    <string name="swap_now">Заменить сейчас</string>
 </resources>

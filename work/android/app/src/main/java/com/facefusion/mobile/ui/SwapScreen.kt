@@ -151,16 +151,18 @@ fun SwapScreen(
     onKeepOriginal: () -> Unit = {},
     onToggleAssignMode: () -> Unit = {},
     onSelectPerson: (Int) -> Unit = {},
+    onAssignSelectedPerson: () -> Unit = {},
+    onSaveAssignments: () -> Unit = {},
+    onEditAssignments: () -> Unit = {},
+    assignmentsSaved: Boolean = false,
+    assignmentBusy: Boolean = false,
+    canSaveAssignments: Boolean = false,
     onClearAssignments: () -> Unit = {},
     hasSource: Boolean,
     hasTarget: Boolean,
     /**
-     * The target is a STILL.
-     *
-     * There is nothing to run: the swapped pane already holds the finished image, at full
-     * resolution and through the same pipeline a run would use. So the Swap button is not
-     * drawn at all -- pressing it would spend seconds reloading the models to produce a
-     * second copy of the picture already on screen.
+     * The target is a STILL. Face-swap stills use the explicit Swap Now action; portrait
+     * animation/talking-photo stills use their existing video-producing action.
      */
     imageTarget: Boolean,
     durationMs: Long,
@@ -843,14 +845,12 @@ fun SwapScreen(
             active = activeSource,
             keepOriginalBrush = keepOriginalBrush,
             onSelect = onSelectSource,
-            onKeepOriginal = if (assignMode) onKeepOriginal else null,
-            enabled = idle,
+            onKeepOriginal = if (assignMode && !assignmentsSaved) onKeepOriginal else null,
+            enabled = idle && !assignmentBusy,
         )
 
-        // ---- ASSIGN PER PERSON. Video and stills alike: the preview pane swaps
-        // through the warm pipeline either way, and native assignments live on
-        // that pipeline -- so a still honours them exactly like a video frame
-        // does, and the pane IS the result the Save button writes.
+        // ---- ASSIGN PER PERSON. Detection and model warm-up are analysis-only.
+        // The saved identity map is applied to a still or video only after Swap Now.
         if (opts.swapsFace && hasTarget && sourceThumbs.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -861,7 +861,7 @@ fun SwapScreen(
                          style = MaterialTheme.typography.bodySmall,
                          color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (assignMode && personAssignments.isNotEmpty()) {
+                if (assignMode && personAssignments.isNotEmpty() && !assignmentsSaved) {
                     TextButton(onClick = onClearAssignments, enabled = idle) {
                         Text(stringResource(R.string.live_assign_clear))
                     }
@@ -870,12 +870,15 @@ fun SwapScreen(
                 // you swap everyone EXCEPT somebody.
                 Switch(checked = assignMode,
                        onCheckedChange = { onToggleAssignMode() },
-                       enabled = idle)
+                       enabled = idle && !assignmentsSaved && !assignmentBusy)
             }
             if (assignMode) {
-                Text(stringResource(if (personThumbs.isEmpty())
-                                        R.string.swap_assign_no_people
-                                    else R.string.swap_assign_hint),
+                Text(stringResource(
+                         when {
+                             assignmentsSaved -> R.string.swap_assign_locked
+                             personThumbs.isEmpty() -> R.string.swap_assign_no_people
+                             else -> R.string.swap_assign_hint
+                         }),
                      style = MaterialTheme.typography.bodySmall,
                      color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(
@@ -885,7 +888,9 @@ fun SwapScreen(
                     personThumbs.forEachIndexed { index, thumb ->
                         val label = stringResource(R.string.swap_assign_person, index + 1)
                         Column(
-                            Modifier.width(72.dp).clickable(enabled = idle) {
+                            Modifier.width(72.dp).clickable(
+                                enabled = idle && !assignmentsSaved && !assignmentBusy,
+                            ) {
                                 onSelectPerson(index)
                             },
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -929,6 +934,30 @@ fun SwapScreen(
                                              MaterialTheme.colorScheme.onSurface
                                          else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
+                }
+                if (assignmentsSaved) {
+                    Button(
+                        onClick = onEditAssignments,
+                        enabled = idle && !assignmentBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.swap_assign_edit)) }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onAssignSelectedPerson,
+                            enabled = idle && !assignmentBusy && selectedPerson >= 0 &&
+                            personThumbs.isNotEmpty(),
+                            modifier = Modifier.weight(1f),
+                        ) { Text(stringResource(R.string.swap_assign_apply)) }
+                        Button(
+                            onClick = onSaveAssignments,
+                            enabled = idle && !assignmentBusy && canSaveAssignments,
+                            modifier = Modifier.weight(1f),
+                        ) { Text(stringResource(R.string.swap_assign_save)) }
                     }
                 }
             }
@@ -1210,19 +1239,16 @@ fun SwapScreen(
         }
 
         // ---------------------------------------------------------------- run
-        // One button, two jobs: a separate Cancel would sit dead for the entire time the
-        // only thing you can do is start a swap.
-        //
-        // A still target has no button at all. The pane above IS the output, so a Swap
-        // button would offer to compute something the user is already looking at, and the
-        // Save button below is the only thing left to do.
-        if (!imageTarget || photoMakesVideo) Button(
+        // Still-image face swaps now use the same explicit start contract as video.
+        // Target analysis and model warm-up never generate a swapped result.
+        if (!imageTarget || photoMakesVideo || (imageTarget && opts.swapsFace)) Button(
             onClick = if (run.busy) onCancel
                       else if (videoJobRecoverable) onResumeVideoJob else onSwap,
             enabled = run.busy || videoJobRecoverable ||
                 (idle && sourceReady && hasTarget && !modelsMissing &&
                     (!opts.lipSync || hasVoice) &&
-                    (!(opts.faceAnimate && imageTarget) || hasDriver)),
+                    (!(opts.faceAnimate && imageTarget) || hasDriver) &&
+                    (!assignMode || assignmentsSaved)),
             modifier = Modifier.fillMaxWidth().height(52.dp)
                 .reportOnScreen { actionOnScreen = it },
             // 14.dp everywhere: the stadium default made the two primary buttons the only
@@ -1232,6 +1258,7 @@ fun SwapScreen(
             if (videoJobRecoverable) stringResource(R.string.notif_resume)
             else stringResource(
                 if (run.busy) R.string.swap_cancel
+                else if (imageTarget && opts.swapsFace) R.string.swap_now
                 else if (batch.size > 1 && !photoMakesVideo) R.string.swap_action_batch
                 else if (opts.swapsFace) R.string.swap_action
                 else R.string.swap_action_run,

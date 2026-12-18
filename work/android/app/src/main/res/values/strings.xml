@@ -587,9 +587,14 @@ Turning it off runs your own Swap settings instead. This is experimental: the en
     <string name="live_mirror_on">Flipped, like a selfie camera</string>
     <string name="live_mirror_off">As the camera sees it</string>
     <string name="live_assign_kept">This person keeps their own face</string>
-    <string name="swap_assign_on">Nothing changes until you tap a person</string>
-    <string name="swap_assign_off">Every face takes the selected source</string>
-    <string name="swap_assign_hint">Pick a source (or Keep face), then tap a person below. People you do not tap take the source that was selected when you turned this on.</string>
+    <string name="swap_assign_on">Select a person, choose a source, then assign and save. Nothing swaps until Swap Now.</string>
+    <string name="swap_assign_off">Every detected face uses the selected source unless you enable per-person assignments.</string>
+    <string name="swap_assign_hint">Tap a person to select them. Choose a source, then tap Assign. Use Keep Original for people who should not be swapped. Save locks the assignments.</string>
+    <string name="swap_assign_apply">Assign selected</string>
+    <string name="swap_assign_save">Save assignments</string>
+    <string name="swap_assign_edit">Edit assignments</string>
+    <string name="swap_assign_locked">Assignments saved and locked. Press Swap Now when ready.</string>
+    <string name="swap_now">Swap Now</string>
     <string name="swap_assign_no_people">No faces found in the frame shown. Move the trim handle to a frame with the people you want to assign.</string>
     <string name="swap_assign_person">Person %1$d</string>
     <string name="swap_assign_badge">S%1$d</string>

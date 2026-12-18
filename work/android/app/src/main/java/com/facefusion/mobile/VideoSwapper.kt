@@ -7,6 +7,7 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import java.io.File
+import java.util.concurrent.CancellationException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -24,6 +25,9 @@ import java.nio.ByteOrder
  * non-keyframe and decode garbage until the next IDR.  Output timestamps are rebased to zero
  * so the result starts where the trim does.
  */
+internal class VideoSwapCancelledException :
+    CancellationException("Video swap hard-stopped by user")
+
 class VideoSwapper(
     /**
      * Frames per second to WRITE. 0 keeps the input's rate.
@@ -431,8 +435,12 @@ class VideoSwapper(
                     // failure this falls back to the old video-only behaviour rather than
                     // costing the run.
                     val t = runCatching {
-                        transcodeToAac(voicePath ?: inputPath, copyStartUs, copyEndUs, trimEndExclusive)
+                        transcodeToAac(
+                            voicePath ?: inputPath, copyStartUs, copyEndUs, trimEndExclusive,
+                            isCancelled = isCancelled,
+                        )
                     }.getOrNull()
+                    if (isCancelled()) throw VideoSwapCancelledException()
                     if (t == null) {
                         onLog("audio: MP4 will not carry $amime and it would not " +
                               "transcode, writing video only")
@@ -466,7 +474,6 @@ class VideoSwapper(
         // Zero the native counters so the line below is THIS run, not this run plus
         // every earlier one -- they accumulate for the life of the pipeline.
         NativePipe.resetStats()
-        var cancelled = false
         // The last output slot already written, for rate conversion. -1 so slot 0 is free.
         var lastSlot = -1L
         var lastFramePairMs = 0L
@@ -474,23 +481,12 @@ class VideoSwapper(
         while (!sawDecodeEOS) {
             // Checked before the work, not after, so pressing Cancel stops the next frame
             // rather than finishing it first.
-            if (!awaitFrame() || isCancelled()) {
-                // KEEP what has already been swapped.
-                //
-                // This used to delete the output and throw, which threw away every frame
-                // the NPU had produced -- on a long clip that is minutes of work discarded
-                // because the user stopped a run that was already mostly useful.
-                //
-                // Instead, stop feeding the decoder and fall through to the SAME
-                // finalisation an ordinary run uses: signal EOS, drain the encoder, copy
-                // the audio, stop the muxer. The only thing cancelling changes is where the
-                // video ends.
-                onLog("cancelled after $swapped frames -- keeping them")
-                cancelled = true
-                signalEncoderEOS(encoder)
-                sawInputEOS = true
-                sawDecodeEOS = true
-                break
+            if (isCancelled() || !awaitFrame()) {
+                // Cancel is a hard stop, not a request to produce a shorter valid MP4.
+                // Throwing exits the encode path; MediaResourceScope stops/releases the
+                // codecs and muxer, and the outer finally deletes this uncommitted file.
+                onLog("hard stop requested after $swapped frames; aborting active segment")
+                throw VideoSwapCancelledException()
             }
             if (!sawInputEOS) {
                 val inIx = decoder.dequeueInputBuffer(10_000)
@@ -509,6 +505,10 @@ class VideoSwapper(
                 }
             }
             val outIx = decoder.dequeueOutputBuffer(info, 10_000)
+            if (isCancelled()) {
+                if (outIx >= 0) runCatching { decoder.releaseOutputBuffer(outIx, false) }
+                throw VideoSwapCancelledException()
+            }
             if (outIx >= 0) {
                 val pts = info.presentationTimeUs
                 // frames between the sync point and the trim mark are decoded but dropped
@@ -556,6 +556,9 @@ class VideoSwapper(
                         val faces = NativePipe.processFrameAt(bgr, outW, outH,
                                                               if (syncing) swapped else -1)
                         if (faces < 0) error("native: ${NativePipe.lastError()}")
+                        // The current native inference is the non-preemptible unit. Once it
+                        // returns, do not feed this frame to the encoder or begin another one.
+                        if (isCancelled()) throw VideoSwapCancelledException()
                         val encoded = feedEncoder(
                             encoder, cropBgr(bgr, outW, outH, encW, encH),
                             encW, encH, pts - trimStartUs)
@@ -577,8 +580,12 @@ class VideoSwapper(
                 decoder.releaseOutputBuffer(outIx, false)
                 if (eos) { sawDecodeEOS = true; signalEncoderEOS(encoder) }
             }
-            muxing = drainEncoder(encoder, muxer, muxing, addTracks = addTracks)
+            muxing = drainEncoder(
+                encoder, muxer, muxing, addTracks = addTracks, isCancelled = isCancelled,
+            )
         }
+        // Cancellation may arrive after the decoder reports EOS but before finalization.
+        if (isCancelled()) throw VideoSwapCancelledException()
         // Frame progress reaches 100% before the encoder has necessarily emitted its EOS
         // buffer. Surface this separate phase instead of leaving the UI saying "Swapping…".
         onFinalizing()
@@ -587,7 +594,10 @@ class VideoSwapper(
         val flushStartedNs = System.nanoTime()
         var flushPolls = 0
         while (!flushed) {
-            muxing = drainEncoder(encoder, muxer, muxing, addTracks = addTracks) { flushed = true }
+            muxing = drainEncoder(
+                encoder, muxer, muxing, addTracks = addTracks,
+                isCancelled = isCancelled,
+            ) { flushed = true }
             if (!flushed) {
                 val elapsedNs = System.nanoTime() - flushStartedNs
                 if (elapsedNs >= 60_000_000_000L) {
@@ -604,11 +614,10 @@ class VideoSwapper(
             }
         }
 
-        // Cancelled before a single frame reached the encoder: the muxer never had a track
-        // added, and an MP4 with no tracks is not a file anything can open. That is the one
-        // case where there is genuinely nothing to keep.
+        // A normal completion must have produced a video track. Cancellation exits earlier
+        // through VideoSwapCancelledException and never enters this finalization path.
         if (!muxing) {
-            error(if (cancelled) "cancelled before any frame was written" else "no frames encoded")
+            error("no frames encoded")
         }
 
         // Same principle as addTracks above, one stage later: by this point every frame has
@@ -621,6 +630,7 @@ class VideoSwapper(
             // so this is a straight write, with none of the extractor's seek-and-skip.
             val ai = MediaCodec.BufferInfo()
             for (p in pending) {
+                if (isCancelled()) throw VideoSwapCancelledException()
                 ai.offset = 0
                 ai.size = p.bytes.size
                 ai.presentationTimeUs = p.ptsUs
@@ -633,7 +643,8 @@ class VideoSwapper(
                   (if (voicePath != null) " (from the voice track)" else ""))
         }.onFailure { onLog("audio: writing the transcode failed " +
                             "(${it.javaClass.simpleName}), video kept") }
-        else if (audioTrack >= 0 && muxAudio >= 0) runCatching {
+        if (isCancelled()) throw VideoSwapCancelledException()
+        if (audioTrack >= 0 && muxAudio >= 0 && pending == null) runCatching {
             val ae = MediaExtractor().apply {
                 setDataSource(voicePath ?: inputPath); selectTrack(audioTrack)
             }
@@ -643,6 +654,7 @@ class VideoSwapper(
                 val ai = MediaCodec.BufferInfo()
                 var copied = 0
                 while (true) {
+                    if (isCancelled()) throw VideoSwapCancelledException()
                     val n = ae.readSampleData(buf, 0)
                     val pts = ae.sampleTime
                     val beyondAudioEnd = if (trimEndExclusive && copyEndUs != Long.MAX_VALUE)
@@ -667,6 +679,8 @@ class VideoSwapper(
             }
         }.onFailure { onLog("audio: copy-through failed (${it.javaClass.simpleName}), video kept") }
 
+        if (isCancelled()) throw VideoSwapCancelledException()
+
         // Do not report a kept output until MP4 finalisation succeeds. The scope still
         // releases the muxer, but a stop failure means the container is not trustworthy.
         if (muxerStarted) {
@@ -683,8 +697,7 @@ class VideoSwapper(
         }
         onLog("verified final MP4: ${finalInspection.videoSamples} video samples, " +
               "${finalOutput.length() / 1024} KB")
-        onLog((if (cancelled) "partial: " else "") +
-              "wrote ${finalOutput.length() / 1024} KB, $swapped frames")
+        onLog("wrote ${finalOutput.length() / 1024} KB, $swapped frames")
         // The headline number, spelled out rather than left to be divided out of the stage
         // list: this is what a report says when someone is asked how fast it ran.
         val elapsedMs = System.currentTimeMillis() - runStartMs
@@ -722,9 +735,13 @@ class VideoSwapper(
      * one exists only when lipSync is on, and this bug bites any PCM source, swap alone.
      */
     internal fun transcodeToAac(path: String, startUs: Long, endUs: Long,
-                                endExclusive: Boolean = false):
+                                endExclusive: Boolean = false,
+                                isCancelled: () -> Boolean = { false }):
             Pair<MediaFormat, List<AacPacket>>? {
-        val pcm = AudioDecoder.decode(path, startUs, endUs, endExclusive) ?: return null
+        val pcm = AudioDecoder.decode(
+            path, startUs, endUs, endExclusive, isCancelled = isCancelled,
+        ) ?: return null
+        if (isCancelled()) throw VideoSwapCancelledException()
         if (pcm.samples.isEmpty() || pcm.channels < 1) return null
 
         val fmt = MediaFormat.createAudioFormat(
@@ -744,6 +761,7 @@ class VideoSwapper(
             var ix = 0                      // next sample (not frame) to feed
             var fed = false                 // has end-of-stream been queued
             while (true) {
+                if (isCancelled()) throw VideoSwapCancelledException()
                 if (!fed) {
                     val inIx = enc.dequeueInputBuffer(10_000)
                     if (inIx >= 0) {
@@ -802,11 +820,13 @@ class VideoSwapper(
     private fun drainEncoder(
         encoder: MediaCodec, muxer: MediaMuxer, started: Boolean,
         addTracks: (MediaFormat) -> Int,
+        isCancelled: () -> Boolean = { false },
         onEOS: (() -> Unit)? = null,
     ): Boolean {
         var muxing = started
         val info = MediaCodec.BufferInfo()
         while (true) {
+            if (isCancelled()) throw VideoSwapCancelledException()
             val ix = encoder.dequeueOutputBuffer(info, 0)
             when {
                 ix == MediaCodec.INFO_TRY_AGAIN_LATER -> return muxing

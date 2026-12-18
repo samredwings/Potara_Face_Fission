@@ -74,7 +74,8 @@ object AudioDecoder {
      * failing. Throws only on a decoder that cannot be configured.
      */
     fun decode(path: String, trimStartUs: Long = 0L, trimEndUs: Long = Long.MAX_VALUE,
-               trimEndExclusive: Boolean = false): Pcm? {
+               trimEndExclusive: Boolean = false,
+               isCancelled: () -> Boolean = { false }): Pcm? {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(path)
@@ -121,6 +122,7 @@ object AudioDecoder {
             var sawInputEnd = false
             var sawOutputEnd = false
 
+                if (isCancelled()) throw VideoSwapCancelledException()
             while (!sawOutputEnd) {
                 if (!sawInputEnd) {
                     val inIndex = codec.dequeueInputBuffer(TIMEOUT_US)

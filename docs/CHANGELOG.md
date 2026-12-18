@@ -246,3 +246,15 @@
 - Verification in the integration workspace: **173/173 Python regressions passed**, **2/2 native host executables passed** (ffjni_buffer_test and ffjni_guard_test), git diff --check passed, and the source contains one direct GetArrayLength call (inside the checked helper) plus three direct Set*ArrayRegion calls (inside the checked writer helpers).
 - Android Gradle/Kotlin/lint and Android NDK compilation of this supplement were not run locally: the Gradle 8.13 wrapper download timed out, and the workspace did not have the configured Android NDK/CMake installation. The untouched main baseline CI had passed before this change; a new GitHub Actions run for the integrated commit is required before Part 2 handoff.
 - Audit traceability limitation: the supplied Agent 1 report and current repository history do not include the historical text for F-08, F-09, F-10, F-12, F-15, F-17, F-22 and F-24 through F-28. These IDs remain **unclassified/deferred**, not marked fixed or absent. This supplement does not replace the missing original audit memo and does not claim physical-device validation.
+# Changelog
+
+## 2026-12-18 — explicit assignment workflow and video hard-stop (in progress)
+
+- Added a revision-bound immutable face-assignment snapshot policy. Save requires every detected person to have a valid source assignment or Keep Original; target/source-list revisions invalidate the saved lock.
+- Changed per-person selection so tapping a person only highlights them. Selecting another source no longer silently reassigns the highlighted person. Assignment is an explicit action; saved mappings stay locked until Edit Assignments.
+- Added Save Assignments, Edit Assignments and an explicit Swap Now action for still-image face swaps. Face-swap preview warm-up is analysis-only and no longer automatically invokes the swapper when a target is loaded.
+- Added a busy guard around assignment so rapid taps cannot race native assignment calls.
+- Changed video Cancel to abort the active uncommitted segment after the current native frame call returns, skip normal encoder-EOS/final-output handling, tear down media resources and discard the partial file. User cancellation is classified as CANCELLED, not recoverable interruption.
+- Verification: full Kotlin/Robolectric suite passed (93 tests) with ./gradlew :app:testDebugUnitTest -x qnnStage --no-daemon; Android lint passed with ./gradlew :app:lintDebug -x qnnStage --no-daemon; git diff --check clean.
+- APK assembly was attempted but blocked because work/android/ncnn/lib/libncnn.a is not staged in this environment; no APK was produced. Not yet verified: Compose/manual flow, physical-device cancellation latency, pause/resume regression, detector-first model loading, cached face-identity reuse and persistence across process death.
+

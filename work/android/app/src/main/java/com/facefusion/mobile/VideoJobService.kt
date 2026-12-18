@@ -200,7 +200,10 @@ class VideoJobService : Service() {
                 val old = runCatching { store.load() }.getOrNull()
                 val timedOut = VideoJobControl.isTimedOut()
                 val cancelled = VideoJobControl.isCancelled()
-                val interrupted = failure is CancellationException
+                // A user hard-stop is terminal CANCELLED, not a recoverable service
+                // interruption. Platform/coroutine interruption without a cancel request
+                // still preserves committed segments for recovery.
+                val interrupted = failure is CancellationException && !cancelled
                 val recoverable = timedOut || interrupted
                 val next = old?.copy(
                     state = when {

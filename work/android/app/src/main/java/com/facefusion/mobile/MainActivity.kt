@@ -93,6 +93,8 @@ class MainActivity : ComponentActivity() {
     // one still frame on screen. So a tap here stores the person's IDENTITY, and native
     // matches it on every frame of the run.
     private var swapAssignMode by mutableStateOf(false)
+    private var swapAssignmentBusy by mutableStateOf(false)
+    private var savedFaceAssignments by mutableStateOf<SavedFaceAssignments?>(null)
     /** The brush: which source the NEXT tapped person gets, or their own face back. */
     private var swapBrushKeepOriginal by mutableStateOf(false)
     private var swapSelectedPerson by mutableIntStateOf(-1)
@@ -119,6 +121,12 @@ class MainActivity : ComponentActivity() {
      * preview and do nothing at all in the output -- the worst shape a bug can take.
      */
     private var swapPersonIdentity by mutableStateOf<Map<Int, FloatArray>>(emptyMap())
+    private val savedAssignmentsCurrent: Boolean
+        get() = savedFaceAssignments?.let {
+            FaceAssignmentPolicy.isCurrent(
+                it, targetVersion, sourceListRevision, swapPersonThumbs.size, sources.size,
+            )
+        } == true
     private var liveLargestOnly by mutableStateOf(false)
     private var targetFile by mutableStateOf<File?>(null)
     /** Original URI retained for persistent batch recovery; targetFile is only a cache copy. */
@@ -664,6 +672,7 @@ class MainActivity : ComponentActivity() {
         }
         sources = sources + SourceItem(kept, thumb)
         sourceListRevision++
+        savedFaceAssignments = null
         bfsResultReady = false
         return sources.lastIndex
     }
@@ -832,6 +841,7 @@ class MainActivity : ComponentActivity() {
         }
         sources = sources.filterIndexed { i, _ -> i != index }
         sourceListRevision++
+        savedFaceAssignments = null
         bfsResultReady = false
         swapPersonAssignments = swapPersonAssignments.mapNotNull { (person, slot) ->
             when {
@@ -908,6 +918,7 @@ class MainActivity : ComponentActivity() {
 
     /** Forget the target-specific people without changing whether the mode is enabled. */
     private fun resetSwapPersonState() {
+        savedFaceAssignments = null
         swapSelectedPerson = -1
         swapPersonSnapshot = null
         swapPersonBoxes = null
@@ -926,25 +937,61 @@ class MainActivity : ComponentActivity() {
      * by the warmed native pipeline.
      */
     private fun selectSwapSource(index: Int) {
-        if (index !in sources.indices) return
+        if (swapAssignmentBusy || index !in sources.indices) return
         swapBrushKeepOriginal = false
         swapSourceIndex = index
         batchSourceMissing = false
         persistBatchJob()
         if (previewWarm) NativePipe.setActiveSource(index)
-        // In assign mode the row is a BRUSH: picking a source while a person is selected
-        // applies it to them at once, which is what makes either tap order work.
-        if (swapAssignMode && swapSelectedPerson >= 0)
-            assignSwapPerson(swapSelectedPerson, index, keepOriginal = false)
-        else previewOptionsChanged(reloads = false)
+        // Source selection is only selection. It must never mutate a person's
+        // assignment just because a person happened to remain highlighted.
+        previewOptionsChanged(reloads = false)
     }
 
-    /** The other brush: the next person tapped keeps the face they were filmed with. */
+    /** Explicitly assign Keep Original to the currently selected person. */
     private fun selectSwapKeepOriginal() {
-        if (!swapAssignMode) return
-        swapBrushKeepOriginal = true
-        if (swapSelectedPerson >= 0)
-            assignSwapPerson(swapSelectedPerson, KEEP_ORIGINAL, keepOriginal = true)
+        if (!swapAssignMode || savedAssignmentsCurrent || swapAssignmentBusy ||
+            swapSelectedPerson < 0) return
+        // This is an explicit action on the currently highlighted person, not a
+        // brush that changes the meaning of the next person tap.
+        assignSwapPerson(swapSelectedPerson, KEEP_ORIGINAL, keepOriginal = true)
+    }
+
+    private fun assignSelectedSwapPerson() {
+        if (!swapAssignMode || savedAssignmentsCurrent || swapAssignmentBusy ||
+            swapSelectedPerson < 0) return
+        assignSwapPerson(swapSelectedPerson, swapSourceIndex, keepOriginal = false)
+    }
+
+    private fun saveSwapAssignments() {
+        if (!swapAssignMode || savedAssignmentsCurrent || swapAssignmentBusy) return
+        val saved = FaceAssignmentPolicy.save(
+            personCount = swapPersonThumbs.size,
+            assignments = swapPersonAssignments,
+            sourceCount = sources.size,
+            targetRevision = targetVersion,
+            sourceRevision = sourceListRevision,
+        )
+        if (saved == null) {
+            val missing = (0 until swapPersonThumbs.size)
+                .filterNot { it in swapPersonAssignments }
+            status = if (missing.isNotEmpty())
+                "Assign every detected person before saving (missing: " +
+                    missing.joinToString { (it + 1).toString() } + ")"
+            else "One or more assignments refer to a source that is no longer available"
+            return
+        }
+        savedFaceAssignments = saved
+        swapSelectedPerson = -1
+        swapBrushKeepOriginal = false
+        status = "Face assignments saved and locked. Press Swap Now when ready."
+        persistBatchJob()
+    }
+
+    private fun editSwapAssignments() {
+        if (!savedAssignmentsCurrent || swapAssignmentBusy) return
+        savedFaceAssignments = null
+        status = "Face assignments unlocked for editing"
     }
 
     /**
@@ -954,7 +1001,8 @@ class MainActivity : ComponentActivity() {
      * the tap, which is a detector pass plus an embedding, not a lookup.
      */
     private fun assignSwapPerson(person: Int, source: Int, keepOriginal: Boolean) {
-        if (!swapAssignMode || person !in swapPersonThumbs.indices) return
+        if (!swapAssignMode || savedAssignmentsCurrent || swapAssignmentBusy ||
+            person !in swapPersonThumbs.indices) return
         if (!keepOriginal && source !in sources.indices) return
         if (!previewWarm) {
             status = getString(R.string.swap_assign_not_ready)
@@ -971,11 +1019,13 @@ class MainActivity : ComponentActivity() {
         soft.getPixels(px, 0, soft.width, 0, 0, soft.width, soft.height)
         val cx = (box[0] + box[2]) / 2f
         val cy = (box[1] + box[3]) / 2f
+        swapAssignmentBusy = true
         lifecycleScope.launch {
             val acquired = withContext(Dispatchers.IO) {
                 PipeGuard.acquire("swap-assign", 4000)
             }
             if (!acquired) {
+                swapAssignmentBusy = false
                 status = pipeBusyMessage()
                 return@launch
             }
@@ -1044,6 +1094,7 @@ class MainActivity : ComponentActivity() {
                     status = getString(R.string.swap_assign_failed, person + 1)
                     return@launch
                 }
+                savedFaceAssignments = null
                 swapSelectedPerson = person
                 swapBrushKeepOriginal = keepOriginal
                 swapPersonAssignments = swapPersonAssignments +
@@ -1055,20 +1106,20 @@ class MainActivity : ComponentActivity() {
                 previewOptionsChanged(reloads = false)
                 persistBatchJob()
             } finally {
+                swapAssignmentBusy = false
                 PipeGuard.release()
             }
         }
     }
-    /** Tap a face in the row: select them, and apply whatever the brush currently is. */
+    /** A person tap only selects/highlights. Assignment is a separate explicit action. */
     private fun selectSwapPerson(person: Int) {
-        if (person !in swapPersonThumbs.indices) return
+        if (savedAssignmentsCurrent || swapAssignmentBusy ||
+            person !in swapPersonThumbs.indices) return
         swapSelectedPerson = person
-        if (!swapAssignMode) return
-        if (swapBrushKeepOriginal) assignSwapPerson(person, KEEP_ORIGINAL, keepOriginal = true)
-        else assignSwapPerson(person, swapSourceIndex, keepOriginal = false)
     }
 
     private fun toggleSwapAssign() {
+        if (swapAssignmentBusy || savedAssignmentsCurrent) return
         swapAssignMode = !swapAssignMode
         resetSwapPersonState()
         swapBrushKeepOriginal = false
@@ -1089,6 +1140,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun clearSwapAssignments() {
+        if (swapAssignmentBusy) return
+        savedFaceAssignments = null
         swapPersonAssignments = emptyMap()
         swapPersonIdentity = emptyMap()
         swapSelectedPerson = -1
@@ -1175,6 +1228,7 @@ class MainActivity : ComponentActivity() {
         if (!liveRunning) {
             sources = sources + SourceItem(uri, bmp)
             sourceListRevision++
+            savedFaceAssignments = null
             bfsResultReady = false
             liveSourceIndex = sources.lastIndex
             return
@@ -1194,6 +1248,7 @@ class MainActivity : ComponentActivity() {
             if (sourceError != null) { liveNote = sourceError; return@launch }
             sources = sources + SourceItem(uri, bmp)
             sourceListRevision++
+            savedFaceAssignments = null
             bfsResultReady = false
             selectLiveSource(sources.lastIndex)
         }
@@ -2073,6 +2128,15 @@ class MainActivity : ComponentActivity() {
                                 onKeepOriginal = ::selectSwapKeepOriginal,
                                 onToggleAssignMode = ::toggleSwapAssign,
                                 onSelectPerson = ::selectSwapPerson,
+                                onAssignSelectedPerson = ::assignSelectedSwapPerson,
+                                onSaveAssignments = ::saveSwapAssignments,
+                                onEditAssignments = ::editSwapAssignments,
+                                assignmentsSaved = savedAssignmentsCurrent,
+                                assignmentBusy = swapAssignmentBusy,
+                                canSaveAssignments = FaceAssignmentPolicy.save(
+                                    swapPersonThumbs.size, swapPersonAssignments, sources.size,
+                                    targetVersion, sourceListRevision,
+                                ) != null,
                                 onClearAssignments = ::clearSwapAssignments,
                                 hasSource = sourceUri != null,
                                 hasTarget = targetFile != null || targetImage != null,
@@ -2200,6 +2264,14 @@ class MainActivity : ComponentActivity() {
                                 // own trim rule, which the single case must keep.
                                 onBfsSwap = ::runBfsHosted,
                                 onSwap = {
+                                    if (swapAssignMode && !savedAssignmentsCurrent) {
+                                        status = "Save face assignments before starting the swap"
+                                        return@SwapScreen
+                                    }
+                                    if (targetImage != null && !photoMakesVideo) {
+                                        refreshSwapped(force = true, performSwap = true)
+                                        return@SwapScreen
+                                    }
                                     // ⚠ size > 1, not isEmpty. A queue of exactly one is
                                     // the ordinary single-clip run and must keep its TRIM:
                                     // the batch runner deliberately ignores trim, because
@@ -3316,7 +3388,7 @@ class MainActivity : ComponentActivity() {
             " tgt=" + (targetFile != null || targetImage != null))
     }
 
-    private fun refreshSwapped(force: Boolean) {
+    private fun refreshSwapped(force: Boolean, performSwap: Boolean = !opts.swapsFace) {
         if (busy) { skipRefresh("a run owns the pipeline"); return }
         // Coalesced, not dropped: remember that the pane is out of date and redraw once the
         // in-flight one lets go. `force` is OR-ed in so a cold request cannot be downgraded
@@ -3431,6 +3503,11 @@ class MainActivity : ComponentActivity() {
                     pushLipSelection()
                 }
 
+                if (!performSwap) {
+                    swappedFrame = null
+                    previewNote = "Faces ready. Review assignments, save them, then press Swap Now."
+                    return@launch
+                }
                 val out = previews.swap(frame, previewAtMs, voiceFile?.absolutePath)
                 android.util.Log.d("ffpreview", "  swapped faces=" + out.faces +
                                                 " err=" + out.error)
@@ -5551,7 +5628,8 @@ class MainActivity : ComponentActivity() {
                 // so every later seek takes the normal warm path.
                 refreshSwapped(force = true)
             }.onFailure {
-                if (it.message == "cancelled") {
+                if (cancelRequested || it is java.util.concurrent.CancellationException ||
+                    it.message == "cancelled") {
                     // Asked for, not gone wrong: no "Failed:", no stack trace.
                     status = getString(R.string.status_cancelled)
                 } else {

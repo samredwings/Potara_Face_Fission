@@ -362,3 +362,127 @@ available and unchanged.
 - The realme C71 has not been attached. Its model loading, end-to-end user interface, speed, thermals, and sustained inference still require device validation.
 - The CPU-only translated emulator is very slow: the four-frame clip took about 310 seconds. Do not treat this as a phone performance estimate; measure on the target ARM handset and use the existing Fast video tracking control where the motion/quality trade-off is acceptable.
 - Camera/live and batch UI workflows need dedicated device regression. The proprietary QNN build remains SDK-gated; the verified build is CPU-only NCNN.
+> **Execution authority:** The active, source-verified implementation sequence is now [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). This roadmap remains long-range project context; where priorities conflict, the implementation plan and the user's main-only instruction take precedence.
+
+### Current assignment for the next implementation session
+
+Continue from current main and follow IMPLEMENTATION_PLAN.md. The immediate work is M1 deterministic face assignment and M2 video hard-stop cancellation. The latest execution ledger identifies completed code, open work, test evidence and device-only acceptance. Do not restart source recovery or the old content-classification pass unless a fresh audit proves it is still needed.
+
+### Required phase report
+
+For every phase, report:
+
+```text
+PHASE:
+OBJECTIVE:
+FILES INSPECTED:
+FILES MODIFIED:
+FILES CREATED:
+FILES REMOVED:
+DEPENDENCIES CHANGED:
+IMPLEMENTATION DETAILS:
+BUILD COMMAND:
+BUILD RESULT:
+TESTS PERFORMED:
+TEST RESULTS:
+KNOWN ISSUES:
+GIT COMMIT:
+NEXT PHASE:
+```
+
+## 11. Documentation status
+
+### Present
+
+- `README.md`
+- `docs/DEVELOPMENT_ROADMAP.md`
+- `docs/SOURCE_INVENTORY.md`
+- `docs/UPSTREAM_SOURCE.md`
+- `docs/BUILD_INSTRUCTIONS.md`
+- `docs/CONTENT_GATE_REMOVAL.md`
+- `docs/LICENSE_AUDIT.md`
+- `docs/CHANGELOG.md`
+- `docs/ESCALATION_PROTOCOL.md`
+- `work/android/BUILDING.md`
+
+### Planned after baseline build
+
+- `docs/PROJECT_OVERVIEW.md`
+- `docs/ARCHITECTURE.md`
+- `docs/MODEL_MANAGEMENT.md`
+- `docs/TESTING_STRATEGY.md`
+- `docs/PERFORMANCE_REPORT.md`
+- `docs/TROUBLESHOOTING.md`
+
+Do not fill these with assumed results. Architecture, testing, and performance documentation
+must be grounded in the actual source and measured build/device runs.
+
+
+## 12. Required BFS Best Face Swap integration — optional hosted image route implemented; offline path open
+
+BFS is an optional additional face-swap route. The current on-device Hyperswap path remains
+available and unchanged.
+
+### Candidate source and model contract
+
+- Candidate adapter source: `Alissonerdx/BFS-Best-Face-Swap`. The hosted demo's workflow is
+  `bfs_head_v1_qwen_2.1`, paired with Qwen Image 2.1 and optionally the Viggle turbo LoRA.
+  The adapter, matching base model, and license terms must be considered together.
+- BFS is a Diffusers LoRA adapter, not a standalone ncnn graph. The hosted Space documents
+  image 1 as target/body and image 2 as reference face; reversing these inputs breaks the
+  intended operation.
+
+### Current integration status
+
+- The Swap screen offers **BFS online (optional)** for still photos. It uploads the chosen
+  source face and target only after explicit confirmation, runs the public
+  `hugging-apps/bfs-best-face-swap` Gradio `/face_swap` endpoint, downloads the result,
+  displays it, and reuses the existing Save action.
+- The Space's live revision was checked at SHA
+  `eae055aaafa6f4f0c0bea9b1e02975c3f2882092`. Its upload, inference job, and result flow
+  completed against the published example photos and in the Android 15 emulator.
+- Rechecked the live Space on 2026-12-01: the public Space API reports revision `eae055aaafa6f4f0c0bea9b1e02975c3f2882092`, and Gradio `/config` still exposes the nine `face_swap` inputs in the order used by the Android client. The live `app.py` contract confirms argument 1 is `reference_face` (mapped to `<image2>`) and argument 2 is `target_image` (mapped to `<image1>`); the Android payload order is correct. This was a schema/source check only, with no user image uploaded.
+- The hosted path is image-only and requires network access. The public Space can change
+  independently, has its own availability and quotas, and processes uploaded photos on
+  Hugging Face. The app warns that the Qwen base model has non-commercial terms before
+  upload; users must have permission to use selected images.
+- The Gradio event stream is capped at 2 MiB of raw bytes before line buffering; returned event IDs are validated before being appended to the endpoint path; JSON response reads observe cancellation; and redirects are disabled on all Gradio HTTP connections. Five additional regression checks cover the new service-contract preflight: before creating temporary upload copies or transmitting either photo, the app fetches `/config` (bounded to 1 MiB) and checks the expected Space ID, `/gradio_api` prefix, exactly one `face_swap` dependency, nine ordered input types/labels, two output types, and the submitted base-model/resolution choices. A live `/config` check on 2026-12-01 matched all these expectations (Gradio 6.28.0); no user photos were uploaded for this check. The full Python suite passes 34/34, Gradle test lifecycle and Kotlin Debug/Release compilation pass, and a fresh CPU-only APK assembles, installs and launches on an Android 15 Pixel 9 emulator with `libffnative.so` loaded. This verifies contract detection, packaging and launch, not a new live inference request or target-handset behavior.
+- The client streams source and upload files with a 40 MB per-image bound and cancellation
+  checks, caps result-image and JSON response reads, restricts returned result URLs to HTTPS
+  on the configured Space host, and disconnects HTTP connections on every exit path. The
+  additional `/config` preflight fails closed on identity/schema drift before reading either
+  photo. Source-regression checks cover both transport safeguards and the preflight boundary.
+  These checks do not replace a live inference request or target Android device test.
+- Existing FaceFusion Mobile ncnn models remain intact and are not relabeled: local
+  Hyperswap stays the default on-device path. No existing weights were removed or replaced.
+- Local/offline BFS, video, batch, and live BFS remain open.
+
+### Remaining work
+
+1. An app-side fail-closed schema preflight is implemented and was matched against the live `/config` on 2026-12-01. An immutable Space revision pin or controlled proxy is still required before release because the public service implementation can change while preserving a similar schema.
+2. Add a repeatable image regression test using consented inputs, checking image decode,
+   dimensions, and saved output.
+3. Prove a specific BFS adapter/base/runtime on the 6 GB CPU-only target. Measure model
+   bytes, peak memory, load and inference time, CPU use, and thermal behavior. Do not call
+   hosted inference offline support.
+4. Consider video, batch, or live extensions only after cost, privacy, latency, frame-time,
+   and memory behavior are measured.
+
+**Hosted image milestone:** previously exercised on Android 15 with a successful BFS request, result review, and gallery save. Transport safety hardening and a fail-closed live-schema preflight are now implemented; the updated app builds and launches on Android 15. The 2026-12-01 public `/config` compatibility check is a metadata/schema test only, not an image inference run. Immutable service revision pinning/proxying, a repeatable consented-image regression, updated end-to-end BFS inference, target-device validation, and local/offline BFS remain OPEN.
+
+## Validation update (2026-12-03)
+
+### Verified on the available Android sandbox
+
+- Four required NCNN CPU model pairs were downloaded through the app's own model manager and loaded by the ARM64 native library.
+- A still-image swap completed through NativePipe.processFrame on Android 15 / 4.01 GB emulator RAM. The output PNG was saved and reopened. Face-embedding cosine was 0.8226 to the requested source versus 0.0651 to the original target, exceeding the diagnostic 0.05 identity margin.
+- The normal VideoSwapper path completed a 2-second / four-frame H.264 clip. The resulting MP4 reports 320 x 400, 2 fps, 4 frames and decodes without errors.
+- Peak app PSS was approximately 1.98 GB during native inference and fell to about 118-127 MB after the native pipeline released its working memory.
+- Python regression tests: 44/44 passed. CPU-only Debug APK assembly and Release Kotlin compilation succeeded.
+
+### Still open
+
+- The sandbox has no 6 GB Android image. The 4.01 GB emulator is a stricter memory-pressure exercise, not an exact realme C71 simulation.
+- The realme C71 has not been attached. Its model loading, end-to-end user interface, speed, thermals, and sustained inference still require device validation.
+- The CPU-only translated emulator is very slow: the four-frame clip took about 310 seconds. Do not treat this as a phone performance estimate; measure on the target ARM handset and use the existing Fast video tracking control where the motion/quality trade-off is acceptable.
+- Camera/live and batch UI workflows need dedicated device regression. The proprietary QNN build remains SDK-gated; the verified build is CPU-only NCNN.
