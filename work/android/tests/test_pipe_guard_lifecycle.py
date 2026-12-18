@@ -11,7 +11,7 @@ MODEL_PATHS = ROOT / "app/src/main/java/com/facefusion/mobile/ModelPaths.kt"
 class PipeGuardLifecycleTests(unittest.TestCase):
     def test_preview_refresh_enters_finally_before_any_suspendable_or_native_work(self):
         source = MAIN.read_text(encoding="utf-8")
-        marker = "private fun refreshSwapped(force: Boolean) {"
+        marker = "private fun refreshSwapped(force: Boolean, performSwap: Boolean = !opts.swapsFace) {"
         self.assertIn(marker, source)
         body = source.split(marker, 1)[1].split("\n    private fun ", 1)[0]
 

@@ -122,7 +122,7 @@ object AudioDecoder {
             var sawInputEnd = false
             var sawOutputEnd = false
 
-                if (isCancelled()) throw VideoSwapCancelledException()
+            if (isCancelled()) throw VideoSwapCancelledException()
             while (!sawOutputEnd) {
                 if (!sawInputEnd) {
                     val inIndex = codec.dequeueInputBuffer(TIMEOUT_US)

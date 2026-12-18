@@ -58,3 +58,24 @@ Six source-contract regressions cover the cache lifetime, confidence/weight/sele
 The MobileFaceNet candidates inspected in this pass produce 128-D embeddings, while Potara's current ArcFace/Hyperswap identity path uses 512-D embeddings. They are not drop-in replacements. A lighter recogniser must preserve the 512-D contract or be accompanied by a deliberate embedding migration and representative identity-quality evaluation. A lighter landmark model must also reproduce the current alignment contract before replacing 2DFAN4.
 
 No target-device PSS, sustained FPS, thermal or face-identity improvement is claimed. Realme C71 physical-device validation remains required.
+
+
+## Adaptive detector cadence (experimental, opt-in)
+
+The single-face tracker now adapts the detector interval to the last tracked frame's
+landmark confidence and normalized landmark displacement. The caller's configured
+`trackPeriod` remains the hard upper bound; a request of zero still disables tracking.
+A confident, low-motion track may use up to eight frames between real detections. A
+moderate confidence/motion signal falls back to at most two frames, while low confidence,
+large motion, or malformed landmark coordinates force detection on the next frame.
+
+The policy does not apply to multi-face, reference-face, per-person assignment, or explicit
+lip-reference modes: those paths continue to require fresh detections. The tracker still
+runs 2DFAN4 on every frame and recomputes alignment; only YOLO detection and its whole-frame
+letterbox are skipped. The recogniser embedding cache retains its existing stricter gates.
+
+The feature does not increase any user's selected interval, and the shipping default remains
+unchanged when `trackPeriod` is zero. Thresholds are conservative engineering defaults, not
+calibrated from the realme C71. The real-device acceptance run must compare fixed cadence vs
+adaptive cadence on the same consented clip, recording FPS, identity cosine, failed frames,
+PSS and thermal state before enabling any more aggressive default.

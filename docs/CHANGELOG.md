@@ -77,6 +77,14 @@
 
 # Changelog
 
+## 2026-12-19 — adaptive CPU face tracking
+
+- Added an opt-in adaptive detector cadence for the existing single-face video tracker. High-confidence, low-motion tracks may use up to eight frames between YOLO detections; moderate motion/confidence reduces the interval to at most two; low confidence, large motion, or malformed landmark coordinates force the next-frame detector pass.
+- The user's configured tracking interval remains a hard upper bound. A zero interval remains disabled, and multi-face/reference/assignment/lip-reference paths continue to force fresh detections. 2DFAN4 still runs every frame; only detector and full-frame letterbox work is skipped.
+- Added a standalone C++ policy test covering interval bounds, confidence/motion thresholds, normalized landmark displacement, and non-finite input fail-safe behavior.
+- Validation: **199/199 Python regressions**, **93/93 Kotlin/Robolectric tests**, **Android lint 0 errors (90 warnings)**, and Android ARM64 CMake compile-only build passed. The adaptive policy and tracked-embedding focused tests passed. No Android device FPS, memory, thermal, or identity-quality improvement is claimed; thresholds remain experimental and the default zero-track-period path is unchanged. No Android device FPS, memory, thermal, or identity-quality improvement is claimed; thresholds remain experimental and the default zero-track-period path is unchanged.
+
+
 ## 2026-12-12
 
 - Updated NCNN CPU scheduling to use NCNN's Android big-core affinity mask and detected big-core count, applying the non-thread-safe affinity switch once and retaining the bounded two-worker low-memory / four-worker normal caps. Existing FP16 packed/storage/arithmetic options and the existing `-O3` / static OpenMP native build remain unchanged.

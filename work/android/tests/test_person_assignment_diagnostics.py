@@ -21,7 +21,7 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
     def test_swap_person_assignment_serializes_native_pipeline_access(self):
         source = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
         start = source.index("private fun assignSwapPerson(")
-        end = source.index("\n    /** Tap a face in the row", start)
+        end = source.index("\n    private fun selectSwapPerson(", start)
         body = source[start:end]
 
         # assignFaceAt touches the process-global native pipeline. It must not race a

@@ -11,6 +11,7 @@
 #include <mutex>
 
 #include "ffnn.h"
+#include "fftrack_policy.h"
 
 // FFDEBUG=1 prints what each stage actually produced.  Cheap, and the alternative is
 // guessing at a tensor layout from the host side.
@@ -319,6 +320,8 @@ struct Pipeline::Impl {
     float lm68[136]{};
     float lm5[10]{};
     float detScore = 0;
+    float landmarkScore = 0;
+    float normalizedMotion = 0;
     // Cached identity is valid only while the single-face geometric track is valid.
     // It is reused only when the current swap configuration does not consume a fresh
     // target embedding (default blend, no reference/assignment/lip identity selector).
@@ -328,6 +331,8 @@ struct Pipeline::Impl {
     void reset() {
       valid = false;
       since = 0;
+      landmarkScore = 0;
+      normalizedMotion = 0;
       embeddingValid = false;
     }
   };
@@ -665,8 +670,10 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
   double t0 = 0;
 
   auto& tr = p_->track;
-  const int trackPeriod =
+  const int requestedTrackPeriod =
       p_->trackPeriodOverride >= 0 ? p_->trackPeriodOverride : ffTrackPeriod();
+  const int trackPeriod = fftrack::adaptivePeriod(
+      requestedTrackPeriod, tr.landmarkScore, tr.normalizedMotion);
   // A track preserves one already-detected face; it cannot discover another person
   // entering between detector passes. Multi-face, reference, assignment and explicit
   // lip-target modes therefore always require fresh detections. The speed option is
@@ -1009,6 +1016,9 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
       }
       const float lw = bx1 - bx0, lh = by1 - by0;
       if (lw > 1.f && lh > 1.f) {
+        const float normalizedMotion = tr.valid
+            ? fftrack::normalizedLandmarkMotion(tr.lm68, f.landmark68)
+            : 0.0f;
         if (!useTrack) {
           // Only a REAL detection may (re)learn the mapping -- relearning it from a
           // reconstructed box would just re-derive the constants it was built from and
@@ -1024,6 +1034,8 @@ std::vector<Face> Pipeline::analyse(const ffcv::Image& frame, bool boxesOnly,
         } else {
           ++tr.since;
         }
+        tr.landmarkScore = f.lmScore;
+        tr.normalizedMotion = normalizedMotion;
         std::memcpy(tr.lm68, f.landmark68, sizeof(tr.lm68));
         std::memcpy(tr.lm5, f.landmark5_68, sizeof(tr.lm5));
         std::memcpy(tr.embedding, f.embedding, sizeof(tr.embedding));
