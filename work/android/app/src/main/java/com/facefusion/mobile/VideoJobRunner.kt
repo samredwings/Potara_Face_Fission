@@ -4,11 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import java.io.File
 import java.io.RandomAccessFile
-import kotlin.math.ceil
 import kotlin.math.max
 
 internal object VideoJobRunner {
@@ -77,16 +78,28 @@ internal object VideoJobRunner {
             restoreLipTargets(initial)
 
             var record = verifyCommittedSegments(initial, jobDir)
-            val sourceFps = videoFps(input)
-            val outputFps = if (record.options.outputFps in 1..sourceFps)
-                record.options.outputFps else sourceFps
+            // Read the same track metadata as VideoSwapper. MediaMetadataRetriever can
+            // report a fractional capture rate (for example 23.976) which this path used
+            // to truncate to 23 while MediaExtractor's KEY_FRAME_RATE was 24. That made
+            // progress exceed 100% even though the encoded frame count was correct.
+            val sourceFps = videoInputFps(input)
+            val outputFps = VideoFrameRate.outputFps(record.options.outputFps, sourceFps)
             val endUs = if (record.trimEndUs == Long.MAX_VALUE) videoDurationUs(input)
                 else record.trimEndUs
             require(endUs > record.trimStartUs) { "selected video trim range is empty" }
-            val frameTotal = ceil((endUs - record.trimStartUs) / 1_000_000.0 * outputFps)
-                .toInt().coerceAtLeast(1)
+            val frameTotal = VideoFrameRate.estimatedFrames(endUs - record.trimStartUs, outputFps)
+            BugReport.appendRunLog(
+                context,
+                "video frame estimate: inputFps=$sourceFps; outputFps=$outputFps; " +
+                    "source=MediaFormat.KEY_FRAME_RATE; frames=$frameTotal; " +
+                    "spanUs=${endUs - record.trimStartUs}",
+            )
             val startedAt = System.currentTimeMillis()
             val elapsedBefore = record.elapsedMs
+            // Keep pause latency bounded even for jobs persisted by older versions with
+            // the former 15-second default. A pause still waits for a fully finalized and
+            // committed segment; it just no longer has to wait for a long whole-clip segment.
+            val checkpointDurationUs = minOf(record.segmentDurationUs, VideoJobStore.DEFAULT_SEGMENT_US)
             var committedFrames = record.segments.sumOf { it.videoSamples }
             var cursor = record.committedUntilUs
             var lastDiagnosticAt = 0L
@@ -122,7 +135,7 @@ internal object VideoJobRunner {
                     ).also(onRecord)
                 }
 
-                val segmentEnd = minOf(endUs, cursor + record.segmentDurationUs)
+                val segmentEnd = minOf(endUs, cursor + checkpointDurationUs)
                 val index = record.segments.size
                 val segmentName = "segment-" + index.toString().padStart(5, '0')
                 val partial = File(jobDir, "$segmentName.partial.mp4")
@@ -473,27 +486,24 @@ internal object VideoJobRunner {
         }
     }
 
-    private fun videoFps(file: File): Int {
-        val retriever = MediaMetadataRetriever()
+    private fun videoInputFps(file: File): Int {
+        val extractor = MediaExtractor()
         return try {
-            retriever.setDataSource(file.absolutePath)
-            val captureFps = retriever.extractMetadata(
-                MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE,
-            )?.toFloatOrNull()
-            val durationMs = retriever.extractMetadata(
-                MediaMetadataRetriever.METADATA_KEY_DURATION,
-            )?.toLongOrNull() ?: 0L
-            val frames = retriever.extractMetadata(
-                MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT,
-            )?.toIntOrNull()
-            when {
-                captureFps != null && captureFps > 1f -> captureFps.toInt().coerceIn(1, 120)
-                frames != null && durationMs > 0L ->
-                    (frames * 1_000.0 / durationMs).toInt().coerceIn(1, 120)
-                else -> 30
+            extractor.setDataSource(file.absolutePath)
+            val videoFormat = (0 until extractor.trackCount)
+                .asSequence()
+                .map(extractor::getTrackFormat)
+                .firstOrNull { format ->
+                    format.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+                }
+            val frameRate = videoFormat?.let { format ->
+                if (format.containsKey(MediaFormat.KEY_FRAME_RATE))
+                    format.getInteger(MediaFormat.KEY_FRAME_RATE)
+                else null
             }
+            VideoFrameRate.inputFps(frameRate)
         } finally {
-            retriever.release()
+            extractor.release()
         }
     }
 

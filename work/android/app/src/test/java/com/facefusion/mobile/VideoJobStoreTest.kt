@@ -78,6 +78,10 @@ class VideoJobStoreTest {
         updatedAtMs = 1_765_000_098_500L,
     )
 
+    @Test fun newJobsUseFiveSecondPauseCheckpoints() {
+        assertEquals(5_000_000L, VideoJobStore.DEFAULT_SEGMENT_US)
+    }
+
     @Test fun roundTripsOptionsAssignmentsSegmentsAndUnicodeNames() {
         val store = VideoJobStore(File(folder.root, "job.json"))
         val expected = sample()

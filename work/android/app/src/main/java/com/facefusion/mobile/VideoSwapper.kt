@@ -200,13 +200,15 @@ class VideoSwapper(
         val uprightW = if (rotation == 90 || rotation == 270) height else width
         val uprightH = if (rotation == 90 || rotation == 270) width else height
 
-        val inFps = if (vf.containsKey(MediaFormat.KEY_FRAME_RATE))
-            vf.getInteger(MediaFormat.KEY_FRAME_RATE) else 30
+        val inFps = VideoFrameRate.inputFps(
+            if (vf.containsKey(MediaFormat.KEY_FRAME_RATE))
+                vf.getInteger(MediaFormat.KEY_FRAME_RATE) else null,
+        )
         // Never above the input: duplicating frames would cost a full swap each and add
         // nothing. 0 (or anything silly) means "keep the input rate".
-        val fps = if (outputFps in 1..inFps) outputFps else inFps
+        val fps = VideoFrameRate.outputFps(outputFps, inFps)
         val spanUs = (if (trimEndUs == Long.MAX_VALUE) durationUs(vf) else trimEndUs) - trimStartUs
-        val expected = ((spanUs / 1_000_000.0) * fps).toInt().coerceAtLeast(1)
+        val expected = VideoFrameRate.estimatedFrames(spanUs, fps)
 
         /*
          * THE OUTPUT SIZE, on the SHORT edge, so the aspect ratio is untouched and "720p"

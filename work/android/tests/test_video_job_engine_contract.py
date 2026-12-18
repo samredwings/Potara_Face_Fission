@@ -21,6 +21,17 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.screen = (JAVA / "ui/SwapScreen.kt").read_text()
         self.manifest = MANIFEST.read_text()
 
+    def test_video_job_frame_estimate_uses_the_same_media_format_rate_as_the_swapper(self):
+        self.assertIn("private fun videoInputFps(file: File)", self.runner)
+        self.assertIn("MediaExtractor()", self.runner)
+        self.assertIn("MediaFormat.KEY_FRAME_RATE", self.runner)
+        self.assertIn("VideoFrameRate.outputFps", self.runner)
+        self.assertIn("VideoFrameRate.estimatedFrames", self.runner)
+        self.assertNotIn("METADATA_KEY_CAPTURE_FRAMERATE", self.runner)
+        self.assertIn("VideoFrameRate.inputFps", self.swapper)
+        self.assertIn("VideoFrameRate.outputFps", self.swapper)
+        self.assertIn("VideoFrameRate.estimatedFrames", self.swapper)
+
     def test_manifest_declares_media_processing_service_and_permission(self):
         self.assertIn("android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING", self.manifest)
         self.assertIn('android:name=".VideoJobService"', self.manifest)
@@ -47,7 +58,9 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertNotIn("pendingWork", self.service)
 
     def test_background_job_uses_shorter_checkpoints_and_logs_memory(self):
-        self.assertIn("DEFAULT_SEGMENT_US = 15_000_000L", self.store)
+        self.assertIn("DEFAULT_SEGMENT_US = 5_000_000L", self.store)
+        self.assertIn("checkpointDurationUs = minOf(record.segmentDurationUs, VideoJobStore.DEFAULT_SEGMENT_US)", self.runner)
+        self.assertIn("cursor + checkpointDurationUs", self.runner)
         self.assertIn("BugReport.memorySnapshot(context)", self.runner)
         self.assertIn("NativePipe.stageMillis()", self.runner)
         self.assertIn("now - lastDiagnosticAt >= 10_000L", self.runner)
