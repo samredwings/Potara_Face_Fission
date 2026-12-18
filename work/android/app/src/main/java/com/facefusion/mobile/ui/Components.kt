@@ -60,12 +60,10 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 
 /**
- * FaceFusion's mark, on a light plate.
+ * Potara's supplied Emerald mark, shared with the Android launcher icon.
  *
- * The plate is not decoration. The artwork is a BLACK ring with the face carved out of it,
- * so on a near-black background the ring disappears and all that is left is a face floating
- * in space. Insetting it inside a white circle reproduces exactly what the launcher icon
- * does, and for the same reason.
+ * Keep the same source artwork in the app header and on the home screen so the brand
+ * cannot drift between the launcher and the first page.
  */
 @Composable
 fun AppMark(size: Dp = 30.dp, modifier: Modifier = Modifier) {
@@ -73,12 +71,10 @@ fun AppMark(size: Dp = 30.dp, modifier: Modifier = Modifier) {
         modifier.size(size).clip(CircleShape).background(Color.White),
         contentAlignment = Alignment.Center,
     ) {
-        // ⚠ drawable/ff_mark, NOT mipmap/ic_launcher. On API 26+ the launcher name resolves
-        // to the adaptive-icon XML, and painterResource cannot load an AdaptiveIconDrawable
-        // -- it throws "Only VectorDrawables and rasterized asset types are supported" at
-        // first composition, which crashes the app on launch rather than at build time.
+        // Use the raster PNG itself, not the adaptive-icon XML resource. On API 26+ the
+        // launcher name resolves to an AdaptiveIconDrawable, which painterResource cannot load.
         Image(
-            painterResource(R.drawable.ff_mark), null,
+            painterResource(R.mipmap.ic_launcher_emerald), null,
             Modifier.fillMaxSize().padding(1.5.dp),
         )
     }
