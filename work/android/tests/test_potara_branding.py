@@ -11,6 +11,8 @@ class PotaraBrandingTests(unittest.TestCase):
         gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('"Potara Face Fission Dev" else "Potara Face Fission"', gradle)
         self.assertRegex(gradle, r'(?m)^\s*versionCode\s*=\s*[1-9]\d*\s*$')
+        self.assertRegex(gradle, r'(?m)^\s*versionName\s*=\s*"[^"]+\$variantTag"')
+        self.assertIn('archivesBaseName", "potara-face-fission-$versionName', gradle)
 
     def test_in_app_wordmark_displays_full_potara_name(self):
         components = (JAVA / "ui/Components.kt").read_text(encoding="utf-8")

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.54 (versionCode 132) — 2026-12-19
+
+- Completed the branding test repair: the versionCode assertion is now version-agnostic, a versionName/variantTag declaration check is retained, and the existing archivesBaseName naming assertion is preserved as a separate assertion.
+- Bumped the install-test build to 0.9.54 / versionCode 132. Earlier 0.9.51–0.9.53 artifacts are not approved for handoff; only the exact 0.9.54 CI artifacts will be emulator-tested and considered.
+
 ## 0.9.53 (versionCode 131) — 2026-12-19
 
 - Fixed the malformed branding-test edit from the 0.9.52 commit. The Python assertion had become one unterminated line, so CI failed during test-module import; no 0.9.52 APK is approved for distribution.

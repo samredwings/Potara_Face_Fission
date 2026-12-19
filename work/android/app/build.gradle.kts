@@ -539,10 +539,11 @@ android {
         // 129 = 0.9.51: retry encoder EOS input submission and drain pending output before
         //               waiting for final output EOS, preventing a skipped EOS signal.
         // 130 = 0.9.52: attempted version-agnostic branding check; CI exposed a malformed edit.
-        // 131 = 0.9.53: repair the Python assertion line and keep it independent of build numbers.
+        // 131 = 0.9.53: repair the version-agnostic branding assertion syntax.
+        // 132 = 0.9.54: retain archive naming coverage while keeping version checks dynamic.
         // Every changed install-test APK receives a fresh version name and code.
-        versionCode = 131
-        versionName = "0.9.53$variantTag"    // "-dev" marks the explicit developer identity
+        versionCode = 132
+        versionName = "0.9.54$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
