@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-19 — centralized M1 face-assignment session
+
+- Added a single `FaceAssignmentSession` Compose snapshot to own Swap assignment mode, phase (`DISABLED`, `EDITING`, `ASSIGNING`), draft mappings, save lock, per-person identity vectors and the frozen-snapshot identity cache. `MainActivity` now routes person/source selection, assign, save, edit, clear, enable/disable and async assignment completion through pure session transitions.
+- Made the native identity assignment window exclusive: a second assignment, person selection or clear cannot mutate the session while native assignment is in flight. Completion commits the mapping and a defensive copy of the 512-float identity together; failures leave the draft uncommitted and release the phase in `finally`.
+- Save now requires one finite 512-float identity for every person mapping, preventing a saved/locked assignment set that cannot be replayed into a fresh native pipeline. Moving the active source cursor does not unlock saved assignments; changing the target/source revision still invalidates the snapshot.
+- Added focused session-policy tests for lifecycle, independent selection, exclusive assignment, identity integrity, save/edit locking, clear/disable and cursor behavior.
+- Local verification after implementation: Python 204/204; Kotlin/Robolectric 121/121 across 28 suites; `:app:lintDebug` BUILD SUCCESSFUL (0 errors); `:app:compileReleaseKotlin` BUILD SUCCESSFUL; `git diff --check` clean. Fresh GitHub CI/APKs and physical realme handset acceptance remain pending for this patch.
+
 ## 2026-12-19 — hosted token scope, release-key seam, API service type and audit cleanup
 
 - Fixed F-08: a saved Hugging Face bearer token is now attached only to the exact `huggingface.co` Hub metadata origin. The public `hugging-apps-bfs-best-face-swap.hf.space` host and lookalikes receive no token, including the result-download connection. Added host-policy tests and updated source-contract checks.

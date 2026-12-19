@@ -71,7 +71,6 @@ class MainActivity : ComponentActivity() {
     private var sources by mutableStateOf<List<SourceItem>>(emptyList())
     // Bumped on every source-slot list mutation; async face assignments reject stale indices.
     @Volatile private var sourceListRevision = 0
-    private var swapSourceIndex by mutableIntStateOf(0)
     private var liveSourceIndex by mutableIntStateOf(0)
 
     /**
@@ -92,12 +91,78 @@ class MainActivity : ComponentActivity() {
     // them. A video swap has no such thing at the moment the user is choosing: there is
     // one still frame on screen. So a tap here stores the person's IDENTITY, and native
     // matches it on every frame of the run.
-    private var swapAssignMode by mutableStateOf(false)
-    private var swapAssignmentBusy by mutableStateOf(false)
-    private var savedFaceAssignments by mutableStateOf<SavedFaceAssignments?>(null)
+    /** One Compose snapshot owns mode, draft, saved lock and all identity material. */
+    private var swapAssignmentSession by mutableStateOf(FaceAssignmentSession())
+    private var swapAssignMode: Boolean
+        get() = swapAssignmentSession.isEnabled
+        set(value) {
+            swapAssignmentSession = if (value)
+                FaceAssignmentSessionPolicy.enable(swapAssignmentSession)
+            else FaceAssignmentSessionPolicy.disable(swapAssignmentSession)
+        }
+    private var swapAssignmentBusy: Boolean
+        get() = swapAssignmentSession.isBusy
+        set(value) {
+            swapAssignmentSession = if (value)
+                FaceAssignmentSessionPolicy.beginAssignment(swapAssignmentSession)
+                    ?: swapAssignmentSession
+            else FaceAssignmentSessionPolicy.finishAssignment(swapAssignmentSession)
+        }
+    private var savedFaceAssignments: SavedFaceAssignments?
+        get() = swapAssignmentSession.saved
+        set(value) {
+            swapAssignmentSession = if (value == null)
+                swapAssignmentSession.copy(saved = null)
+            else FaceAssignmentSessionPolicy.save(swapAssignmentSession, value)
+                ?: swapAssignmentSession
+        }
     /** The brush: which source the NEXT tapped person gets, or their own face back. */
-    private var swapBrushKeepOriginal by mutableStateOf(false)
-    private var swapSelectedPerson by mutableIntStateOf(-1)
+    private var swapBrushKeepOriginal: Boolean
+        get() = swapAssignmentSession.draft.keepOriginalBrush
+        set(value) {
+            swapAssignmentSession = FaceAssignmentSessionPolicy.updateDraft(
+                swapAssignmentSession,
+                swapAssignmentSession.draft.copy(keepOriginalBrush = value),
+            )
+        }
+    private var swapSelectedPerson: Int
+        get() = swapAssignmentSession.draft.selectedPerson
+        set(value) {
+            swapAssignmentSession = FaceAssignmentSessionPolicy.updateDraft(
+                swapAssignmentSession,
+                swapAssignmentSession.draft.copy(selectedPerson = value),
+            )
+        }
+    private var swapSourceIndex: Int
+        get() = swapAssignmentSession.draft.activeSource
+        set(value) {
+            swapAssignmentSession = FaceAssignmentSessionPolicy.updateDraft(
+                swapAssignmentSession,
+                swapAssignmentSession.draft.copy(activeSource = value),
+            )
+        }
+    private var swapPersonAssignments: Map<Int, Int>
+        get() = swapAssignmentSession.draft.assignments
+        set(value) {
+            swapAssignmentSession = FaceAssignmentSessionPolicy.updateDraft(
+                swapAssignmentSession,
+                swapAssignmentSession.draft.copy(assignments = value),
+            )
+        }
+    private var swapPersonIdentity: Map<Int, FloatArray>
+        get() = swapAssignmentSession.identities
+        set(value) {
+            swapAssignmentSession = FaceAssignmentSessionPolicy.withIdentities(
+                swapAssignmentSession, value,
+            )
+        }
+    private var swapPersonIdentityCache: Map<Int, FloatArray>?
+        get() = swapAssignmentSession.identityCache
+        set(value) {
+            swapAssignmentSession = FaceAssignmentSessionPolicy.withIdentityCache(
+                swapAssignmentSession, value,
+            )
+        }
     /**
      * The detected people shown by Assign per person, captured ONCE per target.
      *
@@ -112,29 +177,17 @@ class MainActivity : ComponentActivity() {
     private var swapPersonSnapshotTarget by mutableIntStateOf(-1)
     private var swapPersonThumbs by mutableStateOf<List<Bitmap>>(emptyList())
     /** person index -> source slot, or [KEEP_ORIGINAL]. */
-    private var swapPersonAssignments by mutableStateOf<Map<Int, Int>>(emptyMap())
     /**
-     * person index -> their 512-float identity.
-     *
-     * ⚠ Kept in Kotlin because pressing Swap builds a FRESH pipeline and every assignment
-     * on the warm one goes with it. Without this the mode would work perfectly in the
-     * preview and do nothing at all in the output -- the worst shape a bug can take.
+     * The detected people's 512-float identities are session-owned because Swap builds a
+     * fresh native pipeline; every chosen identity must be restored into that pipeline.
+     * The full identity cache is also session-owned and invalidated with the snapshot.
      */
-    private var swapPersonIdentity by mutableStateOf<Map<Int, FloatArray>>(emptyMap())
-    /** Full native identities, lazily extracted once for the frozen people snapshot. */
-    private var swapPersonIdentityCache by mutableStateOf<Map<Int, FloatArray>?>(null)
-    private fun currentSwapAssignmentDraft() = FaceAssignmentDraft(
-        selectedPerson = swapSelectedPerson,
-        activeSource = swapSourceIndex,
-        assignments = swapPersonAssignments,
-        keepOriginalBrush = swapBrushKeepOriginal,
-    )
+    private fun currentSwapAssignmentDraft() = swapAssignmentSession.draft
 
     private fun applySwapAssignmentDraft(draft: FaceAssignmentDraft) {
-        swapSelectedPerson = draft.selectedPerson
-        swapSourceIndex = draft.activeSource
-        swapPersonAssignments = draft.assignments
-        swapBrushKeepOriginal = draft.keepOriginalBrush
+        swapAssignmentSession = FaceAssignmentSessionPolicy.updateDraft(
+            swapAssignmentSession, draft,
+        )
     }
     private val savedAssignmentsCurrent: Boolean
         get() = savedFaceAssignments?.let {
@@ -933,15 +986,11 @@ class MainActivity : ComponentActivity() {
 
     /** Forget the target-specific people without changing whether the mode is enabled. */
     private fun resetSwapPersonState() {
-        savedFaceAssignments = null
-        swapSelectedPerson = -1
+        swapAssignmentSession = FaceAssignmentSessionPolicy.clear(swapAssignmentSession)
         swapPersonSnapshot = null
         swapPersonBoxes = null
         swapPersonSnapshotTarget = -1
         swapPersonThumbs = emptyList()
-        swapPersonAssignments = emptyMap()
-        swapPersonIdentity = emptyMap()
-        swapPersonIdentityCache = null
         NativePipe.clearFaceSourceAssignments()
     }
 
@@ -954,10 +1003,9 @@ class MainActivity : ComponentActivity() {
      */
     private fun selectSwapSource(index: Int) {
         if (swapAssignmentBusy || index !in sources.indices) return
-        val draft = FaceAssignmentDraftPolicy.selectSource(
-            currentSwapAssignmentDraft(), index, sources.size,
+        swapAssignmentSession = FaceAssignmentSessionPolicy.selectSource(
+            swapAssignmentSession, index, sources.size,
         ) ?: return
-        applySwapAssignmentDraft(draft)
         batchSourceMissing = false
         persistBatchJob()
         if (previewWarm) NativePipe.setActiveSource(index)
@@ -999,16 +1047,20 @@ class MainActivity : ComponentActivity() {
             else "One or more assignments refer to a source that is no longer available"
             return
         }
-        savedFaceAssignments = saved
-        swapSelectedPerson = -1
-        swapBrushKeepOriginal = false
+        swapAssignmentSession = FaceAssignmentSessionPolicy.save(
+            swapAssignmentSession, saved,
+        ) ?: run {
+            status = "Could not lock the current face assignments; review them and try again."
+            return
+        }
         status = "Face assignments saved and locked. Press Swap Now when ready."
         persistBatchJob()
     }
 
     private fun editSwapAssignments() {
         if (!savedAssignmentsCurrent || swapAssignmentBusy) return
-        savedFaceAssignments = null
+        swapAssignmentSession = FaceAssignmentSessionPolicy.edit(swapAssignmentSession)
+            ?: return
         status = "Face assignments unlocked for editing"
     }
 
@@ -1152,9 +1204,12 @@ class MainActivity : ComponentActivity() {
                     status = getString(R.string.swap_assign_not_ready)
                     return@launch
                 }
-                savedFaceAssignments = null
-                applySwapAssignmentDraft(nextDraft)
-                swapPersonIdentity = swapPersonIdentity + (person to identity)
+                swapAssignmentSession = FaceAssignmentSessionPolicy.completeAssignment(
+                    swapAssignmentSession, nextDraft, identity,
+                ) ?: run {
+                    status = getString(R.string.swap_assign_not_ready)
+                    return@launch
+                }
                 status = if (keepOriginal)
                     getString(R.string.swap_assign_kept, person + 1)
                 else getString(R.string.swap_assign_set, person + 1, source + 1)
@@ -1170,10 +1225,9 @@ class MainActivity : ComponentActivity() {
     private fun selectSwapPerson(person: Int) {
         if (savedAssignmentsCurrent || swapAssignmentBusy ||
             person !in swapPersonThumbs.indices) return
-        val draft = FaceAssignmentDraftPolicy.selectPerson(
-            currentSwapAssignmentDraft(), person, swapPersonThumbs.size,
+        swapAssignmentSession = FaceAssignmentSessionPolicy.selectPerson(
+            swapAssignmentSession, person, swapPersonThumbs.size,
         ) ?: return
-        applySwapAssignmentDraft(draft)
     }
 
     private fun toggleSwapAssign() {
@@ -1199,12 +1253,7 @@ class MainActivity : ComponentActivity() {
 
     private fun clearSwapAssignments() {
         if (swapAssignmentBusy) return
-        savedFaceAssignments = null
-        swapPersonAssignments = emptyMap()
-        swapPersonIdentity = emptyMap()
-        swapPersonIdentityCache = null
-        swapSelectedPerson = -1
-        swapBrushKeepOriginal = false
+        swapAssignmentSession = FaceAssignmentSessionPolicy.clear(swapAssignmentSession)
         NativePipe.clearFaceSourceAssignments()
         // Clearing is also the explicit rescan gesture: no Person N -> identity mapping
         // remains to preserve, so the next detection may capture the current frame.
