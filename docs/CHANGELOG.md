@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-19 — video cancellation commit-boundary guard
+
+- Closed a cancellation race in `VideoJobRunner`: a user cancel arriving while an active segment is being synced/inspected, renamed or hashed is now rechecked before the segment is added to the durable manifest. If cancellation wins before that commit boundary, the candidate artifact is deleted and the job is recorded as cancelled (or recoverable on service timeout).
+- Added `VideoJobCancellationTest` for both branches: cancelled artifacts are discarded; non-cancelled artifacts remain available for commit. Existing `VideoJobControlTest` and `MediaResourceScopeTest` continue to cover pause/cancel separation and reverse-order codec/muxer/extractor cleanup.
+- Physical hardware codec cancellation is still unverified; this is a source/unit regression, not a realme device test.
+- The parent `feef71d` GitHub Actions tests/lint, CPU ARM64 APK and Vulkan ARM64 APK jobs all completed successfully. Their APKs are from `feef71d` and do not include this later cancellation-boundary patch.
+
+## 2026-12-19 — execution plan refresh and M1/M2 verification status
+
+- Replaced the truncated 10 KB implementation-plan draft with a complete active plan tied to current `main` (`feef71d`). It distinguishes verified source behavior, unit-test coverage, pending GitHub CI and physical-device acceptance.
+- Reclassified the face assignment workflow from source inspection: analysis-only target preparation, explicit person/source assignment, Keep Original, revision-bound Save/Lock, Edit Assignments, Swap Now and cached per-snapshot identities are present. The single centralized enum state machine and handset acceptance remain open.
+- Recorded the existing video hard-stop path and its boundary: cancellation aborts the active uncommitted segment and cleans temporary/final output; previously committed checkpoints are intentionally retained until the user removes the cancelled job. Hardware MediaCodec cancellation remains unverified on the target phone.
+- Marked `DEVELOPMENT_ROADMAP.md` as historical context and pointed it to the active plan so its older status/commit references are not mistaken for current main. No runtime behavior changed in this documentation-only update.
+
 ## 2026-12-19 — API video admission and per-address rate limiting
 
 - Closed audit finding F-12: `/swap_video` now acquires a non-waiting, process-local admission permit after headers/authentication and before reading the body. A competing upload receives HTTP 503 immediately and cannot occupy the second HTTP worker; the permit is transferred to the request and released from route cleanup, or from the parser's `finally` on partial upload/storage errors.

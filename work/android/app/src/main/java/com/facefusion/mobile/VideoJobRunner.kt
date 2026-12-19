@@ -103,6 +103,19 @@ internal object VideoJobRunner {
             var committedFrames = record.segments.sumOf { it.videoSamples }
             var cursor = record.committedUntilUs
             var lastDiagnosticAt = 0L
+
+            fun cancelledRecord(): VideoJobRecord {
+                val timedOut = VideoJobControl.isTimedOut()
+                return record.copy(
+                    state = if (timedOut) VideoJobState.RECOVERABLE else VideoJobState.CANCELLED,
+                    framesDone = committedFrames,
+                    framesTotal = frameTotal,
+                    elapsedMs = elapsedBefore + System.currentTimeMillis() - startedAt,
+                    lastError = if (timedOut)
+                        "Android media-processing time limit reached" else null,
+                    updatedAtMs = System.currentTimeMillis(),
+                ).also(onRecord)
+            }
             record = record.copy(
                 state = VideoJobState.RUNNING,
                 framesTotal = frameTotal,
@@ -113,16 +126,7 @@ internal object VideoJobRunner {
             onRecord(record)
 
             while (cursor < endUs) {
-                if (VideoJobControl.isCancelled()) {
-                    return record.copy(
-                        state = if (VideoJobControl.isTimedOut())
-                            VideoJobState.RECOVERABLE else VideoJobState.CANCELLED,
-                        framesDone = committedFrames,
-                        framesTotal = frameTotal,
-                        elapsedMs = elapsedBefore + System.currentTimeMillis() - startedAt,
-                        updatedAtMs = System.currentTimeMillis(),
-                    ).also(onRecord)
-                }
+                if (VideoJobControl.isCancelled()) return cancelledRecord()
                 // Pause is a segment boundary, not a codec pause. The current segment is
                 // stopped and committed before the foreground service is allowed to stop.
                 if (VideoJobControl.isPauseRequested()) {
@@ -211,19 +215,8 @@ internal object VideoJobRunner {
                     awaitFrame = { !VideoJobControl.isCancelled() },
                 )
                 val swapResult = swapper.swap(input.absolutePath, partial.absolutePath)
-                if (VideoJobControl.isCancelled()) {
-                    partial.delete()
-                    val timedOut = VideoJobControl.isTimedOut()
-                    return record.copy(
-                        state = if (timedOut) VideoJobState.RECOVERABLE else VideoJobState.CANCELLED,
-                        framesDone = committedFrames,
-                        framesTotal = frameTotal,
-                        elapsedMs = elapsedBefore + System.currentTimeMillis() - startedAt,
-                        lastError = if (timedOut)
-                            "Android media-processing time limit reached" else null,
-                        updatedAtMs = System.currentTimeMillis(),
-                    ).also(onRecord)
-                }
+                if (VideoJobCancellation.discardIfCancelled(partial, VideoJobControl::isCancelled))
+                    return cancelledRecord()
                 val produced = swapResult.getOrElse { failure ->
                     partial.delete()
                     throw failure
@@ -234,11 +227,19 @@ internal object VideoJobRunner {
                 RandomAccessFile(partial, "rw").use { it.fd.sync() }
                 val inspection = VideoSegmentAssembler.inspect(partial)
                 require(inspection.videoSamples > 0) { "segment contains no output frames" }
+                // A cancel can arrive while the MP4 is being synced/inspected. Recheck
+                // before the atomic rename so an uncommitted segment is never published.
+                if (VideoJobCancellation.discardIfCancelled(partial, VideoJobControl::isCancelled))
+                    return cancelledRecord()
                 committedFile.delete()
                 require(partial.renameTo(committedFile)) {
                     "could not commit the completed video segment"
                 }
                 RandomAccessFile(committedFile, "rw").use { it.fd.sync() }
+                // The rename/fsync is also a cancellation boundary. If cancel won before
+                // the manifest commit, remove the renamed artifact rather than recording it.
+                if (VideoJobCancellation.discardIfCancelled(committedFile, VideoJobControl::isCancelled))
+                    return cancelledRecord()
                 val segment = VideoJobSegment(
                     index = index,
                     inputStartUs = cursor,
@@ -249,6 +250,8 @@ internal object VideoJobRunner {
                     audioSamples = inspection.audioSamples,
                     sha256 = VideoSegmentAssembler.sha256(committedFile),
                 )
+                if (VideoJobCancellation.discardIfCancelled(committedFile, VideoJobControl::isCancelled))
+                    return cancelledRecord()
                 committedFrames += inspection.videoSamples
                 cursor = segmentEnd
                 record = record.copy(
