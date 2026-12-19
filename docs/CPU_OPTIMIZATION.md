@@ -97,3 +97,18 @@ invalidated when the people snapshot is recaptured, cleared, or the target is re
 list revisions and native source-slot count are still checked while holding `PipeGuard`.
 The first assignment still requires one full analysis; this optimization primarily removes
 repeated full-frame analyses when assigning multiple people.
+
+
+## Real-device benchmark capture harness
+
+Added `work/android/tools/capture_device_benchmark.sh` and `docs/DEVICE_BENCHMARK.md`
+to make the required physical-device A/B run reproducible. The fixed baseline is
+`trackPeriod=0` (Fast Video Off, detector every frame); the adaptive candidate is
+`trackPeriod=4` (the confidence/motion policy is bounded by four). The protocol records
+app logs/native stage timings, process CPU, PSS, thermal service state and battery
+temperature, and requires repeated alternating trials plus visual identity review.
+
+The harness has been syntax-checked and its contract tests pass. It has not been run
+against the realme RMX5303 from this build environment, so there are no device measurements
+or performance claims yet. Per-person/multi-face assignment intentionally bypasses the
+adaptive tracker; use the documented single-largest-face workflow for this A/B test.
