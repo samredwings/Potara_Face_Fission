@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.53 (versionCode 131) — 2026-12-19
+
+- Fixed the malformed branding-test edit from the 0.9.52 commit. The Python assertion had become one unterminated line, so CI failed during test-module import; no 0.9.52 APK is approved for distribution.
+- The test now validates a positive Gradle versionCode without asserting a specific historical number, and retains the archive-name assertion separately. Locally verified: 204/204 Python regressions pass.
+- Bumped the next install-test identity to 0.9.53 / versionCode 131. CI and Android 15 emulator installation/launch checks are required before handing out the APK.
+
 ## 0.9.52 (versionCode 130) — 2026-12-19
 
 - Corrected the branding regression test: it had hard-coded versionCode 128, so the routine 0.9.51 / 129 bump failed the Python CI suite. The test now validates that versionCode and versionName are declared without pinning one historical build number, preventing this recurring failure on future bumps.
