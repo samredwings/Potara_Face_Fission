@@ -121,6 +121,8 @@ class MainActivity : ComponentActivity() {
      * preview and do nothing at all in the output -- the worst shape a bug can take.
      */
     private var swapPersonIdentity by mutableStateOf<Map<Int, FloatArray>>(emptyMap())
+    /** Full native identities, lazily extracted once for the frozen people snapshot. */
+    private var swapPersonIdentityCache by mutableStateOf<Map<Int, FloatArray>?>(null)
     private val savedAssignmentsCurrent: Boolean
         get() = savedFaceAssignments?.let {
             FaceAssignmentPolicy.isCurrent(
@@ -926,6 +928,7 @@ class MainActivity : ComponentActivity() {
         swapPersonThumbs = emptyList()
         swapPersonAssignments = emptyMap()
         swapPersonIdentity = emptyMap()
+        swapPersonIdentityCache = null
         NativePipe.clearFaceSourceAssignments()
     }
 
@@ -1056,17 +1059,49 @@ class MainActivity : ComponentActivity() {
                     status = getString(R.string.swap_assign_not_ready)
                     return@launch
                 }
-                val (identity, nativeFailure) = withContext(Dispatchers.Default) {
+                val (identity, nativeFailure, computedCache) = withContext(Dispatchers.Default) {
                     if (sourceListRevision != sourceRevision ||
                         NativePipe.sourceSlotCount() != sourceUris.size) {
-                        return@withContext FloatArray(0) to
-                            "source list or native slots changed before assignment"
+                        return@withContext Triple(FloatArray(0),
+                            "source list or native slots changed before assignment", null)
                     }
-                    val bgr = NativePipe.argbToBgr(px, soft.width, soft.height)
-                    val result = NativePipe.assignFaceAt(
-                        bgr, soft.width, soft.height, cx, cy,
-                        if (keepOriginal) 0 else source, keepOriginal)
-                    result to if (result.size == 512) "" else NativePipe.lastError()
+                    var identities = swapPersonIdentityCache
+                    var newlyComputed: Map<Int, FloatArray>? = null
+                    if (identities == null) {
+                        val bgr = NativePipe.argbToBgr(px, soft.width, soft.height)
+                        val analysed = NativePipe.analyseFaceIdentities(bgr, soft.width, soft.height)
+                        if (analysed.isEmpty()) {
+                            return@withContext Triple(FloatArray(0),
+                                NativePipe.lastError().ifBlank { "face identity analysis returned no faces" }, null)
+                        }
+                        val detected = swapPersonBoxes
+                            ?: return@withContext Triple(FloatArray(0), "assignment boxes are unavailable", null)
+                        identities = FaceIdentityCache.mapToPeople(detected, analysed)
+                        if (identities.isEmpty()) {
+                            return@withContext Triple(FloatArray(0),
+                                "could not match analysed face identities to the people row", null)
+                        }
+                        // Commit only while this exact target snapshot and source list remain current.
+                        if (sourceListRevision != sourceRevision ||
+                            swapPersonSnapshot !== frame || swapPersonSnapshotTarget != targetRevision ||
+                            targetRevision != targetVersion) {
+                            return@withContext Triple(FloatArray(0),
+                                "assignment snapshot changed during analysis", null)
+                        }
+                        newlyComputed = identities
+                    }
+                    val identity = identities[person]
+                        ?: return@withContext Triple(FloatArray(0),
+                            "could not identify person ${person + 1} in the assignment snapshot", null)
+                    val restored = NativePipe.restoreFaceAssignment(
+                        identity, if (keepOriginal) 0 else source, keepOriginal)
+                    Triple(if (restored) identity else FloatArray(0),
+                        if (restored) "" else NativePipe.lastError(), newlyComputed)
+                }
+                if (computedCache != null && sourceListRevision == sourceRevision &&
+                    swapPersonSnapshot === frame && swapPersonSnapshotTarget == targetRevision &&
+                    targetRevision == targetVersion) {
+                    swapPersonIdentityCache = computedCache
                 }
                 val stillSameSelection = sourceListRevision == sourceRevision &&
                     sources.map { it.uri } == sourceUris &&
@@ -1144,12 +1179,14 @@ class MainActivity : ComponentActivity() {
         savedFaceAssignments = null
         swapPersonAssignments = emptyMap()
         swapPersonIdentity = emptyMap()
+        swapPersonIdentityCache = null
         swapSelectedPerson = -1
         swapBrushKeepOriginal = false
         NativePipe.clearFaceSourceAssignments()
         // Clearing is also the explicit rescan gesture: no Person N -> identity mapping
         // remains to preserve, so the next detection may capture the current frame.
         swapPersonSnapshotTarget = -1
+        swapPersonIdentityCache = null
         faceDetectNonce++
         status = getString(R.string.swap_assign_cleared)
         previewOptionsChanged(reloads = false)
@@ -2080,6 +2117,7 @@ class MainActivity : ComponentActivity() {
                             cropPersonThumb(frame, box)
                         }
                         swapPersonSnapshot = frame
+                        swapPersonIdentityCache = null
                         // Both lists are derived from the SAME compacted entries. A failed
                         // crop can no longer shift Person N onto a different detector box.
                         swapPersonBoxes = people.flatMap { it.first }.toFloatArray()

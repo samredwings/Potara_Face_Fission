@@ -79,3 +79,21 @@ unchanged when `trackPeriod` is zero. Thresholds are conservative engineering de
 calibrated from the realme C71. The real-device acceptance run must compare fixed cadence vs
 adaptive cadence on the same consented clip, recording FPS, identity cosine, failed frames,
 PSS and thermal state before enabling any more aggressive default.
+
+
+## Assignment identity cache
+
+The Swap screen's people row remains detector-only so ordinary preview frames do not pay
+for landmarks and ArcFace recognition. Once the user makes the first explicit assignment
+against a frozen people snapshot, the app now requests one full native face analysis. JNI
+returns each face's box, detector score, and normalized 512-float identity in one flat
+array. Kotlin matches those rows to the already displayed people using one-to-one IoU
+matching rather than assuming detector order is stable, rejects malformed/non-finite or
+zero-norm identities, and caches the mapping for subsequent taps on that snapshot.
+
+Every tap then reuses the cached identity and calls the native assignment restore method;
+it no longer re-runs detector, landmarker and recognizer for every person tap. The cache is
+invalidated when the people snapshot is recaptured, cleared, or the target is reset. Source
+list revisions and native source-slot count are still checked while holding `PipeGuard`.
+The first assignment still requires one full analysis; this optimization primarily removes
+repeated full-frame analyses when assigning multiple people.

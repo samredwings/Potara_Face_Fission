@@ -263,8 +263,8 @@ class JniExceptionGuardTests(unittest.TestCase):
                      "jOriginalBgrOut", "jFaceBoxesOut", "jBgrOut"):
             self.assertIn("checkedArrayLength(env, " + name, source)
         kotlin = (ROOT / "app/src/main/java/com/facefusion/mobile/NativePipe.kt").read_text(encoding="utf-8")
-        self.assertEqual(66, source.count("JNIEXPORT "))
-        self.assertEqual(66, kotlin.count("external fun "))
+        self.assertEqual(67, source.count("JNIEXPORT "))
+        self.assertEqual(67, kotlin.count("external fun "))
 
 
 

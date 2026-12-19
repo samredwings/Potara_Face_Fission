@@ -77,6 +77,15 @@
 
 # Changelog
 
+## 2026-12-19 — per-snapshot face identity cache
+
+- Added a JNI full-analysis API that returns each detected face's box and normalized 512-float identity in one pass.
+- The Swap assignment row remains detector-only during preview. On the first assignment for a frozen snapshot, Kotlin builds a one-to-one IoU mapping from analysed faces to displayed people and caches valid identities; later assignment taps reuse the cached identity rather than repeating detector, landmark and recognizer inference.
+- Cache invalidation follows snapshot recapture, clear and target reset. Existing source-list revision, native slot-count, and `PipeGuard` protections remain in place.
+- Added Kotlin tests for detector-order independence, malformed/unmatched rows, non-finite identities and one-to-one matching.
+- Validation: Python regression and Kotlin/Robolectric tests passed; Android ARM64 native compile-only build passed. Device-level latency and identity-order validation remain pending; the first assignment still performs one full analysis per frozen snapshot.
+
+
 ## 2026-12-19 — adaptive CPU face tracking
 
 - Added an opt-in adaptive detector cadence for the existing single-face video tracker. High-confidence, low-motion tracks may use up to eight frames between YOLO detections; moderate motion/confidence reduces the interval to at most two; low confidence, large motion, or malformed landmark coordinates force the next-frame detector pass.

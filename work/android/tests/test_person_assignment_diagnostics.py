@@ -24,8 +24,8 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         end = source.index("\n    private fun selectSwapPerson(", start)
         body = source[start:end]
 
-        # assignFaceAt touches the process-global native pipeline. It must not race a
-        # preview/API re-init, which can temporarily leave zero source slots registered.
+        # Identity extraction and restore touch the process-global native pipeline. They
+        # must not race a preview/API re-init, which can leave zero source slots registered.
         self.assertIn('PipeGuard.acquire("swap-assign", 4000)', body)
         self.assertIn("PipeGuard.uninterrupted(lastPipeSeq)", body)
         self.assertIn("previewOptionsChanged()", body)
@@ -33,7 +33,10 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         self.assertIn("lastPipeSeq = PipeGuard.sequence", body)
         self.assertIn("PipeGuard.release()", body)
         self.assertIn("} finally {", body)
-        self.assertLess(body.index("PipeGuard.acquire("), body.index("NativePipe.assignFaceAt("))
+        self.assertLess(body.index("PipeGuard.acquire("), body.index("NativePipe.analyseFaceIdentities("))
+        self.assertIn("NativePipe.restoreFaceAssignment(", body)
+        self.assertIn("swapPersonIdentityCache", body)
+        self.assertNotIn("NativePipe.assignFaceAt(", body)
         self.assertIn("sourceListRevision", body)
         self.assertIn("NativePipe.sourceSlotCount()", body)
         self.assertIn("currentUris == sourceUris", body)

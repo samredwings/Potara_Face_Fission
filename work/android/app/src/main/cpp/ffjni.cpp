@@ -686,6 +686,48 @@ Java_com_facefusion_mobile_NativePipe_detectFaces(JNIEnv* env, jclass, jbyteArra
   }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
 }
 
+// One full analysis for a frozen assignment snapshot. Rows are box[4], detector score,
+// and the normalized 512-float identity. Kotlin matches rows to its detector-only people
+// list by IoU, then reuses those identities for every assignment tap on this snapshot.
+JNIEXPORT jfloatArray JNICALL
+Java_com_facefusion_mobile_NativePipe_analyseFaceIdentities(JNIEnv* env, jclass,
+                                                            jbyteArray jBgr,
+                                                            jint w, jint h) {
+  return ffjni::guarded(g_err, "NativePipe.analyseFaceIdentities", [&]() -> jfloatArray {
+  g_err.clear();
+  if (!g_pipe) { g_err = "pipeline not initialised"; return env->NewFloatArray(0); }
+  if (!checkBgrArray(env, jBgr, w, h, "NativePipe.analyseFaceIdentities"))
+    return env->NewFloatArray(0);
+  ffcv::Image img(w, h, 3);
+  env->GetByteArrayRegion(jBgr, 0, (jsize)img.data.size(), (jbyte*)img.data.data());
+  if (!checkArrayRead(env, "NativePipe.analyseFaceIdentities")) return env->NewFloatArray(0);
+  const std::vector<ffpipe::Face> faces = g_pipe->analyse(img, /*boxesOnly=*/false,
+                                                          /*noTrack=*/true);
+  if (!g_pipe->error().empty()) {
+    g_err = g_pipe->error();
+    return env->NewFloatArray(0);
+  }
+  constexpr jsize kRow = 517;
+  if (faces.size() > static_cast<size_t>(std::numeric_limits<jsize>::max() / kRow)) {
+    g_err = "too many faces in assignment snapshot";
+    return env->NewFloatArray(0);
+  }
+  std::vector<float> flat;
+  flat.reserve(faces.size() * kRow);
+  for (const auto& face : faces) {
+    for (float value : face.box) flat.push_back(value);
+    flat.push_back(face.detScore);
+    for (float value : face.embeddingNorm) flat.push_back(value);
+  }
+  jfloatArray out = env->NewFloatArray(static_cast<jsize>(flat.size()));
+  if (!out) return nullptr;
+  if (!flat.empty() && !writeFloatArray(env, out, 0, static_cast<jsize>(flat.size()),
+                                        flat.data(), "NativePipe.analyseFaceIdentities"))
+    return env->NewFloatArray(0);
+  return out;
+  }, [&]() -> jfloatArray { return env->NewFloatArray(0); });
+}
+
 // Point at a face and swap only that one -- upstream's face_selector_mode = reference.
 //
 // Returns the chosen face's box as four floats, or an EMPTY array when the point was not

@@ -303,6 +303,13 @@ object NativePipe {
     @JvmStatic external fun detectFaces(bgr: ByteArray, w: Int, h: Int): FloatArray
 
     /**
+     * Full face analysis for the frozen assignment snapshot: five box floats followed by
+     * the normalized 512-float identity, per face. Unlike [detectFaces], this is expensive
+     * and must be called once per snapshot; Kotlin caches the result for all person taps.
+     */
+    @JvmStatic external fun analyseFaceIdentities(bgr: ByteArray, w: Int, h: Int): FloatArray
+
+    /**
      * Remember the face at (x, y) -- in the frame's OWN pixel coordinates -- as the one to
      * swap. Upstream's `face_selector_mode = reference`.
      *
