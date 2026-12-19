@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.52 (versionCode 130) — 2026-12-19
+
+- Corrected the branding regression test: it had hard-coded versionCode 128, so the routine 0.9.51 / 129 bump failed the Python CI suite. The test now validates that versionCode and versionName are declared without pinning one historical build number, preventing this recurring failure on future bumps.
+- Bumped the next install-test build to 0.9.52 / versionCode 130. The 0.9.51 artifact is not an accepted handoff build because its CPU/JVM workflow failed this stale test; do not distribute it.
+- No inference/video behavior changed beyond the encoder EOS fix already recorded below. Emulator install/launch smoke testing is required before the APK handoff.
+
 ## 0.9.51 (versionCode 129) — 2026-12-19
 
 - Version-only follow-up to the encoder EOS submission fix on `main`: the previous APK artifacts were incorrectly published as `0.9.50` / versionCode 128 even though their source included a new code change. This build assigns the fix its own install identity, `0.9.51` / versionCode 129.

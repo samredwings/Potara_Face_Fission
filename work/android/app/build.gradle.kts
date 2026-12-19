@@ -538,9 +538,11 @@ android {
         //               and verify the finalized output before making it available to Save.
         // 129 = 0.9.51: retry encoder EOS input submission and drain pending output before
         //               waiting for final output EOS, preventing a skipped EOS signal.
+        // 130 = 0.9.52: make the branding regression version-agnostic so each build bump
+        //               cannot fail tests by leaving an old versionCode literal behind.
         // Every changed install-test APK receives a fresh version name and code.
-        versionCode = 129
-        versionName = "0.9.51$variantTag"    // "-dev" marks the explicit developer identity
+        versionCode = 130
+        versionName = "0.9.52$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
