@@ -1727,7 +1727,8 @@ fun SwapScreen(
                 enabled = run.busy || videoJobRecoverable ||
                     (idle && sourceReady && hasTarget && !modelsMissing &&
                         (!opts.lipSync || hasVoice) &&
-                        (!(opts.faceAnimate && imageTarget) || hasDriver)),
+                        (!(opts.faceAnimate && imageTarget) || hasDriver) &&
+                        (!assignMode || assignmentsSaved)),
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .height(52.dp),

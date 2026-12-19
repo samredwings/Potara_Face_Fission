@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.56 (versionCode 134) — 2026-12-19
+
+- Fixed the bottom floating Swap button bypassing the saved face-assignment requirement. It now remains disabled until the assignment snapshot is saved, matching the primary Swap button; the existing start-handler validation remains as defence in depth.
+- Added a Python source regression that checks the primary and floating Swap button guards independently. The regression failed on the floating button before the fix and passes after it.
+- Source and unit-level verification only; physical realme device acceptance is still required before distribution.
+
 ## 0.9.55 (versionCode 133) — 2026-12-19
 
 - Rebuilt test_potara_branding.py from the complete clean baseline after earlier automated replacements left duplicate trailing content in the file. The versionCode check is dynamic, the versionName/variantTag declaration is checked, and the existing archivesBaseName naming assertion is preserved.

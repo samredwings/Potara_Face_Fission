@@ -543,9 +543,11 @@ android {
         // 132 = 0.9.54: attempted to restore version-independent branding assertions.
         // 133 = 0.9.55: rebuild the complete branding test from the clean baseline and
         //               preserve the archive-name assertion without a pinned build number.
+        // 134 = 0.9.56: apply the saved-assignment gate to the bottom floating Swap button,
+        //               matching the primary action and guarding both with a regression test.
         // Every changed install-test APK receives a fresh version name and code.
-        versionCode = 133
-        versionName = "0.9.55$variantTag"    // "-dev" marks the explicit developer identity
+        versionCode = 134
+        versionName = "0.9.56$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
