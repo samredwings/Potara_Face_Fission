@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-19 — API video admission and per-address rate limiting
+
+- Closed audit finding F-12: `/swap_video` now acquires a non-waiting, process-local admission permit after headers/authentication and before reading the body. A competing upload receives HTTP 503 immediately and cannot occupy the second HTTP worker; the permit is transferred to the request and released from route cleanup, or from the parser's `finally` on partial upload/storage errors.
+- Added a bounded per-address token bucket (20-request burst, 2 requests/second refill, 256 tracked addresses with idle expiry). Excess connections receive HTTP 429; the accept loop still dispatches accepted health requests to the worker pool rather than running route logic on the accept thread.
+- Added Robolectric coverage proving a slow first upload cannot starve `/health`, a second slow upload is rejected before staging, sequential uploads still use distinct temp files and clean up, plus deterministic token-bucket burst/refill/address-bound tests.
+- Verification: 100/100 Kotlin/Robolectric tests across 25 classes; 203/203 Python regressions; `:app:lintDebug` and `:app:compileReleaseKotlin` both BUILD SUCCESSFUL. Lint reported 0 errors, 90 warnings and 41 informational items. No physical-device API stress test is claimed.
+
 ## Unreleased
 
 - Added a repeatable Android device benchmark capture script and A/B protocol for fixed

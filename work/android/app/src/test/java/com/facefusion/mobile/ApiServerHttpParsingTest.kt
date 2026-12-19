@@ -114,6 +114,7 @@ class ApiServerHttpParsingTest {
     @Test fun statusReasonsInclude422AndPreserveUnknownNumericCodes() {
         assertEquals("Unprocessable Content", apiHttpReasonPhrase(422))
         assertEquals("Payload Too Large", apiHttpReasonPhrase(413))
+        assertEquals("Too Many Requests", apiHttpReasonPhrase(429))
         assertEquals("Insufficient Storage", apiHttpReasonPhrase(507))
         assertEquals("Status 599", apiHttpReasonPhrase(599))
     }

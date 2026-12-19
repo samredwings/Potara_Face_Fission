@@ -23,6 +23,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Semaphore
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -119,6 +120,58 @@ internal data class ApiWarmSource(
     val height: Int,
 )
 
+/** Bounded per-address token bucket for accepted API connections. */
+internal class ApiAddressRateLimiter(
+    private val capacity: Int = 20,
+    private val refillTokensPerSecond: Double = 2.0,
+    private val maxTrackedAddresses: Int = 256,
+    private val idleExpiryMs: Long = 60_000L,
+    private val clockMs: () -> Long = System::currentTimeMillis,
+) {
+    private data class Bucket(
+        var tokens: Double,
+        var updatedAtMs: Long,
+        var lastSeenAtMs: Long,
+    )
+
+    private val buckets = LinkedHashMap<String, Bucket>()
+
+    init {
+        require(capacity > 0)
+        require(refillTokensPerSecond > 0.0 && refillTokensPerSecond.isFinite())
+        require(maxTrackedAddresses > 0)
+        require(idleExpiryMs > 0L)
+    }
+
+    @Synchronized
+    fun allow(address: String): Boolean {
+        val key = address.ifBlank { "unknown" }
+        val now = clockMs()
+        var bucket = buckets[key]
+        if (bucket == null) {
+            val iterator = buckets.entries.iterator()
+            while (iterator.hasNext()) {
+                if (now - iterator.next().value.lastSeenAtMs >= idleExpiryMs) iterator.remove()
+            }
+            // Never let a stream of new source addresses grow this map without bound.
+            if (buckets.size >= maxTrackedAddresses) return false
+            bucket = Bucket(capacity.toDouble(), now, now)
+            buckets[key] = bucket
+        }
+
+        val elapsedMs = (now - bucket.updatedAtMs).coerceAtLeast(0L)
+        bucket.tokens = minOf(
+            capacity.toDouble(),
+            bucket.tokens + elapsedMs.toDouble() * refillTokensPerSecond / 1_000.0,
+        )
+        bucket.updatedAtMs = now
+        bucket.lastSeenAtMs = now
+        if (bucket.tokens < 1.0) return false
+        bucket.tokens -= 1.0
+        return true
+    }
+}
+
 internal object ApiVideoStoragePolicy {
     private const val MIB = 1024L * 1024L
 
@@ -190,6 +243,9 @@ class ApiServer(
     private var socket: ServerSocket? = null
     private val running = AtomicBoolean(false)
     private val activeConnections = ConcurrentHashMap.newKeySet<Socket>()
+    internal var addressRateLimiter = ApiAddressRateLimiter()
+    // Only one video upload/swap may hold an HTTP worker for an extended period.
+    private val videoRequestPermit = Semaphore(1)
 
     /** Test seam for proving stop never releases another owner's native pipeline. */
     internal var stopPipeAcquireTimeoutMs: Long = STOP_PIPE_ACQUIRE_TIMEOUT_MS
@@ -287,6 +343,15 @@ class ApiServer(
                 if (running.get()) log("accept failed: " + e.message)
                 return
             }
+            val remoteAddress = conn.inetAddress?.hostAddress?.substringBefore('%') ?: "unknown"
+            if (!addressRateLimiter.allow(remoteAddress)) {
+                runCatching {
+                    respond(conn.getOutputStream(), 429, "application/json",
+                        json("error" to "too many requests from this address"))
+                }
+                runCatching { conn.close() }
+                continue
+            }
             activeConnections.add(conn)
             try {
                 workers.execute {
@@ -323,6 +388,8 @@ class ApiServer(
          */
         val bodyFile: File? = null,
         val authenticated: Boolean,
+        /** The request owns the single video-upload admission permit until route cleanup. */
+        val videoPermitHeld: Boolean = false,
     )
 
     private fun handle(conn: Socket) {
@@ -355,6 +422,7 @@ class ApiServer(
                     if (file.exists() && !file.delete())
                         log("could not delete API input temp: " + file.name)
                 }
+                if (req.videoPermitHeld) videoRequestPermit.release()
             }
         }
     }
@@ -423,40 +491,53 @@ class ApiServer(
         // Validate editor syntax before a body is read or a video temp is created.
         query["edit"]?.let { SwapOptions.parseEditorStrict(it) }
         val len = headers["content-length"]?.toLongOrNull() ?: 0L
-
-        // A video goes to disk as it arrives and is never held whole.
-        if (path == "/swap_video") {
-            if (len > MAX_UPLOAD)
-                throw IllegalArgumentException("upload over ${MAX_UPLOAD / 1048576} MB")
-            val f = File.createTempFile("api_in_", ".mp4", videoTempDir(MAX_UPLOAD * 2))
-            try {
-                var left = len
-                val buf = ByteArray(64 * 1024)
-                f.outputStream().use { o ->
-                    while (left > 0) {
-                        val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-                        if (n < 0) throw IllegalStateException(
-                            "client closed with $left of $len bytes to go")
-                        o.write(buf, 0, n)
-                        left -= n
+        val isVideoUpload = method == "POST" && path == "/swap_video"
+        if (isVideoUpload && !videoRequestPermit.tryAcquire()) {
+            throw ApiRequestRejected(503, "another video upload or swap is already active")
+        }
+        var videoPermitTransferred = false
+        try {
+            // A video is staged to disk and never held whole. Admission happens before
+            // reading the first body byte so a second slow uploader cannot occupy a worker.
+            if (isVideoUpload) {
+                if (len > MAX_UPLOAD)
+                    throw IllegalArgumentException("upload over ${MAX_UPLOAD / 1048576} MB")
+                val f = File.createTempFile("api_in_", ".mp4", videoTempDir(MAX_UPLOAD * 2))
+                try {
+                    var left = len
+                    val buf = ByteArray(64 * 1024)
+                    f.outputStream().use { o ->
+                        while (left > 0) {
+                            val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                            if (n < 0) throw IllegalStateException(
+                                "client closed with $left of $len bytes to go")
+                            o.write(buf, 0, n)
+                            left -= n
+                        }
                     }
+                    videoPermitTransferred = true
+                    return Request(
+                        method, path, query, headers, ByteArray(0), f, authenticated,
+                        videoPermitHeld = true,
+                    )
+                } catch (t: Throwable) {
+                    f.delete()
+                    throw t
                 }
-                return Request(method, path, query, headers, ByteArray(0), f, authenticated)
-            } catch (t: Throwable) {
-                f.delete()
-                throw t
             }
-        }
 
-        if (len > MAX_BODY) throw IllegalArgumentException("body over ${MAX_BODY / 1048576} MB")
-        val body = ByteArray(len.toInt())
-        var read = 0
-        while (read < body.size) {
-            val n = input.read(body, read, body.size - read)
-            if (n < 0) throw IllegalStateException("client closed after $read of $len bytes")
-            read += n
+            if (len > MAX_BODY) throw IllegalArgumentException("body over ${MAX_BODY / 1048576} MB")
+            val body = ByteArray(len.toInt())
+            var read = 0
+            while (read < body.size) {
+                val n = input.read(body, read, body.size - read)
+                if (n < 0) throw IllegalStateException("client closed after $read of $len bytes")
+                read += n
+            }
+            return Request(method, path, query, headers, body, authenticated = authenticated)
+        } finally {
+            if (isVideoUpload && !videoPermitTransferred) videoRequestPermit.release()
         }
-        return Request(method, path, query, headers, body, authenticated = authenticated)
     }
 
     private fun authorizeRequest(
@@ -953,6 +1034,7 @@ internal fun apiHttpReasonPhrase(code: Int): String = when (code) {
     409 -> "Conflict"
     408 -> "Request Timeout"
     413 -> "Payload Too Large"
+    429 -> "Too Many Requests"
     422 -> "Unprocessable Content"
     500 -> "Internal Server Error"
     503 -> "Service Unavailable"

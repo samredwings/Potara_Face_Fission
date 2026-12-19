@@ -52,7 +52,12 @@ finished.
 
 The phone accepts two active request workers and keeps at most eight additional
 connections queued. Further concurrent connections are closed rather than being
-allowed to grow an unbounded work queue. HTTP request headers have a 10-second
+allowed to grow an unbounded work queue. Only one `/swap_video` upload/swap may be
+active at a time; a competing video request is rejected immediately with `503`
+before its body is read, leaving a worker available for `/health` and short requests.
+Connections are also subject to a per-address token bucket (20-request burst, refilling
+at 2 requests/second); excess requests receive `429 Too Many Requests`. The limiter
+tracks at most 256 source addresses and expires entries idle for 60 seconds. HTTP request headers have a 10-second
 absolute deadline (a client cannot keep a worker alive indefinitely by sending one
 byte periodically); a header timeout returns `408 Request Timeout`. After valid
 headers, the body read uses the documented 120-second socket timeout.

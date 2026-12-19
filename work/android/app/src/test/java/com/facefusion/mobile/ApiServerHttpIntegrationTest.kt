@@ -31,10 +31,9 @@ class ApiServerHttpIntegrationTest {
                 file.name.endsWith(".mp4")
         }?.toList().orEmpty()
 
-    @Test fun concurrentVideoUploadsUseDistinctFilesAndDeleteBodiesAfterRouting() {
+    @Test fun sequentialVideoUploadsUseDistinctFilesAndDeleteBodiesAfterRouting() {
         val context = RuntimeEnvironment.getApplication() as Context
-        val messages = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val server = ApiServer(context, allowLan = false) { messages.add(it) }
+        val server = ApiServer(context, allowLan = false) {}
         server.availableSpaceBytes = { Long.MAX_VALUE }
         server.start()
         val tempDir = File(context.filesDir, "tmp")
@@ -46,12 +45,86 @@ class ApiServerHttpIntegrationTest {
                 socket.soTimeout = 5_000
                 socket.getOutputStream().apply {
                     write(
-                        "POST /swap_video HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 4\r\n\r\n"
+                        ("POST /swap_video HTTP/1.1\r\nHost: 127.0.0.1\r\n" +
+                            "Content-Length: 4\r\n\r\n")
                             .toByteArray(Charsets.US_ASCII)
                     )
                     flush()
                 }
                 return socket
+            }
+
+            fun awaitStaged(): File? {
+                val deadline = System.nanoTime() + 5_000_000_000L
+                var staged = apiVideoFiles(tempDir).firstOrNull { it.name.startsWith("api_in_") }
+                while (staged == null && System.nanoTime() < deadline) {
+                    Thread.sleep(10)
+                    staged = apiVideoFiles(tempDir).firstOrNull { it.name.startsWith("api_in_") }
+                }
+                return staged
+            }
+
+            fun finishRejectedUpload(socket: Socket): String {
+                socket.getOutputStream().apply { write(byteArrayOf(1, 2, 3, 4)); flush() }
+                socket.shutdownOutput()
+                return socket.getInputStream().readBytes().toString(Charsets.UTF_8)
+            }
+
+            first = openUpload()
+            val firstFile = awaitStaged() ?: error("first upload did not enter staging")
+            val firstPath = firstFile.canonicalPath
+            val firstResponse = finishRejectedUpload(first!!)
+            assertTrue(firstResponse, firstResponse.startsWith("HTTP/1.1 409 Conflict\r\n"))
+
+            val cleanupDeadline = System.nanoTime() + 5_000_000_000L
+            var remaining = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
+            while (remaining.isNotEmpty() && System.nanoTime() < cleanupDeadline) {
+                Thread.sleep(10)
+                remaining = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
+            }
+            assertTrue("first request temp must be deleted: $remaining", remaining.isEmpty())
+
+            second = openUpload()
+            val secondFile = awaitStaged() ?: error("second upload did not enter staging")
+            assertTrue("sequential requests must not reuse a temp path", firstPath != secondFile.canonicalPath)
+            val secondResponse = finishRejectedUpload(second!!)
+            assertTrue(secondResponse, secondResponse.startsWith("HTTP/1.1 409 Conflict\r\n"))
+
+            remaining = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
+            val secondCleanupDeadline = System.nanoTime() + 5_000_000_000L
+            while (remaining.isNotEmpty() && System.nanoTime() < secondCleanupDeadline) {
+                Thread.sleep(10)
+                remaining = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
+            }
+            assertTrue("second request temp must be deleted: $remaining", remaining.isEmpty())
+        } finally {
+            runCatching { first?.close() }
+            runCatching { second?.close() }
+            server.stop()
+        }
+    }
+
+    @Test fun oneSlowVideoUploadCannotStarveHealthAndSecondVideoGetsBusy() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val server = ApiServer(context, allowLan = true) {}
+        server.availableSpaceBytes = { Long.MAX_VALUE }
+        val token = server.sessionToken ?: error("LAN token missing")
+        server.start()
+        val tempDir = File(context.filesDir, "tmp")
+        var first: Socket? = null
+        var second: Socket? = null
+        try {
+            fun openSlowVideoUpload(): Socket = Socket("127.0.0.1", ApiServer.PORT).apply {
+                soTimeout = 5_000
+                getOutputStream().apply {
+                    write(
+                        ("POST /swap_video HTTP/1.1\r\nHost: 127.0.0.1:8760\r\n" +
+                            "X-Auth-Token: $token\r\nOrigin: http://127.0.0.1:8760\r\n" +
+                            "Content-Length: 4\r\n\r\n")
+                            .toByteArray(Charsets.US_ASCII)
+                    )
+                    flush()
+                }
             }
 
             fun awaitStaged(count: Int): List<File> {
@@ -64,38 +137,31 @@ class ApiServerHttpIntegrationTest {
                 return staged
             }
 
-            first = openUpload()
-            val firstStaged = awaitStaged(1)
-            assertTrue("first upload did not enter staging: $firstStaged logs=$messages", firstStaged.size == 1)
+            first = openSlowVideoUpload()
+            assertEquals(1, awaitStaged(1).size)
 
-            // The first worker is now blocked on its 4-byte body. The second must be
-            // accepted by the other worker and get a different on-disk file.
-            second = openUpload()
-            val staged = awaitStaged(2)
-            assertTrue("expected two independent staged input files, got $staged logs=$messages", staged.size == 2)
-            assertTrue("uploads must not share a path", staged[0].canonicalPath != staged[1].canonicalPath)
+            // A second upload must be rejected before it can occupy the remaining worker.
+            second = openSlowVideoUpload()
+            val rejected = second!!.getInputStream().readBytes().toString(Charsets.UTF_8)
+            assertTrue(rejected, rejected.startsWith("HTTP/1.1 503 Service Unavailable\r\n"))
 
-            first!!.getOutputStream().apply { write(byteArrayOf(1, 2, 3, 4)); flush() }
-            second!!.getOutputStream().apply { write(byteArrayOf(5, 6, 7, 8)); flush() }
-            first!!.shutdownOutput()
-            second!!.shutdownOutput()
-
-            val firstResponse = first!!.getInputStream().readBytes().toString(Charsets.UTF_8)
-            val secondResponse = second!!.getInputStream().readBytes().toString(Charsets.UTF_8)
-            assertTrue(firstResponse, firstResponse.startsWith("HTTP/1.1 409 Conflict\r\n"))
-            assertTrue(secondResponse, secondResponse.startsWith("HTTP/1.1 409 Conflict\r\n"))
-
-            val cleanupDeadline = System.nanoTime() + 5_000_000_000L
-            var remaining = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
-            while (remaining.isNotEmpty() && System.nanoTime() < cleanupDeadline) {
-                Thread.sleep(10)
-                remaining = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
-            }
-            assertTrue("request input temp files must be deleted: $remaining", remaining.isEmpty())
+            // Health remains responsive while the first client's body is still incomplete.
+            val health = request(
+                "GET /health HTTP/1.1\r\nHost: 127.0.0.1:8760\r\n\r\n"
+            )
+            assertTrue(health, health.startsWith("HTTP/1.1 200 OK\r\n"))
+            assertTrue(health, health.substringAfter("\r\n\r\n") == "{\"ok\":true}")
         } finally {
             runCatching { first?.close() }
             runCatching { second?.close() }
+            val deadline = System.nanoTime() + 5_000_000_000L
+            var remaining = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
+            while (remaining.isNotEmpty() && System.nanoTime() < deadline) {
+                Thread.sleep(10)
+                remaining = apiVideoFiles(tempDir).filter { it.name.startsWith("api_in_") }
+            }
             server.stop()
+            assertTrue("all abandoned test upload files must be deleted: $remaining", remaining.isEmpty())
         }
     }
 
@@ -179,6 +245,12 @@ class ApiServerHttpIntegrationTest {
                 "partial request temp must be deleted: ${apiVideoFiles(tempDir)}",
                 apiVideoFiles(tempDir).none { it.name.startsWith("api_in_") },
             )
+            // The admission permit must be returned even when the upload disconnects mid-body.
+            val retry = request(
+                "POST /swap_video HTTP/1.1\r\nHost: 127.0.0.1\r\n" +
+                    "Content-Length: 4\r\n\r\n1234"
+            )
+            assertTrue(retry, retry.startsWith("HTTP/1.1 409 Conflict\r\n"))
         } finally {
             runCatching { socket.close() }
             server.stop()
@@ -205,6 +277,32 @@ class ApiServerHttpIntegrationTest {
                     it.name.startsWith("api_in_") || it.name.startsWith("api_out_")
                 },
             )
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun addressTokenBucketReturns429AfterItsConfiguredBurst() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val server = ApiServer(context, allowLan = true) {}
+        server.addressRateLimiter = ApiAddressRateLimiter(
+            capacity = 2,
+            refillTokensPerSecond = 0.0001,
+        )
+        server.start()
+        try {
+            val first = request(
+                "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+            )
+            val second = request(
+                "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+            )
+            val limited = request(
+                "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+            )
+            assertTrue(first, first.startsWith("HTTP/1.1 200 OK\r\n"))
+            assertTrue(second, second.startsWith("HTTP/1.1 200 OK\r\n"))
+            assertTrue(limited, limited.startsWith("HTTP/1.1 429 Too Many Requests\r\n"))
         } finally {
             server.stop()
         }
