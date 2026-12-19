@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-19 — retry encoder EOS input submission before MP4 finalization
+
+- Fixed the reported `video encoder did not finish finalizing within 60 seconds` path. `VideoSwapper.signalEncoderEOS()` previously attempted `dequeueInputBuffer(100_000)` once and silently skipped queuing `BUFFER_FLAG_END_OF_STREAM` when no input slot was immediately free. The finalizer could then wait for output EOS that had never been requested.
+- Replaced the one-shot call with `VideoEncoderEosSubmitter`: retry input acquisition, drain pending encoder output between attempts to free codec capacity, observe cancellation, emit progress diagnostics every five seconds and fail clearly if input EOS cannot be queued within 15 seconds. The separate 60-second output-EOS finalization guard remains.
+- Added four focused tests for retry/drain ordering, cancellation while waiting, bounded timeout and exactly-once EOS submission.
+- Local verification: Python 204/204; Kotlin/Robolectric 125/125 across 29 suites; `:app:lintDebug` BUILD SUCCESSFUL (0 errors, 90 warnings, 41 informational); `:app:compileReleaseKotlin` BUILD SUCCESSFUL; `git diff --check` clean. Exact-commit GitHub CI/APK and realme hardware acceptance remain pending.
+
 ## 2026-12-19 — centralized M1 face-assignment session
 
 - Added a single `FaceAssignmentSession` Compose snapshot to own Swap assignment mode, phase (`DISABLED`, `EDITING`, `ASSIGNING`), draft mappings, save lock, per-person identity vectors and the frozen-snapshot identity cache. `MainActivity` now routes person/source selection, assign, save, edit, clear, enable/disable and async assignment completion through pure session transitions.

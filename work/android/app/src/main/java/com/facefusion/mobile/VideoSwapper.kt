@@ -578,7 +578,12 @@ class VideoSwapper(
                 }
                 val eos = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                 decoder.releaseOutputBuffer(outIx, false)
-                if (eos) { sawDecodeEOS = true; signalEncoderEOS(encoder) }
+                if (eos) {
+                    sawDecodeEOS = true
+                    muxing = signalEncoderEOS(
+                        encoder, muxer, muxing, addTracks = addTracks, isCancelled = isCancelled,
+                    )
+                }
             }
             muxing = drainEncoder(
                 encoder, muxer, muxing, addTracks = addTracks, isCancelled = isCancelled,
@@ -895,9 +900,37 @@ class VideoSwapper(
         return out
     }
 
-    private fun signalEncoderEOS(encoder: MediaCodec) {
-        val ix = encoder.dequeueInputBuffer(100_000)
-        if (ix >= 0) encoder.queueInputBuffer(ix, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+    private fun signalEncoderEOS(
+        encoder: MediaCodec,
+        muxer: MediaMuxer,
+        started: Boolean,
+        addTracks: (MediaFormat) -> Int,
+        isCancelled: () -> Boolean,
+    ): Boolean {
+        var muxing = started
+        onLog("decoder reached end-of-stream; submitting encoder end-of-stream input")
+        var lastWaitLogBucket = 0L
+        VideoEncoderEosSubmitter.submit(
+            dequeueInputBuffer = { encoder.dequeueInputBuffer(10_000) },
+            queueEndOfStream = { index ->
+                encoder.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            },
+            drainOutput = {
+                muxing = drainEncoder(
+                    encoder, muxer, muxing, addTracks = addTracks, isCancelled = isCancelled,
+                )
+            },
+            isCancelled = isCancelled,
+            onWaitingMs = { elapsedMs ->
+                val bucket = elapsedMs / 5_000L
+                if (bucket > lastWaitLogBucket) {
+                    lastWaitLogBucket = bucket
+                    onLog("encoder EOS input waiting for a free slot: ${elapsedMs / 1000}s")
+                }
+            },
+        )
+        onLog("encoder end-of-stream input queued; draining final output")
+        return muxing
     }
 
     private fun imageToBgr(image: android.media.Image, w: Int, h: Int): ByteArray {
