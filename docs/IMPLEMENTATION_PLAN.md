@@ -2,7 +2,7 @@
 
 **Repository:** https://github.com/samredwings/Potara_Face_Fission
 **Branch policy:** `main` only; no feature branches; no force-push.
-**Last CI-verified main:** `1ce92b24e9c03ead9192b457b056135d62a89dad` (`fix(security): scope hosted token and harden Android service lifecycle`, 2026-12-19). Android CPU/JVM checks and both NCNN ARM64 CPU/Vulkan APK workflows passed. The current worktree adds the centralized M1 assignment session state machine and valid-identity save gate; that follow-up must receive its own CI/APK run before its APKs are distributed.
+**Last CI-verified main:** `582482d38ba1fa42bcd898161a444e7bfc86a8a3` (`refactor(swap): centralize face assignment session state`, 2026-12-19). Android CPU/JVM checks, NCNN ARM64 CPU APK and NCNN ARM64 Vulkan APK workflows all passed. The commit includes the centralized M1 assignment session state machine and valid-identity save gate. Physical RMX5303 acceptance remains separate and open.
 **App baseline:** `0.9.50-mic-debug`, versionCode 128.
 **Platform:** Android ARM64; Kotlin/Compose, JNI/C++, NCNN CPU/Vulkan and native Qualcomm QNN paths.
 **Status:** M1/M2 code paths and source-level regression coverage are present. M1 now has one centralized `DISABLED` / `EDITING` / `ASSIGNING` session owner; target-device acceptance for M1/M2 remains open. This document is the active execution plan; older roadmap history is retained in `DEVELOPMENT_ROADMAP.md`.
@@ -80,7 +80,7 @@ Commit `feef71d` closes audit item F-12 in `ApiServer.kt`:
 - Request cleanup releases the permit on success and exceptional/partial upload paths.
 - Integration tests cover slow-upload isolation, health availability, second-upload rejection, rate limiting and permit cleanup.
 
-The `1ce92b2` main commit passed Android CPU/JVM checks and both ARM64 NCNN APK workflows; its artifact hashes are recorded below. The current M1 session-state patch is newer than those artifacts and must pass its own CI/APK workflows before a build containing the centralized session changes is distributed.
+The `582482d` main commit passed Android CPU/JVM checks and both ARM64 NCNN APK workflows; its exact artifact hashes and build identities are recorded below. The artifacts contain the centralized M1 session-state implementation but are debug builds; they do not replace physical handset acceptance or a signed release.
 
 ## 4. Audit reconciliation (2026-12-19)
 
@@ -119,11 +119,17 @@ The uploaded `POTARA_AUDIT_FINAL.md` is an older point-in-time audit. The follow
 | F-29 server restart after stop | Closed | Restart on a stopped instance fails loudly rather than accepting connections with a dead executor. |
 | F-30 video free-space handling | Closed | `videoTempDir` checks usable space and returns 507 before staging; tests cover low-space admission. |
 
-### Latest CI-verified APKs from `1ce92b2` (do not include the uncommitted M1 session change)
+### Latest CI-verified APKs from `582482d`
 
-- CPU NCNN ARM64, Vulkan OFF, OpenMP ON, QNN OFF. `potara-face-fission-0.9.50-debug.apk`; SHA-256: `f347b4c059b447de9c31e59582509e6a957e3824e8309968dfab7501a139711c`.
-- Vulkan NCNN ARM64, Vulkan/SimpleVK ON, OpenMP ON, QNN OFF. `potara-face-fission-0.9.50-debug.apk`; SHA-256: `9541189d2c910952f847b0ef06abee6cfec89679ddaa210dcfddfeea6815f505`.
-- Both artifacts were produced by successful GitHub Actions runs for commit `1ce92b24e9c03ead9192b457b056135d62a89dad` and were verified from those run artifacts. They do not contain the newer M1 session-state worktree change.
+- CPU NCNN ARM64, Vulkan OFF, OpenMP ON, QNN OFF. `potara-face-fission-0.9.50-debug.apk`; SHA-256: `0ac6a6d1e1ac1b80dcb62c12c6ffc0659f78b79893f7e7f125289d1545aeddfb`.
+- Vulkan NCNN ARM64, Vulkan/SimpleVK ON, OpenMP ON, QNN OFF. `potara-face-fission-0.9.50-debug.apk`; SHA-256: `414d5c4c161e90d75f495035425a5ba32713af90c64f487c720fba362b2c2034`.
+- Both artifacts were produced by successful GitHub Actions runs for commit `582482d38ba1fa42bcd898161a444e7bfc86a8a3`; the embedded `build-info.txt` names that exact commit and backend. APK ZIP integrity and ARM64 native-library contents were checked after download. The Vulkan build has a runtime detector-output comparison against CPU before GPU inference is trusted; it does not prove this particular handset's Vulkan driver works or accelerates inference.
+
+### Earlier CI-verified APKs from `1ce92b2`
+
+- CPU NCNN ARM64, Vulkan OFF, OpenMP ON, QNN OFF. SHA-256: `f347b4c059b447de9c31e59582509e6a957e3824e8309968dfab7501a139711c`.
+- Vulkan NCNN ARM64, Vulkan/SimpleVK ON, OpenMP ON, QNN OFF. SHA-256: `9541189d2c910952f847b0ef06abee6cfec89679ddaa210dcfddfeea6815f505`.
+- Both artifacts were built from commit `1ce92b24e9c03ead9192b457b056135d62a89dad`; they do not contain the M1 centralized session-state changes.
 
 ### Earlier verified APKs from `8a633a0`
 
@@ -135,7 +141,7 @@ The uploaded `POTARA_AUDIT_FINAL.md` is an older point-in-time audit. The follow
 
 | Milestone | Priority | Scope | Exit condition | Current status |
 |---|---:|---|---|---|
-| M1 — Deterministic face assignment | P0 | Analysis-only preparation, explicit person/source assignment, save/lock, cached identity reuse, Swap Now | Transition tests plus still/video acceptance on target handset; no implicit swap or reassignment | Central `FaceAssignmentSession` and enum transition policy implemented in current worktree; 121 Kotlin/Robolectric tests passed locally; target-handset acceptance remains open |
+| M1 — Deterministic face assignment | P0 | Analysis-only preparation, explicit person/source assignment, save/lock, cached identity reuse, Swap Now | Transition tests plus still/video acceptance on target handset; no implicit swap or reassignment | Central `FaceAssignmentSession` and enum transition policy committed in `582482d`; 121 Kotlin/Robolectric tests passed locally and Android CI passed; still/video acceptance on target handset remains open |
 | M2 — Video hard stop | P0 | Abort active segment, stop/release media resources, clean uncommitted output, terminal CANCELLED | Codec/device cancellation tests; no partial final output; Pause/Resume remains correct | Source path and unit-level resource/control tests present; hardware cancellation acceptance open |
 | M3 — Device regression and UX | P0 | Install current CPU/Vulkan builds; still/video assignment, pause, cancel, resume, gallery and diagnostics | User acceptance on realme RMX5303; record actual build, logs, FPS, PSS and thermal data | Not run in this environment |
 | M4 — AlphaFace experimental swapper | P1 | Model contract, reference parity, NCNN then QNN packaging and selector | Model-specific parity and device quality/performance; HyperSwap fallback | Not started; blocked on M1–M3 |
@@ -149,8 +155,8 @@ M1–M3 remain the release-critical path. Do not begin AlphaFace or broad upstre
 
 ### P0 — next
 
-1. **Run GitHub Actions for the current M1 session-state patch.** Confirm Android CPU/JVM checks, native stub compile, CPU ARM64 APK and Vulkan ARM64 APK jobs independently; download and hash only artifacts from that exact commit.
-2. **M1 centralized session — implemented locally.** `FaceAssignmentSessionPolicyTest` covers enable/disable/clear, selection independence, the exclusive native assignment phase, identity commit validation, save lock, explicit edit, cursor changes under lock and invalid/missing identity rejection. The existing draft and saved-policy tests continue to cover per-person mappings, Keep Original and revision invalidation. Still/video acceptance on the handset remains open.
+1. **<escape>DONE</escape> GitHub verification for M1 session commit `582482d`.** Android CPU/JVM, NCNN CPU ARM64 and NCNN Vulkan ARM64 workflows all passed; both APK artifacts were downloaded, their embedded build identity, SHA-256, ZIP integrity and ARM64 native contents were verified.
+2. **<escape>DONE</escape> M1 centralized session.** `FaceAssignmentSessionPolicyTest` covers enable/disable/clear, selection independence, the exclusive native assignment phase, identity commit validation, save lock, explicit edit, cursor changes under lock and invalid/missing identity rejection. The existing draft and saved-policy tests cover per-person mappings, Keep Original and revision invalidation. Still/video acceptance on the handset remains open.
 3. **<escape>DONE</escape> Cancellation commit-boundary regression.** Added a testable artifact-discard seam and checks after segment inspection, rename/fsync and hashing, before manifest commit. The focused regression verifies cancelled artifacts are deleted and active-job artifacts are preserved. Hardware MediaCodec acceptance remains open.
 4. **Physical handset acceptance on realme RMX5303 / Android 16.** Test still: select target → detect → assign two or more people → Save → verify locked → Swap Now → save result. Test video: same assignments → Swap Now → Pause → Resume → Cancel during native frame work → verify CANCELLED, no final output, no stuck notification, and a subsequent new job succeeds. Capture bug report/run log and thermal/memory readings.
 5. **Update the plan with observed results only.** If the handset is unavailable, leave M3 open; do not substitute emulator timing as handset performance.
@@ -180,7 +186,7 @@ git diff --check
 - `:app:compileReleaseKotlin`: BUILD SUCCESSFUL.
 - `git diff --check`: clean.
 
-Commit `1ce92b2` passed all three GitHub workflows: Android CPU/JVM checks, NCNN CPU ARM64 APK and NCNN Vulkan ARM64 APK. Its exact APK SHA-256 values are recorded in Section 4. The current M1 session-state worktree passed the complete local verification after integration: Python 204/204; Kotlin/Robolectric 121/121 across 28 suites; `:app:lintDebug` BUILD SUCCESSFUL with 0 errors; and `:app:compileReleaseKotlin` BUILD SUCCESSFUL. These are sandbox/host results, not realme device results. The newer M1 patch still needs a fresh CI/APK run.
+Commit `582482d` passed all three GitHub workflows: Android CPU/JVM checks, NCNN CPU ARM64 APK and NCNN Vulkan ARM64 APK. The two downloaded APKs and their hashes/build identities are recorded in Section 4. Local source verification for that exact tree: Python 204/204; Kotlin/Robolectric 121/121 across 28 suites; `:app:lintDebug` BUILD SUCCESSFUL with 0 errors (90 warnings, 41 informational items); `:app:compileReleaseKotlin` BUILD SUCCESSFUL; `git diff --check` clean. GitHub CI also completed the ARM64 native stub compile and backend verification in both APK jobs. These are sandbox/host results, not realme device results.
 
 ### Existing focused tests
 
