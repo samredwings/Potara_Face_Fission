@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.55 (versionCode 133) — 2026-12-19
+
+- Rebuilt test_potara_branding.py from the complete clean baseline after earlier automated replacements left duplicate trailing content in the file. The versionCode check is dynamic, the versionName/variantTag declaration is checked, and the existing archivesBaseName naming assertion is preserved.
+- Bumped the install-test identity to 0.9.55 / versionCode 133. Earlier 0.9.51–0.9.54 artifacts are not approved for handoff; only this exact commit will be tested on Android 15 before distribution.
+
 ## 0.9.54 (versionCode 132) — 2026-12-19
 
 - Completed the branding test repair: the versionCode assertion is now version-agnostic, a versionName/variantTag declaration check is retained, and the existing archivesBaseName naming assertion is preserved as a separate assertion.
