@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.51 (versionCode 129) — 2026-12-19
+
+- Version-only follow-up to the encoder EOS submission fix on `main`: the previous APK artifacts were incorrectly published as `0.9.50` / versionCode 128 even though their source included a new code change. This build assigns the fix its own install identity, `0.9.51` / versionCode 129.
+- The encoder EOS retry/drain behavior and four focused regression tests are unchanged from the preceding source fix. CPU and Vulkan APKs must be rebuilt from this versioned commit; this entry does not claim device-level MediaCodec acceptance.
+
 ## 2026-12-19 — retry encoder EOS input submission before MP4 finalization
 
 - Fixed the reported `video encoder did not finish finalizing within 60 seconds` path. `VideoSwapper.signalEncoderEOS()` previously attempted `dequeueInputBuffer(100_000)` once and silently skipped queuing `BUFFER_FLAG_END_OF_STREAM` when no input slot was immediately free. The finalizer could then wait for output EOS that had never been requested.

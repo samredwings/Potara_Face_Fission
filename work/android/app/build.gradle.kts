@@ -536,9 +536,11 @@ android {
         //               reduce background preview memory churn, and log resumable-job memory.
         // 128 = 0.9.50: expose the MP4 finalization phase, bound encoder-EOS waiting,
         //               and verify the finalized output before making it available to Save.
+        // 129 = 0.9.51: retry encoder EOS input submission and drain pending output before
+        //               waiting for final output EOS, preventing a skipped EOS signal.
         // Every changed install-test APK receives a fresh version name and code.
-        versionCode = 128
-        versionName = "0.9.50$variantTag"    // "-dev" marks the explicit developer identity
+        versionCode = 129
+        versionName = "0.9.51$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
