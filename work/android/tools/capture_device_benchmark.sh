@@ -9,7 +9,7 @@ Usage: capture_device_benchmark.sh --label NAME [--package ID] [--serial SERIAL]
                                   [--interval SECONDS] [--output DIR]
 
 Example:
-  ./tools/capture_device_benchmark.sh --label fixed-track1 --package com.facefusion.mobile.debug
+  ./tools/capture_device_benchmark.sh --label fixed-track0 --package com.facefusion.mobile.debug
 
 The script does not change app settings or start a swap. Start the run manually in
 Potara after capture begins; stop capture with Ctrl-C when the run has completed.
