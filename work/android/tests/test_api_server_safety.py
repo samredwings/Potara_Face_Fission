@@ -125,9 +125,9 @@ class ApiServerSafetyTests(unittest.TestCase):
         self.assertIn("filesDir", source)
         self.assertIn("internal var availableSpaceBytes: (File) -> Long = { it.usableSpace }", source)
 
-    def test_dead_content_gate_image_dimension_constant_is_removed(self):
-        gate = (ANDROID / "app/src/main/java/com/facefusion/mobile/ContentGate.kt").read_text()
-        self.assertNotIn("MAX_IMAGE_DIM", gate)
+    def test_dead_content_gate_compatibility_surface_is_removed(self):
+        gate = ANDROID / "app/src/main/java/com/facefusion/mobile/ContentGate.kt"
+        self.assertFalse(gate.exists())
 
     def test_lan_warning_explains_session_token_and_cleartext_scope(self):
         strings = STRINGS.read_text()

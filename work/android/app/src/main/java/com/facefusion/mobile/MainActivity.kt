@@ -123,6 +123,19 @@ class MainActivity : ComponentActivity() {
     private var swapPersonIdentity by mutableStateOf<Map<Int, FloatArray>>(emptyMap())
     /** Full native identities, lazily extracted once for the frozen people snapshot. */
     private var swapPersonIdentityCache by mutableStateOf<Map<Int, FloatArray>?>(null)
+    private fun currentSwapAssignmentDraft() = FaceAssignmentDraft(
+        selectedPerson = swapSelectedPerson,
+        activeSource = swapSourceIndex,
+        assignments = swapPersonAssignments,
+        keepOriginalBrush = swapBrushKeepOriginal,
+    )
+
+    private fun applySwapAssignmentDraft(draft: FaceAssignmentDraft) {
+        swapSelectedPerson = draft.selectedPerson
+        swapSourceIndex = draft.activeSource
+        swapPersonAssignments = draft.assignments
+        swapBrushKeepOriginal = draft.keepOriginalBrush
+    }
     private val savedAssignmentsCurrent: Boolean
         get() = savedFaceAssignments?.let {
             FaceAssignmentPolicy.isCurrent(
@@ -941,8 +954,10 @@ class MainActivity : ComponentActivity() {
      */
     private fun selectSwapSource(index: Int) {
         if (swapAssignmentBusy || index !in sources.indices) return
-        swapBrushKeepOriginal = false
-        swapSourceIndex = index
+        val draft = FaceAssignmentDraftPolicy.selectSource(
+            currentSwapAssignmentDraft(), index, sources.size,
+        ) ?: return
+        applySwapAssignmentDraft(draft)
         batchSourceMissing = false
         persistBatchJob()
         if (previewWarm) NativePipe.setActiveSource(index)
@@ -1129,11 +1144,16 @@ class MainActivity : ComponentActivity() {
                     status = getString(R.string.swap_assign_failed, person + 1)
                     return@launch
                 }
+                val nextDraft = FaceAssignmentDraftPolicy.assignPerson(
+                    currentSwapAssignmentDraft(), person, source, keepOriginal,
+                    personCount = swapPersonThumbs.size,
+                    sourceCount = sources.size,
+                ) ?: run {
+                    status = getString(R.string.swap_assign_not_ready)
+                    return@launch
+                }
                 savedFaceAssignments = null
-                swapSelectedPerson = person
-                swapBrushKeepOriginal = keepOriginal
-                swapPersonAssignments = swapPersonAssignments +
-                    (person to if (keepOriginal) KEEP_ORIGINAL else source)
+                applySwapAssignmentDraft(nextDraft)
                 swapPersonIdentity = swapPersonIdentity + (person to identity)
                 status = if (keepOriginal)
                     getString(R.string.swap_assign_kept, person + 1)
@@ -1150,7 +1170,10 @@ class MainActivity : ComponentActivity() {
     private fun selectSwapPerson(person: Int) {
         if (savedAssignmentsCurrent || swapAssignmentBusy ||
             person !in swapPersonThumbs.indices) return
-        swapSelectedPerson = person
+        val draft = FaceAssignmentDraftPolicy.selectPerson(
+            currentSwapAssignmentDraft(), person, swapPersonThumbs.size,
+        ) ?: return
+        applySwapAssignmentDraft(draft)
     }
 
     private fun toggleSwapAssign() {

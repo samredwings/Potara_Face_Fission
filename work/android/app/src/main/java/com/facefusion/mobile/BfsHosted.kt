@@ -15,6 +15,15 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
+internal object BfsHostedAuthPolicy {
+    private const val HUB_HOST = "huggingface.co"
+
+    /** Bearer credentials are scoped to the Hub API origin, never an hf.space app. */
+    fun authorizationHeader(host: String?, token: String?): String? =
+        token?.takeIf { it.isNotBlank() && host.equals(HUB_HOST, ignoreCase = true) }
+            ?.let { "Bearer $it" }
+}
+
 /** Optional hosted BFS route. Existing on-device Hyperswap remains the default. */
 object BfsHosted {
     private const val SPACE_BASE_URL = "https://hugging-apps-bfs-best-face-swap.hf.space"
@@ -160,7 +169,9 @@ object BfsHosted {
                 resultConnection.instanceFollowRedirects = false
                 resultConnection.connectTimeout = 30_000
                 resultConnection.readTimeout = 90_000
-                token?.let { resultConnection.setRequestProperty("Authorization", "Bearer $it") }
+                BfsHostedAuthPolicy.authorizationHeader(resultConnection.url.host, token)?.let {
+                    resultConnection.setRequestProperty("Authorization", it)
+                }
                 require(resultConnection.responseCode in 200..299) {
                     "BFS result download failed: HTTP ${resultConnection.responseCode}"
                 }
@@ -434,7 +445,9 @@ object BfsHosted {
             readTimeout = 15_000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "Potara-Face-Fission/optional-BFS")
-            token?.let { setRequestProperty("Authorization", "Bearer $it") }
+            BfsHostedAuthPolicy.authorizationHeader(url.host, token)?.let {
+                setRequestProperty("Authorization", it)
+            }
         }
 
     private fun open(path: String, method: String): HttpURLConnection =

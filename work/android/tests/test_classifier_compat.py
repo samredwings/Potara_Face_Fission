@@ -28,13 +28,14 @@ class ClassifierCompatibilityTests(unittest.TestCase):
             for obsolete in ("model_content_checker", "model_content_checker_quantised", "status_content_check"):
                 self.assertNotIn(f'name="{obsolete}"', text, strings.name)
 
-    def test_legacy_compatibility_shim_remains_inert(self):
-        source = (JAVA / "ContentGate.kt").read_text(encoding="utf-8")
-        self.assertIn("object ContentGate", source)
-        self.assertIn("fun inspectStill(bitmap: Bitmap): Result = Result(Verdict.ALLOW, 0f)", source)
-        self.assertIn("Result(Verdict.ALLOW, 0f, sampled = 0, flagged = 0)", source)
-        self.assertIn("fun isAllowed(score: Float, threshold: Float = THRESHOLD): Boolean = true", source)
-        self.assertNotIn("getPixels(", source)
+    def test_unreferenced_classifier_compatibility_shim_is_removed(self):
+        self.assertFalse((JAVA / "ContentGate.kt").exists())
+        for source_file in JAVA.glob("*.kt"):
+            if source_file.name == "LiveEngine.kt":
+                source = source_file.read_text(encoding="utf-8")
+                self.assertNotIn("ContentGate", source)
+            else:
+                self.assertNotIn("ContentGate.", source_file.read_text(encoding="utf-8"), source_file.name)
 
 
 if __name__ == "__main__":

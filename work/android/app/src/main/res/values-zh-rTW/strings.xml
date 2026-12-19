@@ -50,7 +50,7 @@
     <string name="live_detected_faces">偵測到的人臉</string>
     <string name="bfs_online_action">線上 BFS（選用）</string>
     <string name="bfs_online_title">要在 Hugging Face 上執行 BFS 嗎？</string>
-    <string name="bfs_online_consent">您選擇的來源人臉和目標照片將上傳至 Hugging Face，由其 BFS 示範進行處理。該示範使用非商業授權的 Qwen 基礎模型。請僅使用您獲准處理的圖片。如果取消，託管的 GPU 工作仍可能繼續執行。此服務與裝置上的 Hyperswap 模型分開。</string>
+    <string name="bfs_online_consent">您選擇的來源人臉照片和目標照片將上傳至第三方 Hugging Face Space（hugging-apps-bfs-best-face-swap.hf.space）進行處理。該 BFS 示範使用非商業授權的 Qwen 基礎模型。請僅使用您獲准處理的圖片。在應用程式中取消請求可能無法停止託管的 GPU 工作。此服務與裝置上的 Hyperswap 模型分開。</string>
     <string name="bfs_online_continue">上傳並執行</string>
     <string name="bfs_online_cancel">取消</string>
     <string name="bfs_download_local_models">下載裝置端模型</string>

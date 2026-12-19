@@ -99,7 +99,13 @@ class AuditRemediationTests(unittest.TestCase):
         self.assertNotIn("Authorization", open_fn)
         hub = source.split("private fun openHubRevision", 1)[1].split(
             "private fun open(path:", 1)[0]
-        self.assertIn('setRequestProperty("Authorization", "Bearer $it")', hub)
+        self.assertIn('BfsHostedAuthPolicy.authorizationHeader(url.host, token)', hub)
+        policy = source.split("internal object BfsHostedAuthPolicy", 1)[1].split("object BfsHosted", 1)[0]
+        self.assertIn('private const val HUB_HOST = "huggingface.co"', policy)
+        self.assertIn('host.equals(HUB_HOST, ignoreCase = true)', policy)
+        self.assertIn('"Bearer $it"', policy)
+        result_download = source.split("val result = try {", 1)[1].split("require(resultConnection.responseCode", 1)[0]
+        self.assertIn('BfsHostedAuthPolicy.authorizationHeader(resultConnection.url.host, token)', result_download)
 
     def test_bfs_result_decode_checks_dimensions_before_pixel_allocation(self):
         source = read(JAVA / "BfsHosted.kt")
@@ -116,12 +122,16 @@ class AuditRemediationTests(unittest.TestCase):
         self.assertIn("headerDeadline", source)
         self.assertIn("408", source)
 
-    def test_each_long_running_data_sync_service_handles_android_15_timeout(self):
-        for name in ("ApiService.kt", "DownloadService.kt", "BatchService.kt"):
+    def test_bounded_data_sync_workers_handle_android_15_timeout(self):
+        for name in ("DownloadService.kt", "BatchService.kt"):
             source = read(JAVA / name)
             self.assertIn("onTimeout(startId: Int, fgsType: Int)", source, name)
         api_server = read(JAVA / "ApiServer.kt")
         self.assertIn("fun requestStop()", api_server)
+        manifest = read(ROOT / "app/src/main/AndroidManifest.xml")
+        self.assertIn('android:name=".ApiService"', manifest)
+        self.assertIn('android:foregroundServiceType="specialUse"', manifest)
+        self.assertIn('android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE', manifest)
 
     def test_native_jni_image_entrypoints_validate_dimensions_before_image_allocation(self):
         source = read(CPP / "ffjni.cpp")

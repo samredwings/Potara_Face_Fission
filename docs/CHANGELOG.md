@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-19 — hosted token scope, release-key seam, API service type and audit cleanup
+
+- Fixed F-08: a saved Hugging Face bearer token is now attached only to the exact `huggingface.co` Hub metadata origin. The public `hugging-apps-bfs-best-face-swap.hf.space` host and lookalikes receive no token, including the result-download connection. Added host-policy tests and updated source-contract checks.
+- Fixed F-17: removed the mutable `keyProviderForTests` hook from production `HfTokenStore`. Production storage always gets its key from Android Keystore; AES-GCM pack/unpack is a shared codec tested with an explicit software key, including tamper rejection.
+- Fixed F-22: removed the unreferenced inert `ContentGate` Kotlin compatibility object and its test, including its empty message APIs. The separate native no-classifier compatibility ABI remains gated off by the default NaN threshold and is not a content-safety control.
+- Fixed F-27: the persistent, explicitly user-enabled local API listener is no longer misdeclared as Android 15 `dataSync` work. `ApiService` now declares `specialUse` plus its service-level subtype and permission. Google Play distribution requires the matching foreground-service use-case declaration/review.
+- Improved F-09 consent copy in English, Russian and Chinese to identify the exact third-party Space hostname and clarify that cancelling the app request may not stop its hosted GPU job.
+- Added `FaceAssignmentDraftPolicy` to keep person selection, source selection and explicit assignment as separate pure transitions. Five tests prove selection does not mutate mappings, explicit assignment changes only one person, Keep Original is explicit, and invalid indices are rejected. MainActivity now applies these tested transitions.
+- Final local verification: Python 204/204; Kotlin/Robolectric 110/110 across 27 classes; `:app:lintDebug` BUILD SUCCESSFUL (0 errors, 90 warnings, 41 informational); `:app:compileReleaseKotlin` BUILD SUCCESSFUL; `git diff --check` clean. The current patch still needs its own GitHub CI/APK workflows and realme device validation.
+
 ## 2026-12-19 — video cancellation commit-boundary guard
 
 - Closed a cancellation race in `VideoJobRunner`: a user cancel arriving while an active segment is being synced/inspected, renamed or hashed is now rechecked before the segment is added to the durable manifest. If cancellation wins before that commit boundary, the candidate artifact is deleted and the job is recorded as cancelled (or recoverable on service timeout).

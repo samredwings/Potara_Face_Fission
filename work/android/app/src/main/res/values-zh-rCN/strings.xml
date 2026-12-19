@@ -47,7 +47,7 @@
     <string name="live_detected_faces">检测到的人脸</string>
     <string name="bfs_online_action">在线 BFS（可选）</string>
     <string name="bfs_online_title">要在 Hugging Face 上运行 BFS 吗？</string>
-    <string name="bfs_online_consent">你选择的源人脸和目标照片将上传到 Hugging Face，由其 BFS 演示进行处理。该演示使用非商业许可的 Qwen 基础模型。请仅使用你获准处理的图片。如果取消，托管的 GPU 任务仍可能继续运行。此服务与设备上的 Hyperswap 模型分开。</string>
+    <string name="bfs_online_consent">你选择的源人脸照片和目标照片将上传到第三方 Hugging Face Space（hugging-apps-bfs-best-face-swap.hf.space）进行处理。该 BFS 演示使用非商业许可的 Qwen 基础模型。请仅使用你获准处理的图片。在应用中取消请求可能无法停止托管的 GPU 任务。此服务与设备上的 Hyperswap 模型分开。</string>
     <string name="bfs_online_continue">上传并运行</string>
     <string name="bfs_online_cancel">取消</string>
     <string name="bfs_download_local_models">下载设备端模型</string>

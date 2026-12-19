@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Android 15 media-processing jobs have a dedicated service type and time allowance. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <!-- The explicitly user-enabled local API listener is not a bounded data-sync task. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
         <!-- Live tab (dev builds only). Not `required`: the app is a file-in/file-out
@@ -149,6 +151,10 @@
         <service
             android:name=".ApiService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled local network API server that accepts face-processing requests from a connected computer and returns results while its persistent notification is visible." />
+        </service>
     </application>
 </manifest>

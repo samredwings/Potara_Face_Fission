@@ -77,8 +77,8 @@ class LiveEngine {
     @Volatile var gateThreshold: Float = Float.NaN
     /**
      * Legacy cadence for the native threshold argument retained in the JNI signature.
-     * ContentGate is inert and native checkContent returns ALLOW, so this poll currently
-     * performs no content screening and must not be represented as a safety control.
+     * No current app flow sets this property; the default NaN disables the legacy branch.
+     * It is not a content-screening or safety control.
      */
     private val kGateIntervalMs = 1000L
     private var lastGateMs = 0L
@@ -170,7 +170,7 @@ class LiveEngine {
         if (running) return
         running = true
         windowStart = System.nanoTime(); windowFrames = 0
-        lastGateMs = 0L   // reset legacy threshold-poll cadence for this session
+        lastGateMs = 0L   // reset the optional legacy threshold-poll cadence
         val e = Executors.newSingleThreadExecutor()
         exec = e
         val future = ProcessCameraProvider.getInstance(ctx)

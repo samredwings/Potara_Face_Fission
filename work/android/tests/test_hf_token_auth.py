@@ -16,12 +16,17 @@ class HuggingFaceTokenAuthTests(unittest.TestCase):
 
     def test_optional_bearer_token_is_sent_only_to_hub_revision_metadata(self):
         source = (JAVA / "BfsHosted.kt").read_text(encoding="utf-8")
-        self.assertIn('setRequestProperty("Authorization", "Bearer $it")', source)
         self.assertIn("hfToken: String?", source)
         self.assertIn("openHubRevision(token)", source)
+        policy = source.split("internal object BfsHostedAuthPolicy", 1)[1].split("object BfsHosted", 1)[0]
+        self.assertIn('private const val HUB_HOST = "huggingface.co"', policy)
+        self.assertIn('host.equals(HUB_HOST, ignoreCase = true)', policy)
+        self.assertIn('"Bearer $it"', policy)
         hub = source.split("private fun openHubRevision", 1)[1].split("private fun open(path:", 1)[0]
+        self.assertIn("BfsHostedAuthPolicy.authorizationHeader(url.host, token)", hub)
+        result_download = source.split("val result = try {", 1)[1].split("require(resultConnection.responseCode", 1)[0]
+        self.assertIn("BfsHostedAuthPolicy.authorizationHeader(resultConnection.url.host, token)", result_download)
         public_space = source.split("private fun open(path:", 1)[1].split("private fun HttpURLConnection.readResponse", 1)[0]
-        self.assertIn('setRequestProperty("Authorization", "Bearer $it")', hub)
         self.assertNotIn("Authorization", public_space)
         self.assertIn('open(\"/gradio_api/upload\", \"POST\")', source)
         self.assertIn('open(\"/gradio_api/call/face_swap\", \"POST\")', source)

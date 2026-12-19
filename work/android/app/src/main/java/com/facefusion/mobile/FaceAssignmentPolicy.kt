@@ -51,3 +51,49 @@ internal object FaceAssignmentPolicy {
                 sourceRevision = sourceRevision,
             ) != null
 }
+
+/** Pure draft state for the three independent user actions on the assignment row. */
+internal data class FaceAssignmentDraft(
+    val selectedPerson: Int,
+    val activeSource: Int,
+    val assignments: Map<Int, Int>,
+    val keepOriginalBrush: Boolean,
+)
+
+internal object FaceAssignmentDraftPolicy {
+    fun selectPerson(
+        draft: FaceAssignmentDraft,
+        person: Int,
+        personCount: Int,
+    ): FaceAssignmentDraft? {
+        if (person !in 0 until personCount) return null
+        return draft.copy(selectedPerson = person)
+    }
+
+    fun selectSource(
+        draft: FaceAssignmentDraft,
+        source: Int,
+        sourceCount: Int,
+    ): FaceAssignmentDraft? {
+        if (source !in 0 until sourceCount) return null
+        return draft.copy(activeSource = source, keepOriginalBrush = false)
+    }
+
+    fun assignPerson(
+        draft: FaceAssignmentDraft,
+        person: Int,
+        source: Int,
+        keepOriginal: Boolean,
+        personCount: Int,
+        sourceCount: Int,
+    ): FaceAssignmentDraft? {
+        if (person !in 0 until personCount) return null
+        if (!keepOriginal && source !in 0 until sourceCount) return null
+        val slot = if (keepOriginal) FaceAssignmentPolicy.KEEP_ORIGINAL else source
+        return draft.copy(
+            selectedPerson = person,
+            assignments = draft.assignments + (person to slot),
+            keepOriginalBrush = keepOriginal,
+        )
+    }
+}

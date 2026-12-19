@@ -2,7 +2,7 @@
 
 **Repository:** https://github.com/samredwings/Potara_Face_Fission
 **Branch policy:** `main` only; no feature branches; no force-push.
-**Current baseline:** `feef71db1f0a50c521bee60b4ba82d673158fec2` (`fix(api): isolate video uploads and rate limit clients`, 2026-12-19).
+**Last CI-verified baseline:** `8a633a04bfe0bdb39f3e3ae61cda8e381117bb84` (`fix(video): abort cancelled segments before durable commit`, 2026-12-19). The current worktree adds F-08/F-17/F-22/F-27 remediation and an explicit hosted-upload consent hostname; this patch must receive its own CI run before its APKs are distributed.
 **App baseline:** `0.9.50-mic-debug`, versionCode 128.
 **Platform:** Android ARM64; Kotlin/Compose, JNI/C++, NCNN CPU/Vulkan and native Qualcomm QNN paths.
 **Status:** M1/M2 implementation is present in source. Source-level and unit-test evidence is recorded below. Physical-device acceptance on the realme RMX5303 remains open. This document is the active execution plan; older roadmap history is retained in `DEVELOPMENT_ROADMAP.md`.
@@ -80,28 +80,71 @@ Commit `feef71d` closes audit item F-12 in `ApiServer.kt`:
 - Request cleanup releases the permit on success and exceptional/partial upload paths.
 - Integration tests cover slow-upload isolation, health availability, second-upload rejection, rate limiting and permit cleanup.
 
-GitHub Actions for `feef71d` completed successfully: tests/lint, ARM64 NCNN CPU APK and ARM64 NCNN Vulkan APK. Both APK artifacts were tied to `feef71d`. The later cancellation commit-boundary patch in the current worktree is not part of those APKs; its own CI must complete before distributing a build as current.
+The parent `feef71d` CI passed tests/lint and produced CPU/Vulkan ARM64 APKs. The later `8a633a0` CI also passed Android CPU/JVM checks and both ARM64 NCNN APK workflows. Its artifacts are documented in the release handoff section below. The current worktree's next patch is not in those APKs; its own CI must complete before distributing a build as current.
 
-## 4. Release milestones and priorities
+## 4. Audit reconciliation (2026-12-19)
+
+The uploaded `POTARA_AUDIT_FINAL.md` is an older point-in-time audit. The following status is based on re-reading current `main` source, tests and CI rather than copying the old `unchanged` labels.
+
+| Finding | Current status | Evidence / remaining work |
+|---|---|---|
+| F-01 image decode bomb | Closed | `ApiImageDecodePolicy` bounds decoded pixels and edge before allocation; 413 path is covered. |
+| F-02 video temp collision | Closed | Unique files under `filesDir/tmp`, single upload admission, cleanup tests. |
+| F-03 JNI exception boundary | Closed | Native entrypoints use guarded exception boundaries. |
+| F-04 JNI short buffers | Closed | Length/capacity checks precede reads and copies. |
+| F-05 dimension overflow | Closed | Shared checked frame-pixel budget used by image conversion entrypoints. |
+| F-06 LAN authentication | Closed | Per-start token, constant-time comparison, Host allow-list and same-origin POST checks. |
+| F-07 warm source race | Closed | Immutable `ApiWarmSource` snapshot; source is read once and tied to the pipeline guard. |
+| F-08 HF token sent to Space | Fix in current worktree | Token header is now host-scoped to exact `huggingface.co`; tests reject the public `*.hf.space` host and lookalikes. Awaiting this patch's CI. |
+| F-09 remote image consent/decode | Closed with UX improvement in current worktree | Consent now names both selected images and exact Space hostname; uploads/results have byte and decoded-pixel limits. |
+| F-10 manifest trust | Partially closed | App-pinned SHA-256 protects manifest metadata; signed manifest and independent tier/backend binding remain open. |
+| F-11 HTTP reason phrase | Closed | Status phrases include 413/422/429/507 and safe fallback. |
+| F-12 upload starvation | Closed | Non-waiting video permit and per-address rate limiter; CI passed. |
+| F-13 server stop/release race | Closed | Worker shutdown wait plus bounded `PipeGuard` acquisition before native release. |
+| F-14 pipeline guard ownership | Closed | Atomic owner and idempotent release behavior. |
+| F-15 tier/backend binding | Open | Requires coordinated manifest schema change and refreshed pinned manifest; do not silently reinterpret hosted tiers. |
+| F-16 native load race | Closed | `NativePipe.ensureLoaded()` is synchronized. |
+| F-17 release test-key hook | Fix in current worktree | Removed mutable production `keyProviderForTests`; AES-GCM codec is tested with an explicit software key. Awaiting CI/release shrink check. |
+| F-18 JSON control escaping | Closed | JSON encoder escapes all control characters. |
+| F-19 editor query parsing | Closed | Query is decoded once and malformed editor values are rejected before body read. |
+| F-20 request target parsing | Closed | Strict method/version/origin-form/path validation. |
+| F-21 health information leak | Closed | Unauthenticated `/health` returns only `{"ok":true}`. |
+| F-22 dead ContentGate messages | Fix in current worktree | Removed unreferenced inert Kotlin compatibility object and its tests; native ABI compatibility remains separate. Awaiting CI. |
+| F-23 native CI coverage | Partially closed | CI compiles ARM64 C++ backend stubs and builds full CPU/Vulkan native APKs; no Android instrumentation/device job yet. |
+| F-24 source-text tests vs behavior | Partially closed | 110 Kotlin/Robolectric tests exercise policies, draft transitions and HTTP integration; Python source-contract tests remain static and are not counted as behavioral tests. |
+| F-25 release minify/symbols | Closed | Release enables R8/resource shrinking and keeps native symbols in a separate symbol archive. |
+| F-26 camera/mic permissions | Accepted with rationale | Permissions are used by camera capture, voice recording and Live flows; they are not removable from the app merely because one build hides the Live tab. |
+| F-27 API service six-hour dataSync cap | Fix in current worktree | API listener is declared `specialUse` with a service subtype and required permission; Play Console use-case declaration is required if distributed through Google Play. Awaiting CI/device start-stop verification. |
+| F-28 `largeHeap` | Open pending device evidence | Retained until F-01-safe build is measured on the target phone; removing it blindly could regress native model headroom. |
+| F-29 server restart after stop | Closed | Restart on a stopped instance fails loudly rather than accepting connections with a dead executor. |
+| F-30 video free-space handling | Closed | `videoTempDir` checks usable space and returns 507 before staging; tests cover low-space admission. |
+
+### Verified APKs from `8a633a0` (not the current worktree patch)
+
+- CPU NCNN ARM64, Vulkan OFF, OpenMP ON, QNN OFF. SHA-256: `5cdff9aedeb5ae7491e233e4045bb91c12aad0916c3c31095e05664e427f8adb`.
+- Vulkan NCNN ARM64, Vulkan/SimpleVK ON, OpenMP ON, QNN OFF. SHA-256: `3eb451bfbb595e478cf72aa8c1836a844631595b24aea0b352503fb5c62346f9`.
+- Both artifacts were built from commit `8a633a04bfe0bdb39f3e3ae61cda8e381117bb84`; neither includes the current uncommitted audit patch.
+
+## 5. Release milestones and priorities
 
 | Milestone | Priority | Scope | Exit condition | Current status |
 |---|---:|---|---|---|
-| M1 — Deterministic face assignment | P0 | Analysis-only preparation, explicit person/source assignment, save/lock, cached identity reuse, Swap Now | Transition tests plus still/video acceptance on target handset; no implicit swap or reassignment | Core source workflow present; central state-machine abstraction and device acceptance open |
+| M1 — Deterministic face assignment | P0 | Analysis-only preparation, explicit person/source assignment, save/lock, cached identity reuse, Swap Now | Transition tests plus still/video acceptance on target handset; no implicit swap or reassignment | Core source workflow present; pure draft-transition policy now guards person/source selection vs explicit assignment with tests; central enum state-machine abstraction and device acceptance open |
 | M2 — Video hard stop | P0 | Abort active segment, stop/release media resources, clean uncommitted output, terminal CANCELLED | Codec/device cancellation tests; no partial final output; Pause/Resume remains correct | Source path and unit-level resource/control tests present; hardware cancellation acceptance open |
 | M3 — Device regression and UX | P0 | Install current CPU/Vulkan builds; still/video assignment, pause, cancel, resume, gallery and diagnostics | User acceptance on realme RMX5303; record actual build, logs, FPS, PSS and thermal data | Not run in this environment |
 | M4 — AlphaFace experimental swapper | P1 | Model contract, reference parity, NCNN then QNN packaging and selector | Model-specific parity and device quality/performance; HyperSwap fallback | Not started; blocked on M1–M3 |
 | M5 — FaceFusion feature audit/ports | P1/P2 | Rank expression restoration, masks, detector/landmarker options and other processors | Each port has license review, mobile model plan, test oracle and device budget | Backlog |
-| M6 — Reliability backlog | P1 | Re-audit remaining findings from `POTARA_AUDIT_FINAL.md` against current main | Each finding fixed or accepted with rationale and regression proof | F-12 fixed; remaining audit items need revalidation |
+| M6 — Reliability backlog | P1 | Re-audit remaining findings from `POTARA_AUDIT_FINAL.md` against current main | Each finding fixed or accepted with rationale and regression proof | F-01…F-14/F-16/F-18…F-21/F-25/F-29/F-30 closed; F-08/F-17/F-22/F-27 patch awaiting CI; F-15/F-23/F-24/F-28 residual |
 | M7 — Performance and release | P1 | CPU/QNN/Vulkan, memory, thermal and video throughput; packaging/docs | Reproducible build, device matrix and measured release limits | Historical measurements only; fresh target-device measurements open |
 
 M1–M3 remain the release-critical path. Do not begin AlphaFace or broad upstream feature ports before these milestones are accepted.
 
-## 5. Immediate execution queue
+## 6. Immediate execution queue
 
 ### P0 — next
 
-1. **Run the current GitHub Actions workflows for `feef71d` to completion.** Confirm tests/lint, CPU ARM64 APK and Vulkan ARM64 APK jobs independently; download and hash only artifacts from this commit.
-2. **Assignment transition regression.** Add focused tests for target/source revision invalidation, person selection without assignment, source selection without assignment, explicit assign, Keep Original, Save lock and Edit unlock. Reuse pure policy/state helpers where possible; avoid Compose tests that only duplicate implementation details.
+1. **Run GitHub Actions for the current audit patch to completion.** Confirm Android CPU/JVM checks, native stub compile, CPU ARM64 APK and Vulkan ARM64 APK jobs independently; download and hash only artifacts from that exact commit.
+2. **<escape>DONE</escape> Assignment transition regression.** `FaceAssignmentDraftPolicyTest` now covers person selection without assignment, source selection without assignment, explicit assignment to one person, Keep Original and invalid indices. Existing `FaceAssignmentPolicyTest` covers completeness, immutable snapshot and revision invalidation. Save/lock/Edit remain guarded by the Activity state and still require handset acceptance.
 3. **<escape>DONE</escape> Cancellation commit-boundary regression.** Added a testable artifact-discard seam and checks after segment inspection, rename/fsync and hashing, before manifest commit. The focused regression verifies cancelled artifacts are deleted and active-job artifacts are preserved. Hardware MediaCodec acceptance remains open.
 4. **Physical handset acceptance on realme RMX5303 / Android 16.** Test still: select target → detect → assign two or more people → Save → verify locked → Swap Now → save result. Test video: same assignments → Swap Now → Pause → Resume → Cancel during native frame work → verify CANCELLED, no final output, no stuck notification, and a subsequent new job succeeds. Capture bug report/run log and thermal/memory readings.
 5. **Update the plan with observed results only.** If the handset is unavailable, leave M3 open; do not substitute emulator timing as handset performance.
@@ -113,7 +156,7 @@ M1–M3 remain the release-critical path. Do not begin AlphaFace or broad upstre
 - Evaluate AlphaFace only with its own preprocessing, embedding, weight and license contract; retain HyperSwap as fallback.
 - Measure CPU, Vulkan and QNN separately on the actual target hardware. Do not infer NPU availability from a build variant.
 
-## 6. Verification record
+## 7. Verification record
 
 ### Local/source verification for the current worktree (based on `feef71d` plus the cancellation patch)
 
@@ -131,7 +174,7 @@ git diff --check
 - `:app:compileReleaseKotlin`: BUILD SUCCESSFUL.
 - `git diff --check`: clean.
 
-The Android Gradle test/lint/Release Kotlin compile command completed successfully on the current worktree. Python regressions were run separately from `work/android/` and passed 203/203. GitHub CI for the parent `feef71d` passed and produced CPU/Vulkan APKs; those artifacts do not contain the uncommitted cancellation patch. These are sandbox/host results, not realme device results. No APK for the cancellation patch is claimed until its own CI completes.
+The latest fully verified parent commit `8a633a0` passed GitHub Android CPU/JVM checks, CPU ARM64 APK and Vulkan ARM64 APK workflows. Its artifacts and hashes are recorded in Section 4. The current audit patch has now passed local Python (204/204), Kotlin/Robolectric (110 tests, 0 failures), lint (0 errors, 90 warnings, 41 informational) and Release Kotlin compilation; its CI/APKs are not yet complete. These are sandbox/host results, not realme device results.
 
 ### Existing focused tests
 
@@ -142,11 +185,11 @@ The Android Gradle test/lint/Release Kotlin compile command completed successful
 
 ### Device limitations
 
-No realme RMX5303 is attached to this execution environment. Any emulator or x86_64 sandbox result must be labelled as such. The proprietary QNN/QAIRT SDK may also be unavailable in CI; a CPU or Vulkan APK does not establish QNN/HTP execution.
+No realme RMX5303 is attached to this execution environment. Any emulator or x86_64 sandbox result must be labelled as such. The proprietary QNN/QAIRT SDK is not present in the verified CPU/Vulkan CI; the target RMX5303 uses UNISOC T7250, so Qualcomm QNN/HTP is not its acceleration path. The Vulkan APK does not establish that this phone supports or accelerates Vulkan inference.
 
 ---
 
-## 7. Change-control checklist
+## 8. Change-control checklist
 
 Before every implementation commit:
 
