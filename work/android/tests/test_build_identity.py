@@ -14,6 +14,22 @@ class BuildIdentityTests(unittest.TestCase):
         self.assertNotIn('hasCompatibilityApi', gradle)
         self.assertNotIn('val hasCompatibilityApi = file(', gradle)
 
+    def test_manual_cpu_workflow_defaults_to_isolated_parallel_install(self):
+        workflow = (ANDROID.parents[1] / ".github/workflows/ncnn-cpu-apk.yml").read_text()
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("parallel_install:", workflow)
+        self.assertIn("default: true", workflow)
+        self.assertIn('GRADLE_FLAGS+=("-PdevBuild=true")', workflow)
+        self.assertIn("PARALLEL_INSTALL: ${{ github.event_name == 'workflow_dispatch' && inputs.parallel_install || false }}", workflow)
+
+    def test_parallel_install_apk_identity_is_verified_before_upload(self):
+        workflow = (ANDROID.parents[1] / ".github/workflows/ncnn-cpu-apk.yml").read_text()
+        self.assertIn("EXPECTED_APP_ID=com.facefusion.mobile.dev.debug", workflow)
+        self.assertIn('grep -F "package: name=\'$EXPECTED_APP_ID\'"', workflow)
+        self.assertIn("APPLICATION_ID=$EXPECTED_APP_ID", workflow)
+        self.assertIn("potara-face-fission-ncnn-cpu-arm64-parallel-device-debug", workflow)
+        self.assertIn("Upload verified APK", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
