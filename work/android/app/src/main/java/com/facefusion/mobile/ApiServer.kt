@@ -231,6 +231,7 @@ class ApiServer(
      * available for local clients and `adb forward`.
      */
     private val allowLan: Boolean,
+    private val processingConsentGranted: () -> Boolean = { ProcessingConsent.isAccepted(ctx) },
     private val log: (String) -> Unit,
 ) {
 
@@ -645,13 +646,28 @@ class ApiServer(
 
     // ------------------------------------------------------------------ routes
 
-    private fun route(req: Request, out: OutputStream) = when {
-        req.method == "GET" && req.path == "/" -> page(out)
-        req.method == "GET" && req.path == "/health" -> health(req, out)
-        req.method == "POST" && req.path == "/source" -> source(req, out)
-        req.method == "POST" && req.path == "/swap" -> swap(req, out)
-        req.method == "POST" && req.path == "/swap_video" -> swapVideo(req, out)
-        else -> respond(out, 404, "application/json", json("error" to "no route ${req.method} ${req.path}"))
+    private fun route(req: Request, out: OutputStream) {
+        if (ProcessingConsentPolicy.blocksApiProcessing(
+                method = req.method,
+                path = req.path,
+                consentAccepted = processingConsentGranted(),
+            )) {
+            respond(
+                out,
+                403,
+                "application/json",
+                json("error" to "processing consent required", "code" to "CONSENT_REQUIRED"),
+            )
+            return
+        }
+        when {
+            req.method == "GET" && req.path == "/" -> page(out)
+            req.method == "GET" && req.path == "/health" -> health(req, out)
+            req.method == "POST" && req.path == "/source" -> source(req, out)
+            req.method == "POST" && req.path == "/swap" -> swap(req, out)
+            req.method == "POST" && req.path == "/swap_video" -> swapVideo(req, out)
+            else -> respond(out, 404, "application/json", json("error" to "no route ${req.method} ${req.path}"))
+        }
     }
 
     /**

@@ -658,6 +658,11 @@ Turning it off runs your own Swap settings instead. This is experimental: the en
     <string name="status_cannot_read_driver">Cannot read the driver: %1$s</string>
     <string name="status_running">Running…</string>
     <string name="gate_subject_driver_video">the driver video</string>
+    <string name="processing_consent_title">Confirm permission to use these faces</string>
+    <string name="processing_consent_body">Potara can process selected photos and videos containing identifiable people to create face-swapped or altered media. Continue only if you own the media or have permission from the people shown to use their likenesses for this edit. Do not create or share deceptive, abusive, harassing, or non-consensual material. You are responsible for the rights and permissions for your inputs and outputs. This acknowledgement is for on-device processing. BFS online has a separate notice because it uploads selected images to a third-party service.</string>
+    <string name="processing_consent_accept">I have permission — continue</string>
+    <string name="processing_consent_cancel">Not now</string>
+    <string name="processing_consent_save_failed">Could not save the permission acknowledgement. No processing was started; please try again.</string>
     <string name="bfs_online_action">BFS online (optional)</string>
     <string name="bfs_online_title">Run BFS on Hugging Face?</string>
     <string name="bfs_online_consent">Your selected source-face photo and target photo will be uploaded to the third-party Hugging Face Space at hugging-apps-bfs-best-face-swap.hf.space for processing. Its hosted BFS demo uses a Qwen base model with non-commercial terms. Only continue with images you have permission to use. Cancelling the app request may not stop the hosted GPU job. This is separate from the on-device Hyperswap model.</string>

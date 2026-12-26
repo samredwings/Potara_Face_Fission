@@ -820,6 +820,34 @@ class MainActivity : ComponentActivity() {
     )
 
     private var pendingConfirm by mutableStateOf<Confirm?>(null)
+    private var processingConsentDialog by mutableStateOf(false)
+    private var pendingProcessingAction by mutableStateOf<(() -> Unit)?>(null)
+
+    /** One explicit acknowledgement before on-device face processing of identifiable people. */
+    private fun runWithProcessingConsent(action: () -> Unit) {
+        if (ProcessingConsent.isAccepted(this)) {
+            action()
+        } else {
+            pendingProcessingAction = action
+            processingConsentDialog = true
+        }
+    }
+
+    private fun acceptProcessingConsent() {
+        if (!ProcessingConsent.record(this)) {
+            status = getString(R.string.processing_consent_save_failed)
+            return
+        }
+        processingConsentDialog = false
+        val action = pendingProcessingAction
+        pendingProcessingAction = null
+        action?.invoke()
+    }
+
+    private fun dismissProcessingConsent() {
+        processingConsentDialog = false
+        pendingProcessingAction = null
+    }
 
     private fun confirm(title: Int, body: Int, ok: Int,
                         destructive: Boolean = false, action: () -> Unit) {
@@ -2376,19 +2404,19 @@ class MainActivity : ComponentActivity() {
                                 onSwap = {
                                     if (swapAssignMode && !savedAssignmentsCurrent) {
                                         status = "Save face assignments before starting the swap"
-                                        return@SwapScreen
+                                    } else {
+                                        runWithProcessingConsent {
+                                            if (targetImage != null && !photoMakesVideo) {
+                                                refreshSwapped(force = true, performSwap = true)
+                                            } else if (photoMakesVideo) {
+                                                runPortrait()
+                                            } else if (batchQueue.size > 1) {
+                                                runBatch()
+                                            } else {
+                                                startDurableVideoJob()
+                                            }
+                                        }
                                     }
-                                    if (targetImage != null && !photoMakesVideo) {
-                                        refreshSwapped(force = true, performSwap = true)
-                                        return@SwapScreen
-                                    }
-                                    // ⚠ size > 1, not isEmpty. A queue of exactly one is
-                                    // the ordinary single-clip run and must keep its TRIM:
-                                    // the batch runner deliberately ignores trim, because
-                                    // one range cannot mean anything across clips of
-                                    // different lengths.
-                                    if (photoMakesVideo) runPortrait()
-                                    else if (batchQueue.size > 1) runBatch() else startDurableVideoJob()
                                 },
                                 batch = batchQueue,
                                 batchAutoSave = opts.batchAutoSave,
@@ -2679,6 +2707,24 @@ class MainActivity : ComponentActivity() {
                             dismissButton = {
                                 TextButton({ pendingConfirm = null }) {
                                     Text(stringResource(R.string.common_cancel))
+                                }
+                            },
+                        )
+                    }
+
+                    if (processingConsentDialog) {
+                        AlertDialog(
+                            onDismissRequest = ::dismissProcessingConsent,
+                            title = { Text(stringResource(R.string.processing_consent_title)) },
+                            text = { Text(stringResource(R.string.processing_consent_body)) },
+                            confirmButton = {
+                                TextButton(onClick = ::acceptProcessingConsent) {
+                                    Text(stringResource(R.string.processing_consent_accept))
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = ::dismissProcessingConsent) {
+                                    Text(stringResource(R.string.processing_consent_cancel))
                                 }
                             },
                         )
@@ -4513,13 +4559,15 @@ class MainActivity : ComponentActivity() {
 
     private fun toggleLive() {
         if (liveRunning) { stopLive(); return }
-        liveNote = null
-        if (checkSelfPermission(android.Manifest.permission.CAMERA) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            askCamera.launch(android.Manifest.permission.CAMERA)
-            return
+        runWithProcessingConsent {
+            liveNote = null
+            if (checkSelfPermission(android.Manifest.permission.CAMERA) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                askCamera.launch(android.Manifest.permission.CAMERA)
+                return@runWithProcessingConsent
+            }
+            startLive()
         }
-        startLive()
     }
 
     /**

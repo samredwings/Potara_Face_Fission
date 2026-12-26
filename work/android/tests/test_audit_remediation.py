@@ -179,3 +179,25 @@ class AuditRemediationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProcessingConsentSourceTests(unittest.TestCase):
+    def test_local_swap_and_live_entry_points_require_processing_acknowledgement(self):
+        main = read(JAVA / "MainActivity.kt")
+        self.assertIn("runWithProcessingConsent {", main)
+        self.assertIn("onSwap = {", main)
+        self.assertIn("private fun toggleLive()", main)
+        self.assertIn("pendingProcessingAction", main)
+        self.assertIn("processingConsentDialog", main)
+
+    def test_api_processing_routes_are_denied_until_consent(self):
+        api = read(JAVA / "ApiServer.kt")
+        self.assertIn("ProcessingConsentPolicy.blocksApiProcessing(", api)
+        policy = read(JAVA / "ProcessingConsent.kt")
+        self.assertIn('setOf("/source", "/swap", "/swap_video")', policy)
+        self.assertIn("!consentAccepted", policy)
+
+    def test_hosted_upload_keeps_its_separate_consent_notice(self):
+        strings = read(ROOT / "app/src/main/res/values/strings.xml")
+        self.assertIn('name="bfs_online_consent"', strings)
+        self.assertIn("third-party Hugging Face Space", strings)

@@ -31,9 +31,27 @@ class ApiServerHttpIntegrationTest {
                 file.name.endsWith(".mp4")
         }?.toList().orEmpty()
 
+    @Test fun processingRoutesReturnForbiddenUntilTheUserAcknowledgesConsent() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        context.getSharedPreferences("potara_processing_consent", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        val server = ApiServer(context, allowLan = false) {}
+        server.start()
+        try {
+            val response = request(
+                "POST /source HTTP/1.1\r\nHost: 127.0.0.1\r\n" +
+                    "Content-Length: 1\r\n\r\nX"
+            )
+            assertTrue(response, response.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+            assertTrue(response, response.contains("CONSENT_REQUIRED"))
+        } finally {
+            server.stop()
+        }
+    }
+
     @Test fun sequentialVideoUploadsUseDistinctFilesAndDeleteBodiesAfterRouting() {
         val context = RuntimeEnvironment.getApplication() as Context
-        val server = ApiServer(context, allowLan = false) {}
+        val server = ApiServer(context, allowLan = false, processingConsentGranted = { true }) {}
         server.availableSpaceBytes = { Long.MAX_VALUE }
         server.start()
         val tempDir = File(context.filesDir, "tmp")
@@ -106,7 +124,7 @@ class ApiServerHttpIntegrationTest {
 
     @Test fun oneSlowVideoUploadCannotStarveHealthAndSecondVideoGetsBusy() {
         val context = RuntimeEnvironment.getApplication() as Context
-        val server = ApiServer(context, allowLan = true) {}
+        val server = ApiServer(context, allowLan = true, processingConsentGranted = { true }) {}
         server.availableSpaceBytes = { Long.MAX_VALUE }
         val token = server.sessionToken ?: error("LAN token missing")
         server.start()
@@ -168,7 +186,7 @@ class ApiServerHttpIntegrationTest {
     @Test fun lowVideoStorageReturns507BeforeCreatingAnUploadFile() {
         val context = RuntimeEnvironment.getApplication() as Context
         val messages = mutableListOf<String>()
-        val server = ApiServer(context, allowLan = false) { messages.add(it) }
+        val server = ApiServer(context, allowLan = false, processingConsentGranted = { true }) { messages.add(it) }
         server.availableSpaceBytes = { 0L }
         server.start()
         val tempDir = File(context.filesDir, "tmp")
@@ -208,7 +226,7 @@ class ApiServerHttpIntegrationTest {
         }
         val activeInput = File(tempDir, "api_in_active.mp4").apply { writeText("active") }
         val unrelated = File(tempDir, "other_video.mp4").apply { writeText("keep") }
-        val server = ApiServer(context, allowLan = false) {}
+        val server = ApiServer(context, allowLan = false, processingConsentGranted = { true }) {}
         try {
             server.start()
             assertTrue("stale input should be removed", !staleInput.exists())
@@ -224,7 +242,7 @@ class ApiServerHttpIntegrationTest {
 
     @Test fun interruptedVideoUploadDeletesItsPartialInputFile() {
         val context = RuntimeEnvironment.getApplication() as Context
-        val server = ApiServer(context, allowLan = false) {}
+        val server = ApiServer(context, allowLan = false, processingConsentGranted = { true }) {}
         server.start()
         val tempDir = File(context.filesDir, "tmp")
         val socket = Socket("127.0.0.1", ApiServer.PORT)
@@ -259,7 +277,7 @@ class ApiServerHttpIntegrationTest {
 
     @Test fun outputTempIsDeletedWhenPipelineRejectsTheVideoJob() {
         val context = RuntimeEnvironment.getApplication() as Context
-        val server = ApiServer(context, allowLan = false) {}
+        val server = ApiServer(context, allowLan = false, processingConsentGranted = { true }) {}
         val sourceField = ApiServer::class.java.getDeclaredField("warmSource").apply {
             isAccessible = true
         }
@@ -284,7 +302,7 @@ class ApiServerHttpIntegrationTest {
 
     @Test fun addressTokenBucketReturns429AfterItsConfiguredBurst() {
         val context = RuntimeEnvironment.getApplication() as Context
-        val server = ApiServer(context, allowLan = true) {}
+        val server = ApiServer(context, allowLan = true, processingConsentGranted = { true }) {}
         server.addressRateLimiter = ApiAddressRateLimiter(
             capacity = 2,
             refillTokensPerSecond = 0.0001,
@@ -311,7 +329,7 @@ class ApiServerHttpIntegrationTest {
     @Test fun lanModeProtectsApiRoutesAndOnlyExposesMinimalUnauthenticatedHealth() {
         val context = RuntimeEnvironment.getApplication() as Context
         val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val server = ApiServer(context, allowLan = true) { logs.add(it) }
+        val server = ApiServer(context, allowLan = true, processingConsentGranted = { true }) { logs.add(it) }
         val token = server.sessionToken ?: error("LAN session token was not generated")
         assertTrue("session token should contain 256 bits of URL-safe secret", token.length == 43)
         server.start()
@@ -364,7 +382,7 @@ class ApiServerHttpIntegrationTest {
     @Test fun lanPostRequiresValidTokenAndSameOriginBeforeReadingItsBody() {
         val context = RuntimeEnvironment.getApplication() as Context
         val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val server = ApiServer(context, allowLan = true) { logs.add(it) }
+        val server = ApiServer(context, allowLan = true, processingConsentGranted = { true }) { logs.add(it) }
         val token = server.sessionToken ?: error("LAN session token was not generated")
         server.start()
         try {
@@ -414,7 +432,7 @@ class ApiServerHttpIntegrationTest {
     @Test fun loopbackModeDoesNotRequireTokenOrPostOriginButStillChecksHost() {
         val context = RuntimeEnvironment.getApplication() as Context
         val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val server = ApiServer(context, allowLan = false) { logs.add(it) }
+        val server = ApiServer(context, allowLan = false, processingConsentGranted = { true }) { logs.add(it) }
         assertTrue(server.sessionToken == null)
         server.start()
         try {
@@ -434,7 +452,7 @@ class ApiServerHttpIntegrationTest {
     }
 
     @Test fun unsafeRequestLinesAndPathsReturn400AtTheSocketBoundary() {
-        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false, processingConsentGranted = { true }) {}
         server.start()
         try {
             val invalidLines = listOf(
@@ -458,7 +476,7 @@ class ApiServerHttpIntegrationTest {
     }
 
     @Test fun invalidEditQueryIsRejectedBeforePipelineOrImageDecode() {
-        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false, processingConsentGranted = { true }) {}
         server.start()
         try {
             listOf(
@@ -487,7 +505,7 @@ class ApiServerHttpIntegrationTest {
     }
 
     @Test fun stopClosesIdleClientsAndWaitsForRequestWorkers() {
-        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false, processingConsentGranted = { true }) {}
         server.start()
         val socket = Socket("127.0.0.1", ApiServer.PORT)
         socket.soTimeout = 1_000
@@ -517,7 +535,7 @@ class ApiServerHttpIntegrationTest {
     }
 
     @Test fun stopUsesBoundedPipelineAcquireAndDoesNotReleaseAnotherOwnersNativeState() {
-        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false, processingConsentGranted = { true }) {}
         server.stopPipeAcquireTimeoutMs = 20
         val loadedField = ApiServer::class.java.getDeclaredField("loadedOpts").apply {
             isAccessible = true
@@ -535,7 +553,7 @@ class ApiServerHttpIntegrationTest {
     }
 
     @Test fun stoppedServerRejectsRestartInsteadOfSilentlyUsingADeadExecutor() {
-        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false, processingConsentGranted = { true }) {}
         server.start()
         server.stop()
 
@@ -547,7 +565,7 @@ class ApiServerHttpIntegrationTest {
 
     @Test fun healthEndpointRespondsOnLoopback() {
         val context = RuntimeEnvironment.getApplication() as Context
-        val server = ApiServer(context, allowLan = false) {}
+        val server = ApiServer(context, allowLan = false, processingConsentGranted = { true }) {}
         server.start()
         try {
             val response = request("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
@@ -559,7 +577,7 @@ class ApiServerHttpIntegrationTest {
     }
 
     @Test fun ambiguousTransferEncodingIsRejectedAtSocketBoundary() {
-        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false, processingConsentGranted = { true }) {}
         server.start()
         try {
             val response = request(
@@ -573,7 +591,7 @@ class ApiServerHttpIntegrationTest {
     }
 
     @Test fun duplicateContentLengthIsRejectedAtSocketBoundary() {
-        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false) {}
+        val server = ApiServer(RuntimeEnvironment.getApplication(), allowLan = false, processingConsentGranted = { true }) {}
         server.start()
         try {
             val response = request(

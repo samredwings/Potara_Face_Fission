@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
 class ApiServerWarmSourceTest {
     @Test fun sourceReferencePublishesBufferAndDimensionsAsOneVolatileSnapshot() {
         val context = RuntimeEnvironment.getApplication() as Context
-        val server = ApiServer(context, allowLan = false) {}
+        val server = ApiServer(context, allowLan = false, processingConsentGranted = { true }) {}
         val field = ApiServer::class.java.getDeclaredField("warmSource").apply {
             isAccessible = true
         }
