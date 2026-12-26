@@ -3,12 +3,14 @@ import unittest
 
 
 SOURCE = Path(__file__).parents[1] / "app/src/main/java/com/facefusion/mobile/ModelDownload.kt"
+POLICY = Path(__file__).parents[1] / "app/src/main/java/com/facefusion/mobile/ModelManifestPolicy.kt"
 
 
 class ModelManifestSafetyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.code = SOURCE.read_text(encoding="utf-8")
+        cls.policy = POLICY.read_text(encoding="utf-8")
 
     def test_manifest_body_is_bounded_before_json_parsing(self):
         self.assertIn("MAX_MANIFEST_BYTES", self.code)
@@ -16,19 +18,22 @@ class ModelManifestSafetyTests(unittest.TestCase):
         self.assertNotIn("connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }", self.code)
 
     def test_manifest_file_size_must_be_positive(self):
-        self.assertIn("require(bytes > 0)", self.code)
+        self.assertIn("require(bytes > 0)", self.policy)
 
     def test_manifest_checksum_must_be_a_sha256_hex_digest(self):
-        self.assertIn('Regex("[0-9a-fA-F]{64}")', self.code)
+        self.assertIn('Regex("[0-9a-fA-F]{64}")', self.policy)
 
     def test_manifest_remote_paths_cannot_escape_repository_layout(self):
-        self.assertIn("remote.split('/')", self.code)
-        self.assertIn('segment != ".."', self.code)
-        self.assertIn('!remote.startsWith("/")', self.code)
+        self.assertIn("remote.split('/')", self.policy)
+        self.assertIn('segment != ".."', self.policy)
+        self.assertIn('!remote.startsWith("/")', self.policy)
 
     def test_manifest_local_filenames_must_be_unique(self):
-        self.assertIn("entries.map { it.name }.distinct().size == entries.size", self.code)
+        self.assertIn("entries.map { it.name }.distinct().size == entries.size", self.policy)
 
+    def test_weight_urls_use_the_manifest_immutable_source_revision(self):
+        self.assertIn('MODEL_SOURCE_REVISION = "bf745b3de393a947270a109c10d4d7dfaadbfe26"', self.code)
+        self.assertIn('"$REPO/resolve/$MODEL_SOURCE_REVISION/"', self.code)
 
     def test_partial_responses_validate_the_requested_offset_and_manifest_total(self):
         self.assertIn("validatePartialResponse(conn, from, e.bytes, e.name)", self.code)
@@ -60,7 +65,6 @@ class ModelManifestSafetyTests(unittest.TestCase):
         self.assertIn("part.delete()", verify)
         self.assertIn("got $actualBytes", verify)
 
-
     def test_ignored_range_replacement_length_is_checked_before_partial_is_deleted(self):
         fetch = self.code.split("private fun fetch(", 1)[1].split("private fun validatePartialResponse", 1)[0]
         self.assertIn('getHeaderField("Content-Length")', fetch)
@@ -72,6 +76,7 @@ class ModelManifestSafetyTests(unittest.TestCase):
         verify = self.code.split("private fun verifyAndCommit", 1)[1]
         self.assertIn("if (actualBytes > e.bytes) part.delete()", verify)
         self.assertIn("got $actualBytes", verify)
+
 
 if __name__ == "__main__":
     unittest.main()

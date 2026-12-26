@@ -48,6 +48,8 @@ object ModelDownload {
      * ⚠ Never create a new repo at the old name; the redirect is the compatibility story.
      */
     const val REPO = "AbrahamPJ/facefusion-mobile-models"
+    // Weight blobs use the same immutable upstream revision recorded in manifest-v2.json.
+    internal const val MODEL_SOURCE_REVISION = "bf745b3de393a947270a109c10d4d7dfaadbfe26"
     // The manifest is owned by this app repository; weight blobs remain on Hugging Face
     // (or the configured mirror). The exact digest prevents inventory edits on main from
     // changing model selection underneath an installed APK.
@@ -71,7 +73,7 @@ object ModelDownload {
     @Volatile private var source = SOURCE_HF
     private val base: String
         get() = (if (source == SOURCE_MIRROR) "https://hf-mirror.com/" else "https://huggingface.co/") +
-                "$REPO/resolve/main/"
+                "$REPO/resolve/$MODEL_SOURCE_REVISION/"
 
     /** Read the saved choice. Called by every entry point that downloads: the UI and the service. */
     fun loadSource(context: Context): String {

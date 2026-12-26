@@ -8,7 +8,7 @@ The app pins the exact manifest bytes with `EXPECTED_MANIFEST_SHA256`. A changed
 
 Schema v2 was generated from `AbrahamPJ/facefusion-mobile-models` revision `bf745b3de393a947270a109c10d4d7dfaadbfe26`. The source manifest SHA-256 is `58bb02590be77a7f1ba6776674bf9e7c3d2d4d2a90441d44fea9a22138d757d9`, which matches the manifest digest already pinned in the preceding app implementation. The current moving upstream `manifest.json` is intentionally not used as the source for this conversion.
 
-The v2 source block records the upstream repository, immutable revision and source digest. The old upstream manifest remains untouched so previously released APKs keep their existing endpoint and format.
+The v2 source block records the upstream repository, immutable revision and source digest. Model weight downloads also use this exact immutable revision (for both the Hugging Face and configured mirror hosts), rather than the moving `main` branch. This keeps the byte lengths and per-file SHA-256 values in the inventory tied to the files fetched by the app. The old upstream manifest remains untouched so previously released APKs keep their existing endpoint and format.
 
 ## Backend contract
 
