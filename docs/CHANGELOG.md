@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed the shared video/live encoder feed to close each writable MediaCodec input Image immediately after plane conversion and before queuing its input buffer. This prevents retained Image wrappers/direct plane buffers from exhausting or stalling a codec's finite input-buffer pool.
+- Added focused regression tests for close-before-queue ordering, cleanup when plane conversion throws, and the ByteBuffer fallback when an input Image is unavailable.
+
+
 ## 0.9.57 (versionCode 135) — 2026-12-26
 
 - Added an explicit acknowledgement before on-device processing of identifiable people's likenesses across still/video/portrait/batch swaps, Live, API processing routes, and the ADB headless self-test. The headless action intent is consumed before showing the dialog so an Activity recreation cannot replay a processing request.
