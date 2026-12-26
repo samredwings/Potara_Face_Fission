@@ -4,26 +4,33 @@
 
 | Layer | Current result | Coverage |
 |---|---:|---|
-| Python regression suite | **216/216 (CI, 2026-12-26)** | Source contracts, API framing/security, manifest integrity, hosted BFS, JNI/media lifecycle, model manifest/backend binding, consent and CPU-build checks |
-| Kotlin/Robolectric | **Passed in CI (2026-12-26)** | `:app:testDebugUnitTest` completed successfully on the verified 0.9.57 install-test commit; the workflow summary does not publish an executed-test count |
-| Android lint | **Passed in CI (2026-12-26)** | `:app:lintDebug` completed successfully; no lint errors blocked the build |
+| Python regression suite | **216/216 (CI, 2026-12-26)** | Passed on follow-up `main` CPU/JVM run `51979741713`; source contracts, API framing/security, manifest integrity, hosted BFS, JNI/media lifecycle, model manifest/backend binding, consent and CPU-build checks |
+| Kotlin/Robolectric | **Passed in CI (2026-12-26)** | `:app:testDebugUnitTest` completed successfully on exact encoder-fix commit `f5a5331` and follow-up `main`; workflow summary does not publish an executed-test count |
+| Android lint | **Passed in CI (2026-12-26)** | `:app:lintDebug` completed successfully on the encoder-fix commit and follow-up `main`; no lint errors blocked the build |
 | Debug/Release Kotlin compile | **Passed** | `:app:compileDebugKotlin :app:compileReleaseKotlin -x qnnStage` |
 | Release R8/resource shrinking | **Passed** | `:app:minifyReleaseWithR8 :app:shrinkReleaseRes -x qnnStage`; this is not a complete backend-enabled APK assembly |
 | Android ARM64 native CMake compile | **Passed** | NDK 27.2.12479018, `FF_COMPILE_ONLY=ON`, explicit QNN/NCNN stubs; JNI and full shared pipeline sources compile/link |
 | Host native buffer regression | **Passed** | `ffjni_buffer_test.cpp`: I420 parity/size, YUV plane stride/capacity, and 64M-pixel boundary |
-| Hosted GitHub Actions | **All 3 workflows passed (2026-12-26)** | Android CPU/JVM, NCNN CPU ARM64 APK, and NCNN Vulkan ARM64 APK on install-test commit `bcb66d2`; see verification record below |
+| Hosted GitHub Actions | **All 3 workflows passed (2026-12-26)** | Android CPU/JVM, NCNN CPU ARM64 APK and NCNN Vulkan ARM64 APK on encoder-fix commit `f5a5331`; follow-up docs-only `main` also passed CPU/JVM CI. See verification record below |
 
 
-## Latest CI verification — 2026-12-26
+## Latest CI verification — encoder lifecycle fix (2026-12-26)
 
-Install-test commit: `bcb66d2c59320613e43bd1a473dde891cd9f0dcc` (Potara 0.9.57, versionCode 135).
+Code commit: `f5a53312883a51720975da9a3a918905e63fd7c7` (`fix(video): close encoder input images promptly`), Potara 0.9.57 / versionCode 135. The exact code commit passed all three required workflows:
 
-- Android CPU/JVM workflow run `51954633224`: 216 Python regressions passed; ARM64 native-stub compile passed; `:app:testDebugUnitTest`, `:app:lintDebug`, and `:app:compileReleaseKotlin` completed successfully.
-- NCNN CPU ARM64 workflow run `51954633221`: pinned NCNN revision `e8a008917ed6e477b14abf48ccb3a95fe6a778f6`, CPU/OpenMP on, Vulkan off; Python regressions and Gradle tests/lint passed; APK package/backend checks and upload passed. APK SHA-256: `bc9b348b24f7b4d9642108586bf41f1996652f6bd20941fbff284460336124e6`.
-- NCNN Vulkan ARM64 workflow run `51954633347`, attempt 2: pinned NCNN revision above, Vulkan/SimpleVK/OpenMP on; Python regressions and Gradle tests/lint passed; Vulkan package checks and upload passed. Attempt 1 encountered Maven Central HTTP 429; attempt 2 succeeded. APK SHA-256: `61e2e3e0a6b6c331a7948935c5fb8d53d031eeee6bbce00842d4db780501845b`.
-- Both APKs are debug install-test builds for `com.facefusion.mobile.debug`; QNN is disabled. The later documentation-only `main` commit `2f8e3283165ad0d84ca871e2352ca0a941bfee0e` also passed Android CPU/JVM run `51955877703`.
+- Android CPU/JVM workflow run [`51979717867`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/51979717867): Python regressions, ARM64 native-stub compilation, `:app:testDebugUnitTest`, `:app:lintDebug` and `:app:compileReleaseKotlin` all passed.
+- NCNN CPU ARM64 APK workflow run [`51979717900`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/51979717900): pinned NCNN CPU/OpenMP build, Python regressions, Gradle tests/lint/APK assembly, native backend/package verification and artifact upload all passed. APK SHA-256: `ba5bccc7e65ec006e8a2b8cdb1043b62819be6deba2c56d05b6e6b285150e4a9`; artifact ID `17924905871`.
+- NCNN Vulkan ARM64 APK workflow run [`51979717857`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/51979717857): pinned NCNN Vulkan/SimpleVK/OpenMP build, Python regressions, Gradle tests/lint/APK assembly, Vulkan backend/package verification and artifact upload all passed. APK SHA-256: `dd86f92bc94fc0ca66550acd1a38934f6ddf880bb24d2fb02c1c59a72a04b0e7`; artifact ID `17924727900`.
 
-These are hosted CI results, not physical-device acceptance. Realme RMX5303 model initialization, still-image identity transfer, video finalization, memory/thermal behavior, batch/live flows, and licensing remain open.
+Both APKs are debug install-test builds named `potara-face-fission-0.9.57-debug.apk`, package `com.facefusion.mobile.debug`, versionCode 135, ABI `arm64-v8a`, NCNN revision `e8a008917ed6e477b14abf48ccb3a95fe6a778f6`, OpenMP ON and QNN OFF. CPU build has Vulkan OFF; Vulkan build has Vulkan/SimpleVK ON. GitHub Actions artifacts have 14-day retention and are not signed release APKs.
+
+The follow-up documentation-only current `main` commit is `7c37dbdb2e3b0e25babf7ee06959cc1afe914b3a`. It also passed [Android CPU/JVM run `51979741713`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/51979741713): 216/216 Python regressions, ARM64 native-stub compile, Kotlin/Robolectric, lint and Release Kotlin compilation.
+
+The new encoder input-Image close-before-queue regression is included in the Kotlin test source and passed with the exact `f5a5331` workflow. These results establish host CI/build/package correctness only. They do **not** establish that the Image-lifecycle change resolves the RMX5303 60-second finalization failure, nor do they establish real-device inference, codec cancellation, memory, thermal, Live or batch behavior.
+
+## Earlier CI verification — 0.9.57 base commit (2026-12-26)
+
+The earlier install-test base `bcb66d2c59320613e43bd1a473dde891cd9f0dcc` also passed Android CPU/JVM run `51954633224`, NCNN CPU run `51954633221`, and NCNN Vulkan run `51954633347`. Its APK hashes are retained in Git history and the execution plan; those APKs predate the encoder input-Image lifecycle fix and should not be used for validating that change.
 
 ## Verified emulator smoke
 
