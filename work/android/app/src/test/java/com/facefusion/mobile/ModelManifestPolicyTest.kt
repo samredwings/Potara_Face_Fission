@@ -42,7 +42,7 @@ class ModelManifestPolicyTest {
         val parsed = ModelManifestPolicy.resolve(
             root(
                 variant("qnn", "v81", file("model_v81.bin")),
-                variant("ncnn", "ncnn", file("ncnn/model.param"), file("ncnn/model.bin"))
+                variant("ncnn", "ncnn", file("ncnn/yoloface_8n_b1.ncnn.param"), file("ncnn/yoloface_8n_b1.ncnn.bin"))
             ), "ncnn", "ncnn"
         )
         assertEquals("ncnn", parsed.tier)
