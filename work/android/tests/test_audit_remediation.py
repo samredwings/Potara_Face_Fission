@@ -156,7 +156,11 @@ class AuditRemediationTests(unittest.TestCase):
         source = read(JAVA / "ModelDownload.kt")
         self.assertIn("EXPECTED_MANIFEST_SHA256", source)
         self.assertIn("verifyManifestDigest", source)
-        self.assertIn("58bb02590be77a7f1ba6776674bf9e7c3d2d4d2a90441d44fea9a22138d757d9", source)
+        self.assertIn("0e82644edd9ffcc6e7b1ab38776ddfab360fe0cffcea1ba49e4456230630a806", source)
+        self.assertIn("MODEL_MANIFEST_URL", source)
+        policy = read(JAVA / "ModelManifestPolicy.kt")
+        self.assertIn('root.optInt("schema_version") == 2', policy)
+        self.assertIn('requestedBackend == "qnn" || requestedBackend == "ncnn"', policy)
 
     def test_release_build_minifies_and_does_not_ship_native_debug_symbols(self):
         gradle = read(ROOT / "app/build.gradle.kts")

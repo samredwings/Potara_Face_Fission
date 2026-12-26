@@ -82,6 +82,9 @@
 
 ## Unreleased
 
+- Implemented the F-15 code path: added a schema-v2 model manifest with explicit QNN/NCNN backend and tier pairs, generated from the earlier HF snapshot whose digest matched the existing APK pin. The v2 inventory is hosted in this repository; model weights remain on the configured Hugging Face source/mirror, and legacy app builds retain their original manifest endpoint.
+- Bound backend and tier-chain resolution under PipeGuard for both inventory refresh and downloads. The service now passes the explicit backend to a strict schema/provenance/path/hash validator; tests cover backend-tier mismatch, fallback selection, duplicate variants/files, invalid paths and legacy schema rejection. CI is still required before this item is considered verified.
+
 - Added a realme RMX5303 / Android 16 field report for app 0.9.56 (versionCode 134), generated 2026-12-22. The visible run excerpt reports the same 60-second encoder-output finalization timeout. It shows NCNN reporting “Vulkan checked against the CPU”, but this line alone does not prove every model ran on Vulkan.
 - The visible stage averages total approximately 8.72 s/frame (detector 0.565 s, landmark 2.627 s, recognition 0.788 s, swap 4.126 s, enhancement 0.549 s, geometry 0.064 s), implying roughly 54.7 minutes for 376 frames if sustained. This is an estimate from the excerpt, not a measured complete-run duration. Visible PSS is about 0.94–1.05 GB and available RAM about 1.27–1.64 GB; the excerpt does not show an OOM event.
 - Important distinction: main already contains the 2026-12-19 encoder-input-EOS retry/drain fix (VideoEncoderEosSubmitter, 15-second input-EOS submission bound) plus a separate 60-second wait for output EOS. The field report excerpt stops at frame 13/376 and omits the EOS/finalization diagnostics, so it does not establish whether the input-EOS retry path ran or whether the codec failed to emit output EOS after input EOS was queued.

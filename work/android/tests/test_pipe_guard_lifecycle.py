@@ -137,12 +137,28 @@ class PipeGuardLifecycleTests(unittest.TestCase):
         body = source.split("private fun refreshHostedFiles()", 1)[1].split(
             "// ------------------------------------------------------------------ remote API", 1)[0]
         acquire = body.index('PipeGuard.acquire("model-manifest", 5000)')
+        backend = body.index("ModelPaths.backend(this@MainActivity)")
         tier = body.index("ModelPaths.tierChain(this@MainActivity)")
         release = body.index("PipeGuard.release()")
-        manifest = body.index("ModelDownload.manifestFor(")
-        self.assertLess(acquire, tier)
+        manifest = body.index("ModelDownload.manifestFor(backend,")
+        self.assertLess(acquire, backend)
+        self.assertLess(backend, tier)
         self.assertLess(tier, release)
         self.assertLess(release, manifest)
+
+    def test_model_download_resolves_backend_and_tier_chain_under_guard(self):
+        source = MAIN.read_text(encoding="utf-8")
+        body = source.split("private fun beginDownload()", 1)[1].split(
+            "// ------------------------------------------------------------------ models", 1)[0]
+        acquire = body.index('PipeGuard.acquire("model-download", 5000)')
+        backend = body.index("ModelPaths.backend(this@MainActivity)")
+        tier = body.index("ModelPaths.tierChain(this@MainActivity)")
+        release = body.index("PipeGuard.release()")
+        start = body.index("DownloadService.start(this@MainActivity, backend,")
+        self.assertLess(acquire, backend)
+        self.assertLess(backend, tier)
+        self.assertLess(tier, release)
+        self.assertLess(release, start)
 
     def test_oncreate_consumes_runtime_extras_after_persisting_them(self):
         source = MAIN.read_text(encoding="utf-8")

@@ -3005,19 +3005,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshHostedFiles() = lifecycleScope.launch(Dispatchers.IO) {
-        // tierChain may need to initialize QNN/NCNN on a first read after settings change.
-        // Hold the process-global permit only for that small native probe, never for the
-        // subsequent network request.
-        val chain = try {
+        // Backend and tier chain come from the same native runtime configuration. Hold the
+        // process-global permit only for those probes, never for the network request.
+        val runtime: Pair<String, List<String>>? = try {
             if (!PipeGuard.acquire("model-manifest", 5000)) return@launch
-            try { ModelPaths.tierChain(this@MainActivity) }
-            finally { PipeGuard.release() }
+            try {
+                ModelPaths.backend(this@MainActivity) to
+                    ModelPaths.tierChain(this@MainActivity)
+            } finally {
+                PipeGuard.release()
+            }
         } catch (_: Throwable) {
-            emptyList()
+            null
         }
-        if (chain.isEmpty()) return@launch
+        val (backend, chain) = runtime ?: return@launch
+        if ((backend != "qnn" && backend != "ncnn") || chain.isEmpty()) return@launch
         val entries = runCatching {
-            ModelDownload.manifestFor(chain.joinToString(",")).second
+            ModelDownload.manifestFor(backend, chain.joinToString(",")).second
         }.getOrDefault(emptyList())
         val hosted = entries.associate { it.name to it.bytes }
         val hashes = entries.associate { it.name to it.sha256 }
@@ -3237,10 +3241,33 @@ class MainActivity : ComponentActivity() {
 
     private fun beginDownload() {
         announceDownload = true
-        // The whole chain, not one tier: the downloader picks the best tier the manifest
-        // actually publishes. Handing it only `tier` would fail outright on a chip whose
-        // best tier is not hosted yet.
-        DownloadService.start(this, tierChain.joinToString(","), pendingDownload)
+        val only = pendingDownload
+        // Resolve backend and its native tier chain together under PipeGuard. The service
+        // receives immutable routing data and never guesses a backend from a tier name.
+        lifecycleScope.launch(Dispatchers.IO) {
+            val runtime: Pair<String, List<String>>? = try {
+                if (!PipeGuard.acquire("model-download", 5000)) null
+                else try {
+                    val backend = ModelPaths.backend(this@MainActivity)
+                    val chain = ModelPaths.tierChain(this@MainActivity)
+                    if ((backend == "qnn" || backend == "ncnn") && chain.isNotEmpty()) {
+                        backend to chain
+                    } else null
+                } finally {
+                    PipeGuard.release()
+                }
+            } catch (_: Throwable) {
+                null
+            }
+            withContext(Dispatchers.Main) {
+                val (backend, chain) = runtime ?: run {
+                    announceDownload = false
+                    status = "Could not resolve the active QNN/NCNN runtime. Retry the model download."
+                    return@withContext
+                }
+                DownloadService.start(this@MainActivity, backend, chain.joinToString(","), only)
+            }
+        }
     }
 
     // ------------------------------------------------------------------ models

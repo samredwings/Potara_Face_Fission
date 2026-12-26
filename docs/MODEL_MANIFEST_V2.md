@@ -1,0 +1,28 @@
+# Model manifest v2
+
+The Android app downloads model weights from the configured Hugging Face repository or mirror. The inventory that selects those weights is published separately at `models/manifest-v2.json`.
+
+The app pins the exact manifest bytes with `EXPECTED_MANIFEST_SHA256`. A changed file on the default branch is rejected by an APK that does not carry the matching digest.
+
+## Inventory provenance
+
+Schema v2 was generated from `AbrahamPJ/facefusion-mobile-models` revision `bf745b3de393a947270a109c10d4d7dfaadbfe26`. The source manifest SHA-256 is `58bb02590be77a7f1ba6776674bf9e7c3d2d4d2a90441d44fea9a22138d757d9`, which matches the manifest digest already pinned in the preceding app implementation. The current moving upstream `manifest.json` is intentionally not used as the source for this conversion.
+
+The v2 source block records the upstream repository, immutable revision and source digest. The old upstream manifest remains untouched so previously released APKs keep their existing endpoint and format.
+
+## Backend contract
+
+Each entry in `variants` has both `backend` and `tier`:
+
+- `qnn`: one of the app's supported QNN arch tiers (`v81s97`, `v81`, `v79`, `v73`, `v68`).
+- `ncnn`: the single `ncnn` model set.
+
+The app probes the active backend and its native tier chain while holding `PipeGuard`. It releases that guard before making the manifest network request. The downloader selects only a matching `(backend, tier)` pair; a QNN request cannot consume NCNN files and an NCNN request cannot consume a QNN tier.
+
+Every file entry carries its repository-relative path, byte length and SHA-256. Paths are constrained to safe relative paths, local basenames must be unique within a variant, and each individual weight is verified again after transfer. Unknown schema versions, backend names, tier combinations and duplicate variants fail closed.
+
+The legacy variant-level `bytes` summaries were not carried forward: those summaries do not equal the sum of every optional file in each older QNN entry. Individual file lengths remain authoritative for download verification and progress.
+
+## Updating the inventory
+
+Do not edit only the manifest. Review the exact weight revision and licences, regenerate the schema-v2 document, verify each weight digest and path, update the manifest digest in the app, add parser tests for any new backend/tier, and ship the app with that pin. Do not reinterpret an existing tier as another backend. A new backend or model-family contract requires an explicit app change.

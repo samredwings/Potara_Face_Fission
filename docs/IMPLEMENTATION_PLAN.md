@@ -103,7 +103,7 @@ The uploaded `POTARA_AUDIT_FINAL.md` is an older point-in-time audit. The follow
 | F-12 upload starvation | Closed | Non-waiting video permit and per-address rate limiter; CI passed. |
 | F-13 server stop/release race | Closed | Worker shutdown wait plus bounded `PipeGuard` acquisition before native release. |
 | F-14 pipeline guard ownership | Closed | Atomic owner and idempotent release behavior. |
-| F-15 tier/backend binding | Open | Requires coordinated manifest schema change and refreshed pinned manifest; do not silently reinterpret hosted tiers. |
+| F-15 tier/backend binding | Implemented — CI pending | Added an app-owned schema-v2 inventory with explicit backend/tier pairs, source provenance and an app-pinned SHA-256; the strict parser rejects cross-backend selection and legacy schemas. GitHub CI and target-device download/load validation remain pending. |
 | F-16 native load race | Closed | `NativePipe.ensureLoaded()` is synchronized. |
 | F-17 release test-key hook | Closed in `1ce92b2` | Removed mutable production `keyProviderForTests`; AES-GCM codec is tested with an explicit software key; Android CI/lint/release Kotlin checks passed. |
 | F-18 JSON control escaping | Closed | JSON encoder escapes all control characters. |

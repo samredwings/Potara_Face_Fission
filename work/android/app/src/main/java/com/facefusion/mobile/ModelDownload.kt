@@ -48,10 +48,12 @@ object ModelDownload {
      * ⚠ Never create a new repo at the old name; the redirect is the compatibility story.
      */
     const val REPO = "AbrahamPJ/facefusion-mobile-models"
-    // Independent APK pin for the metadata that selects every downloadable model. Update
-    // this only after reviewing the model inventory/licences and shipping a new app build.
-    internal const val EXPECTED_MANIFEST_SHA256 =
-        "58bb02590be77a7f1ba6776674bf9e7c3d2d4d2a90441d44fea9a22138d757d9"
+    // The manifest is owned by this app repository; weight blobs remain on Hugging Face
+    // (or the configured mirror). The exact digest prevents inventory edits on main from
+    // changing model selection underneath an installed APK.
+    internal const val MODEL_MANIFEST_URL =
+        "https://raw.githubusercontent.com/samredwings/Potara_Face_Fission/main/models/manifest-v2.json"
+    internal const val EXPECTED_MANIFEST_SHA256 = "0e82644edd9ffcc6e7b1ab38776ddfab360fe0cffcea1ba49e4456230630a806"
     private const val MAX_MANIFEST_BYTES = 4L * 1024L * 1024L
     private val CONTENT_RANGE_PATTERN = Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)")
 
@@ -160,22 +162,14 @@ object ModelDownload {
     }
 
     /**
-     * Which files to fetch, from the hosted manifest. Network call; not on main.
-     *
-     * Takes the whole tier CHAIN ("v81,v73,v68", from [NativePipe.probeTierChain]) rather
-     * than one tier, and returns the best one the manifest actually publishes along with
-     * its files. The two differ whenever the app knows about an arch whose binaries are
-     * not hosted yet -- which is the normal state for a day or two after a tier lands, and
-     * used to be a hard "no models published for tier v81" for every user of that chip.
-     *
-     * A single tier is still accepted: a string with no comma is a one-entry chain.
+     * Select files for the explicitly probed backend and its native tier chain.
+     * Network call; not on main. A QNN arch name must never select NCNN weights, and
+     * "ncnn" must never select a QNN context binary.
      */
-    fun manifestFor(chain: String): Pair<String, List<Entry>> {
-        val want = chain.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        if (want.isEmpty()) error("no tier requested")
-        // Bound both phases: URL.readText() has no connect/read timeout, so a stalled
-        // mirror could leave the foreground service and its notification running forever.
-        val connection = (URL(base + "manifest.json").openConnection() as HttpURLConnection).apply {
+    fun manifestFor(backend: String, chain: String): Pair<String, List<Entry>> {
+        require(backend == "qnn" || backend == "ncnn") { "no active model backend" }
+        // The model index is pinned in this app repository; file weights still use [base].
+        val connection = (URL(MODEL_MANIFEST_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 30_000
             readTimeout = 60_000
             requestMethod = "GET"
@@ -185,7 +179,7 @@ object ModelDownload {
             if (cancelled) error("Cancelled")
             val code = connection.responseCode
             if (code != HttpURLConnection.HTTP_OK)
-                error("HTTP $code for manifest.json")
+                error("HTTP $code for model manifest")
             JSONObject(readManifest(connection.inputStream))
         } catch (t: Throwable) {
             if (cancelled) error("Cancelled")
@@ -194,34 +188,8 @@ object ModelDownload {
             if (activeConnection === connection) activeConnection = null
             connection.disconnect()
         }
-        val tiers = root.optJSONObject("tiers") ?: JSONObject()
-        val tier = want.firstOrNull { tiers.has(it) || root.has(legacyKey(it)) }
-            ?: error("no models published for any of " + want.joinToString(", "))
-        val arr = (tiers.optJSONObject(tier) ?: root.getJSONObject(legacyKey(tier)))
-            .getJSONArray("files")
-        val entries = (0 until arr.length()).map {
-            val o = arr.getJSONObject(it)
-            val remote = o.getString("name")
-            // Manifest paths are repository-relative, never URLs or filesystem paths. The
-            // local model directory is flat, so validate the basename and reject collisions
-            // before any download can overwrite another manifest entry.
-            require(remote.matches(Regex("[A-Za-z0-9._/-]+")) &&
-                    !remote.startsWith("/") &&
-                    remote.split('/').all { segment ->
-                        segment.isNotBlank() && segment != "." && segment != ".."
-                    }) { "invalid model path in manifest" }
-            val bytes = o.getLong("bytes")
-            require(bytes > 0) { "invalid model size in manifest for $remote" }
-            val sha256 = o.getString("sha256")
-            require(sha256.matches(Regex("[0-9a-fA-F]{64}"))) {
-                "invalid SHA-256 in manifest for $remote"
-            }
-            Entry(remote.substringAfterLast('/'), bytes, sha256, remote)
-        }
-        require(entries.map { it.name }.distinct().size == entries.size) {
-            "duplicate local model filename in manifest"
-        }
-        return tier to entries
+        val selected = ModelManifestPolicy.resolve(root, backend, chain)
+        return selected.tier to selected.entries
     }
 
     /** Read a bounded manifest body so a bad mirror cannot exhaust app memory. */
@@ -247,22 +215,9 @@ object ModelDownload {
         val actual = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
         require(actual.equals(EXPECTED_MANIFEST_SHA256, ignoreCase = true)) {
-            "manifest.json SHA-256 does not match this app's reviewed model inventory"
+            "model manifest SHA-256 does not match this app's reviewed inventory"
         }
     }
-
-    /**
-     * Where a variant lives in the manifest when it is not under `tiers`.
-     *
-     * `ncnn` is published as a top-level `ncnn_preview` block, deliberately kept OUT of
-     * `tiers` so that no app shipped before 0.4.0 could select it -- those builds have no
-     * ncnn backend linked, and a tier they can download but not load is worse than one
-     * they cannot see. 0.4.0 is the build that can, so it looks in both places, `tiers`
-     * first: the day the block moves under `tiers` this keeps working and this function
-     * stops being reached.
-     */
-    private fun legacyKey(variant: String): String =
-        if (variant == ModelPaths.NCNN_TIER) "ncnn_preview" else variant
 
     /**
      * The LOCAL filenames this download is actually fetching, while it runs.
@@ -312,7 +267,7 @@ object ModelDownload {
      *   ready" because as far as the required set was concerned it was.
      * @return null on success, an error string otherwise.
      */
-    fun run(dir: File, chain: String, only: Set<String>? = null,
+    fun run(dir: File, backend: String, chain: String, only: Set<String>? = null,
             onTick: () -> Unit): String? {
         // reset() runs before DownloadService starts. Do not clear cancellation here:
         // ACTION_CANCEL can arrive before this worker gets scheduled.
@@ -320,7 +275,7 @@ object ModelDownload {
         try {
             if (cancelled) return fail("Cancelled")
             val (tier, published) = try {
-                manifestFor(chain)
+                manifestFor(backend, chain)
             } catch (e: Exception) {
                 return fail(if (cancelled) "Cancelled" else
                     "Could not read the model list: ${e.message}")
