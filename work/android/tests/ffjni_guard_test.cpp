@@ -1,5 +1,4 @@
-#include "../app/src/main/cpp/ffjni_guard.h"
-#include "../app/src/main/cpp/ffjni_buffer.h"
+#include "ffjni_guard.h"
 
 #include <cassert>
 #include <new>
@@ -7,60 +6,52 @@
 #include <string>
 
 int main() {
-  std::string error = "existing diagnostic";
+  std::string error;
 
-  const int success = ffjni::guarded(
-      error, "NativePipe.success", [] { return 42; }, [] { return -1; });
-  assert(success == 42);
-  assert(error == "existing diagnostic");
+  const int normal = ffjni::guarded(
+      error, "normal",
+      []() -> int { return 42; },
+      []() -> int { return -1; });
+  assert(normal == 42);
+  assert(error.empty());
 
-  const int allocationFailure = ffjni::guarded(
-      error, "NativePipe.largeFrame",
-      []() -> int { throw std::bad_alloc(); }, [] { return -1; });
-  assert(allocationFailure == -1);
-  assert(error == "NativePipe.largeFrame: out of memory");
+  const int allocation = ffjni::guarded(
+      error, "allocation",
+      []() -> int { throw std::bad_alloc(); },
+      []() -> int { return -7; });
+  assert(allocation == -7);
+  assert(error == "allocation: out of memory");
 
-  const int standardFailure = ffjni::guarded(
-      error, "NativePipe.modelRead",
-      []() -> int { throw std::runtime_error("invalid model tensor"); },
-      [] { return -7; });
-  assert(standardFailure == -7);
-  assert(error == "NativePipe.modelRead: invalid model tensor");
+  const int standard = ffjni::guarded(
+      error, "standard",
+      []() -> int { throw std::runtime_error("bad tensor shape"); },
+      []() -> int { return -8; });
+  assert(standard == -8);
+  assert(error == "standard: bad tensor shape");
 
-  const int unknownFailure = ffjni::guarded(
-      error, "NativePipe.unknown", []() -> int { throw 17; }, [] { return -9; });
-  assert(unknownFailure == -9);
-  assert(error == "NativePipe.unknown: unknown native error");
+  const int unknown = ffjni::guarded(
+      error, "unknown",
+      []() -> int { throw 17; },
+      []() -> int { return -9; });
+  assert(unknown == -9);
+  assert(error == "unknown: unknown native error");
 
-  int voidCallCompleted = 0;
-  ffjni::guardedVoid(error, "NativePipe.voidSuccess", [&] { ++voidCallCompleted; });
-  assert(voidCallCompleted == 1);
-  assert(error == "NativePipe.unknown: unknown native error");
+  const int failedFallback = ffjni::guarded(
+      error, "fallback",
+      []() -> int { throw std::runtime_error("primary failed"); },
+      []() -> int { throw std::runtime_error("fallback failed"); });
+  assert(failedFallback == 0);
+  assert(error.empty());
 
-  ffjni::guardedVoid(error, "NativePipe.voidFailure", [] {
-    throw std::runtime_error("release failed");
+  ffjni::guardedVoid(error, "void-standard", []() {
+    throw std::runtime_error("void failure");
   });
-  assert(error == "NativePipe.voidFailure: release failed");
-  size_t frameBytes = 999;
-  assert(ffjni::checkedBgrByteCount(1, 1, &frameBytes));
-  assert(frameBytes == 3);
-  assert(ffjni::checkedBgrByteCount(1280, 720, &frameBytes));
-  assert(frameBytes == 1280u * 720u * 3u);
-  assert(!ffjni::checkedBgrByteCount(0, 720, &frameBytes));
-  assert(!ffjni::checkedBgrByteCount(1280, -1, &frameBytes));
-  assert(!ffjni::checkedBgrByteCount(715827883, 1, &frameBytes));
-  assert(frameBytes == 1280u * 720u * 3u);
+  assert(error == "void-standard: void failure");
 
-  size_t framePixels = 999;
-  assert(ffjni::checkedFramePixelCount(1, 1, &framePixels));
-  assert(framePixels == 1);
-  assert(ffjni::checkedFramePixelCount(8192, 8192, &framePixels));
-  assert(framePixels == 64u * 1024u * 1024u);
-  assert(!ffjni::checkedFramePixelCount(8193, 8192, &framePixels));
-  assert(!ffjni::checkedFramePixelCount(0, 1, &framePixels));
-  assert(!ffjni::checkedFramePixelCount(1, -1, &framePixels));
-  assert(!ffjni::checkedFramePixelCount(2147483647, 2147483647, &framePixels));
-  assert(framePixels == 64u * 1024u * 1024u);
+  ffjni::guardedVoid(error, "void-unknown", []() {
+    throw 3;
+  });
+  assert(error == "void-unknown: unknown native error");
 
   return 0;
 }

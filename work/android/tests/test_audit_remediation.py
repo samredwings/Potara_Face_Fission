@@ -25,6 +25,82 @@ class AuditRemediationTests(unittest.TestCase):
             ], check=True, capture_output=True, text=True)
             subprocess.run([str(binary)], check=True, capture_output=True, text=True)
 
+    def test_jni_exception_guard_catches_native_exceptions_and_fallback_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "ffjni_guard_test"
+            subprocess.run([
+                "c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                "-I", str(CPP), str(ROOT / "tests/ffjni_guard_test.cpp"),
+                "-o", str(binary),
+            ], check=True, capture_output=True, text=True)
+            subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+
+    def test_every_jni_export_has_an_exception_boundary_and_array_reads_are_checked(self):
+        source = read(CPP / "ffjni.cpp")
+        exports = [
+            block for block in source.split("JNIEXPORT")[1:]
+            if "Java_com_facefusion_mobile_NativePipe_" in block
+        ]
+        self.assertGreaterEqual(len(exports), 60)
+        for block in exports:
+            symbol = re.search(r"Java_com_facefusion_mobile_NativePipe_(\\w+)", block)
+            name = symbol.group(1) if symbol else "<unknown>"
+            self.assertRegex(block, r"ffjni::guarded(?:Void)?\\s*\\(", name)
+            array_reads = len(re.findall(
+                r"Get(?:Byte|Float|Int|Short|Long|Boolean)ArrayRegion", block
+            ))
+            checked_reads = block.count("checkArrayRead(")
+            self.assertGreaterEqual(checked_reads, array_reads, name)
+
+    def test_p0_frame_ingress_entrypoints_validate_lengths_before_reading(self):
+        source = read(CPP / "ffjni.cpp")
+        expected = {
+            "setSource": ("checkBgrArray", 1),
+            "addSource": ("checkBgrArray", 1),
+            "setPortrait": ("checkBgrArray", 1),
+            "portraitFrame": ("checkBgrArray", 2),
+            "processFrame": ("checkBgrArray", 1),
+            "processFrameAt": ("checkBgrArray", 1),
+            "argbToBgr": ("checkArrayLength", 1),
+            "bgrToArgb": ("checkBgrArray", 1),
+            "bgrToImagePlanes": ("checkBgrArray", 1),
+        }
+        for symbol, (validator, minimum_count) in expected.items():
+            marker = "Java_com_facefusion_mobile_NativePipe_" + symbol
+            start = source.rfind("JNIEXPORT", 0, source.index(marker))
+            end = source.find("JNIEXPORT", source.index(marker))
+            block = source[start:end if end >= 0 else len(source)]
+            self.assertGreaterEqual(block.count(validator + "("), minimum_count, symbol)
+            first_read = min(
+                (pos for token in ("GetByteArrayRegion(", "GetIntArrayRegion(")
+                 if (pos := block.find(token)) >= 0),
+                default=-1,
+            )
+            self.assertGreater(first_read, -1, symbol)
+            self.assertLess(block.index(validator + "("), first_read, symbol)
+
+    def test_api_decode_policy_caps_pixels_before_bitmap_allocation(self):
+        source = read(JAVA / "ApiServer.kt")
+        self.assertIn("MAX_DECODE_PIXELS = 16_000_000L", source)
+        self.assertIn("ApiImageDecodePolicy.sampleSize(info.size.width, info.size.height)", source)
+        self.assertIn("d.setTargetSampleSize(sampleSize)", source)
+        self.assertIn("respond(out, 413", source)
+
+    def test_api_video_uploads_use_per_request_files_and_single_upload_admission(self):
+        source = read(JAVA / "ApiServer.kt")
+        read_request = source.split("private fun readRequest(", 1)[1].split(
+            "private fun authorizeRequest(", 1
+        )[0]
+        swap_video = source.split("private fun swapVideo(", 1)[1].split(
+            "// ------------------------------------------------------------------ pipeline", 1
+        )[0]
+        self.assertIn('File.createTempFile("api_in_"', read_request)
+        self.assertIn('videoRequestPermit.tryAcquire()', read_request)
+        self.assertIn("videoPermitTransferred = true", read_request)
+        self.assertIn('File.createTempFile("api_out_"', swap_video)
+        self.assertIn("if (outFile.exists() && !outFile.delete())", swap_video)
+        self.assertIn("if (req.bodyFile == null) inFile.delete()", swap_video)
+
     def test_i420_conversion_rejects_odd_or_overflowing_dimensions_before_allocation(self):
         source = read(CPP / "ffjni.cpp")
         body = source.split("Java_com_facefusion_mobile_NativePipe_bgrToI420", 1)[1]
