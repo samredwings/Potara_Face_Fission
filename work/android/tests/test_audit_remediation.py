@@ -223,3 +223,28 @@ class ProcessingConsentSourceTests(unittest.TestCase):
         strings = read(ROOT / "app/src/main/res/values/strings.xml")
         self.assertIn('name="bfs_online_consent"', strings)
         self.assertIn("third-party Hugging Face Space", strings)
+
+
+    def test_headless_selftest_intent_is_consumed_and_requires_processing_consent(self):
+        main = read(JAVA / "MainActivity.kt")
+        selftest = main.split('if (intent?.getStringExtra("selftest") != null) {', 1)[1].split(
+            "// adb: am start -n com.facefusion.mobile/.MainActivity --es api start", 1
+        )[0]
+        self.assertIn('intent?.removeExtra("selftest")', selftest)
+        self.assertIn("runWithProcessingConsent {", selftest)
+        self.assertIn("if (!processingConsentDialog) return", selftest)
+
+    def test_processing_consent_strings_exist_in_every_supported_locale(self):
+        keys = (
+            "processing_consent_title",
+            "processing_consent_body",
+            "processing_consent_accept",
+            "processing_consent_cancel",
+            "processing_consent_save_failed",
+        )
+        for locale in ("values-ru", "values-zh-rCN", "values-zh-rTW"):
+            localized = (ROOT / "app/src/main/res" / locale / "strings.xml").read_text(
+                encoding="utf-8"
+            )
+            for key in keys:
+                self.assertIn(f'name="{key}"', localized, f"{locale} is missing {key}")

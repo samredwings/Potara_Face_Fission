@@ -566,6 +566,12 @@
     <string name="status_running">正在运行…</string>
     <string name="gate_subject_driver_video">驱动视频</string>
 
+    <string name="processing_consent_title">确认您有权使用这些人像</string>
+    <string name="processing_consent_body">Potara 可以处理包含可识别人物的所选照片和视频，以创建换脸或经过修改的媒体。只有在您拥有这些媒体，或已获得画面中人物许可、可在本次编辑中使用其肖像时，才可继续。请勿创建或分享具有欺骗性、辱骂性、骚扰性或未经同意的内容。您需自行负责确认输入素材和输出内容所需的权利与许可。本确认仅适用于设备本地处理。BFS online 会将所选图像上传到第三方服务，因此另有单独提示。</string>
+    <string name="processing_consent_accept">我已获得许可，继续</string>
+    <string name="processing_consent_cancel">暂不</string>
+    <string name="processing_consent_save_failed">无法保存权限确认。尚未开始处理，请重试。</string>
+
     <!-- Hosted BFS generation controls; defaults match the pinned Hugging Face Space. -->
     <string name="bfs_mode_label">生成模式</string>
     <string name="bfs_turbo_desc">使用 Viggle 6 步适配器快速生成（4–8 步）。</string>

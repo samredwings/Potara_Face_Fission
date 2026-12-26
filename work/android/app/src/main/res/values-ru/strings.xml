@@ -550,6 +550,12 @@
     <string name="status_running">Обработка…</string>
     <string name="gate_subject_driver_video">видео движения</string>
 
+    <string name="processing_consent_title">Подтвердите право использовать эти лица</string>
+    <string name="processing_consent_body">Potara может обрабатывать выбранные фотографии и видео с узнаваемыми людьми, чтобы создавать материалы с заменёнными или изменёнными лицами. Продолжайте, только если вы владеете этими материалами или получили разрешение изображённых людей на использование их внешности для этого редактирования. Не создавайте и не распространяйте вводящие в заблуждение, оскорбительные, преследующие или несогласованные материалы. Вы несёте ответственность за наличие прав и разрешений на исходные материалы и результаты. Это подтверждение относится к обработке на устройстве. Для BFS online действует отдельное уведомление, поскольку выбранные изображения загружаются в сторонний сервис.</string>
+    <string name="processing_consent_accept">У меня есть разрешение — продолжить</string>
+    <string name="processing_consent_cancel">Не сейчас</string>
+    <string name="processing_consent_save_failed">Не удалось сохранить подтверждение разрешения. Обработка не началась; попробуйте ещё раз.</string>
+
     <!-- Hosted BFS generation controls; defaults match the pinned Hugging Face Space. -->
     <string name="bfs_mode_label">Режим генерации</string>
     <string name="bfs_turbo_desc">Быстрая генерация с адаптером Viggle 6-step (4–8 шагов).</string>

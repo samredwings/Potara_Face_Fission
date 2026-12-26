@@ -1916,7 +1916,19 @@ class MainActivity : ComponentActivity() {
             // /sdcard/Download), scriptable over adb without going through the SAF picker.
             // `--es image 1`: isolate one still-image native swap from MediaCodec/MP4 muxing.
             val imageOnly = flag("image") == true
-            selfTest(intent?.getStringExtra("voice"), portrait, imageOnly); return
+            val voiceName = intent?.getStringExtra("voice")
+
+            // Consume the action extra before any permission prompt. Activity recreation
+            // must never replay a headless native-processing request.
+            intent?.removeExtra("selftest")
+            intent?.let(::setIntent)
+            runWithProcessingConsent {
+                selfTest(voiceName, portrait, imageOnly)
+            }
+            // When consent is already stored the test has been launched and this activity
+            // can remain headless as before. Otherwise continue to setContent so the same
+            // consent dialog shown by the UI can be presented before processing starts.
+            if (!processingConsentDialog) return
         }
 
         // adb: am start -n com.facefusion.mobile/.MainActivity --es api start
