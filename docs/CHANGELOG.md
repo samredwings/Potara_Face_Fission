@@ -82,6 +82,12 @@
 
 ## Unreleased
 
+- Added a realme RMX5303 / Android 16 field report for app 0.9.56 (versionCode 134), generated 2026-12-22. The visible run excerpt reports the same 60-second encoder-output finalization timeout. It shows NCNN reporting “Vulkan checked against the CPU”, but this line alone does not prove every model ran on Vulkan.
+- The visible stage averages total approximately 8.72 s/frame (detector 0.565 s, landmark 2.627 s, recognition 0.788 s, swap 4.126 s, enhancement 0.549 s, geometry 0.064 s), implying roughly 54.7 minutes for 376 frames if sustained. This is an estimate from the excerpt, not a measured complete-run duration. Visible PSS is about 0.94–1.05 GB and available RAM about 1.27–1.64 GB; the excerpt does not show an OOM event.
+- Important distinction: main already contains the 2026-12-19 encoder-input-EOS retry/drain fix (VideoEncoderEosSubmitter, 15-second input-EOS submission bound) plus a separate 60-second wait for output EOS. The field report excerpt stops at frame 13/376 and omits the EOS/finalization diagnostics, so it does not establish whether the input-EOS retry path ran or whether the codec failed to emit output EOS after input EOS was queued.
+- Next diagnostic gate: retrieve the complete persisted run log and verify the APK's embedded source commit. Preserve the lines from “decoder reached end-of-stream” through the final timeout, including “encoder end-of-stream input queued” or the 15-second input-EOS error. Do not increase the 60-second timeout or change encoder behavior until those paths are distinguished. Physical RMX5303 acceptance remains open.
+
+
 - Added a repeatable Android device benchmark capture script and A/B protocol for fixed
   detector-every-frame versus bounded adaptive tracking. It captures app/native timing,
   process CPU, PSS, thermal service and battery telemetry; no physical-device results or
