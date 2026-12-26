@@ -35,6 +35,10 @@ class ModelManifestSafetyTests(unittest.TestCase):
         self.assertIn('MODEL_SOURCE_REVISION = "bf745b3de393a947270a109c10d4d7dfaadbfe26"', self.code)
         self.assertIn('"$REPO/resolve/$MODEL_SOURCE_REVISION/"', self.code)
 
+    def test_manifest_fetch_uses_an_immutable_git_commit_url(self):
+        self.assertIn('MODEL_MANIFEST_REVISION = "2ef619ec38fe96398bcf37a5b423a4bb54b3d269"', self.code)
+        self.assertIn('https://raw.githubusercontent.com/samredwings/Potara_Face_Fission/2ef619ec38fe96398bcf37a5b423a4bb54b3d269/models/manifest-v2.json', self.code)
+
     def test_partial_responses_validate_the_requested_offset_and_manifest_total(self):
         self.assertIn("validatePartialResponse(conn, from, e.bytes, e.name)", self.code)
         self.assertIn('getHeaderField("Content-Range")', self.code)

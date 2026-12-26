@@ -53,8 +53,9 @@ object ModelDownload {
     // The manifest is owned by this app repository; weight blobs remain on Hugging Face
     // (or the configured mirror). The exact digest prevents inventory edits on main from
     // changing model selection underneath an installed APK.
+    internal const val MODEL_MANIFEST_REVISION = "2ef619ec38fe96398bcf37a5b423a4bb54b3d269"
     internal const val MODEL_MANIFEST_URL =
-        "https://raw.githubusercontent.com/samredwings/Potara_Face_Fission/main/models/manifest-v2.json"
+        "https://raw.githubusercontent.com/samredwings/Potara_Face_Fission/2ef619ec38fe96398bcf37a5b423a4bb54b3d269/models/manifest-v2.json"
     internal const val EXPECTED_MANIFEST_SHA256 = "0e82644edd9ffcc6e7b1ab38776ddfab360fe0cffcea1ba49e4456230630a806"
     private const val MAX_MANIFEST_BYTES = 4L * 1024L * 1024L
     private val CONTENT_RANGE_PATTERN = Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)")

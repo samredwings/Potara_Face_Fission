@@ -2,7 +2,7 @@
 
 The Android app downloads model weights from the configured Hugging Face repository or mirror. The inventory that selects those weights is published separately at `models/manifest-v2.json`.
 
-The app pins the exact manifest bytes with `EXPECTED_MANIFEST_SHA256`. A changed file on the default branch is rejected by an APK that does not carry the matching digest.
+The app fetches the manifest from an immutable Git commit URL (`2ef619ec38fe96398bcf37a5b423a4bb54b3d269`) and pins its exact bytes with `EXPECTED_MANIFEST_SHA256`. Future inventory changes require a new explicit manifest revision and matching app update; an installed APK cannot silently follow a moving default branch.
 
 ## Inventory provenance
 
@@ -25,4 +25,4 @@ The legacy variant-level `bytes` summaries were not carried forward: those summa
 
 ## Updating the inventory
 
-Do not edit only the manifest. Review the exact weight revision and licences, regenerate the schema-v2 document, verify each weight digest and path, update the manifest digest in the app, add parser tests for any new backend/tier, and ship the app with that pin. Do not reinterpret an existing tier as another backend. A new backend or model-family contract requires an explicit app change.
+Do not edit only the manifest. Review the exact weight revision and licences, regenerate the schema-v2 document, verify each weight digest and path, publish it in a new immutable repository commit, update both `MODEL_MANIFEST_REVISION` / `MODEL_MANIFEST_URL` and the pinned manifest digest in the app, add parser tests for any new backend/tier, and ship the app with those pins. Do not reinterpret an existing tier as another backend. A new backend or model-family contract requires an explicit app change.
