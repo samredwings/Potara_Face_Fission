@@ -24,7 +24,7 @@ Code commit: `f5a53312883a51720975da9a3a918905e63fd7c7` (`fix(video): close enco
 
 Both APKs are debug install-test builds named `potara-face-fission-0.9.57-debug.apk`, package `com.facefusion.mobile.debug`, versionCode 135, ABI `arm64-v8a`, NCNN revision `e8a008917ed6e477b14abf48ccb3a95fe6a778f6`, OpenMP ON and QNN OFF. CPU build has Vulkan OFF; Vulkan build has Vulkan/SimpleVK ON. GitHub Actions artifacts have 14-day retention and are not signed release APKs.
 
-The follow-up documentation-only current `main` commit is `7c37dbdb2e3b0e25babf7ee06959cc1afe914b3a`. It also passed [Android CPU/JVM run `51979741713`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/51979741713): 216/216 Python regressions, ARM64 native-stub compile, Kotlin/Robolectric, lint and Release Kotlin compilation.
+The follow-up documentation-only commit at the time of that additional check was `7c37dbdb2e3b0e25babf7ee06959cc1afe914b3a`. It passed [Android CPU/JVM run `51979741713`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/51979741713): 216/216 Python regressions, ARM64 native-stub compile, Kotlin/Robolectric, lint and Release Kotlin compilation. The later `main` commits update only `docs/IMPLEMENTATION_PLAN.md` and `docs/TESTING_STRATEGY.md`; they do not change the verified application source.
 
 The new encoder input-Image close-before-queue regression is included in the Kotlin test source and passed with the exact `f5a5331` workflow. These results establish host CI/build/package correctness only. They do **not** establish that the Image-lifecycle change resolves the RMX5303 60-second finalization failure, nor do they establish real-device inference, codec cancellation, memory, thermal, Live or batch behavior.
 
