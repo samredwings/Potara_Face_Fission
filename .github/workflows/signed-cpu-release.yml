@@ -1,0 +1,173 @@
+name: Signed CPU Release (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_distribution_rights:
+        description: "Confirm the app/source and every model dependency have been reviewed for this intended distribution."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: potara-signed-cpu-release
+  cancel-in-progress: false
+
+jobs:
+  signed-cpu-release:
+    if: inputs.confirm_distribution_rights == true
+    name: Build and verify signed ARM64 NCNN CPU release
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: production-release
+    steps:
+      - name: Checkout Potara
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install pinned Android toolchain
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;27.2.12479018'
+
+      - name: Require and install signing secrets
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required GitHub secret: $name" >&2
+              exit 1
+            fi
+          done
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > work/android/release-signing.jks
+          chmod 600 work/android/release-signing.jks
+          test -s work/android/release-signing.jks
+          keytool -list -keystore work/android/release-signing.jks \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+
+          {
+            printf 'storeFile=release-signing.jks\n'
+            printf 'storePassword=%s\n' "$ANDROID_KEYSTORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$ANDROID_KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$ANDROID_KEY_PASSWORD"
+          } > work/android/keystore.properties
+          chmod 600 work/android/keystore.properties
+
+      - name: Build pinned Tencent ncnn for Android ARM64 (CPU + OpenMP, no Vulkan)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          export NCNN_ROOT="$RUNNER_TEMP/ncnn"
+          export NCNN_BUILD="$NCNN_ROOT/build-android-cpu"
+          NCNN_COMMIT=e8a008917ed6e477b14abf48ccb3a95fe6a778f6
+
+          git init "$NCNN_ROOT"
+          git -C "$NCNN_ROOT" remote add origin https://github.com/Tencent/ncnn.git
+          git -C "$NCNN_ROOT" fetch --depth 1 origin "$NCNN_COMMIT"
+          git -C "$NCNN_ROOT" checkout --detach FETCH_HEAD
+          test "$(git -C "$NCNN_ROOT" rev-parse HEAD)" = "$NCNN_COMMIT"
+
+          cmake -S "$NCNN_ROOT" -B "$NCNN_BUILD" \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-23 \
+            -DANDROID_STL=c++_shared \
+            -DNCNN_VULKAN=OFF \
+            -DNCNN_OPENMP=ON \
+            -DNCNN_SHARED_LIB=OFF \
+            -DNCNN_BUILD_TOOLS=OFF \
+            -DNCNN_BUILD_EXAMPLES=OFF \
+            -DNCNN_BUILD_BENCHMARK=OFF \
+            -DNCNN_BUILD_TESTS=OFF
+
+          cmake --build "$NCNN_BUILD" --parallel 2
+          test -s "$NCNN_BUILD/src/libncnn.a"
+          NCNN_ROOT="$NCNN_ROOT" NCNN_BUILD="$NCNN_BUILD" bash work/android/stage_ncnn.sh
+          grep -q '^NCNN_VULKAN:BOOL=OFF$' work/android/ncnn/STAGED.txt
+          grep -q '^NCNN_OPENMP:BOOL=ON$' work/android/ncnn/STAGED.txt
+          test -s work/android/ncnn/lib/libncnn.a
+
+      - name: Python regressions
+        run: python3 -m unittest discover -s work/android/tests -p 'test_*.py' -v
+
+      - name: Build release APK
+        shell: bash
+        working-directory: work/android
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            LOG_FILE="$RUNNER_TEMP/gradle-signed-release.log"
+            set +e
+            ./gradlew \
+              :app:testDebugUnitTest \
+              :app:lintRelease \
+              :app:assembleRelease \
+              -PcpuOnly=true \
+              --no-daemon 2>&1 | tee "$LOG_FILE"
+            GRADLE_STATUS=${PIPESTATUS[0]}
+            set -e
+            if [ "$GRADLE_STATUS" -eq 0 ]; then
+              exit 0
+            fi
+            if grep -Eq 'HTTP 429|status code 429|Too Many Requests' "$LOG_FILE" && [ "$attempt" -lt 3 ]; then
+              echo "Maven Central rate-limited this Gradle attempt (HTTP 429); retrying after backoff."
+              sleep "$((attempt * 30))"
+            else
+              exit "$GRADLE_STATUS"
+            fi
+          done
+          exit 1
+
+      - name: Verify signature, alignment and package identity
+        shell: bash
+        working-directory: work/android
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/signature.txt"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt" | head -n 5
+
+          mkdir -p ../../artifacts
+          cp "$APK" ../../artifacts/
+          cp "$RUNNER_TEMP/signature.txt" ../../artifacts/signature.txt
+          cp "$RUNNER_TEMP/badging.txt" ../../artifacts/package-info.txt
+          {
+            echo "COMMIT=$GITHUB_SHA"
+            echo "BACKEND=NCNN CPU (QNN excluded)"
+            echo "ABI=arm64-v8a"
+            echo "NCNN_COMMIT=e8a008917ed6e477b14abf48ccb3a95fe6a778f6"
+            echo "NCNN_VULKAN=OFF"
+            echo "NCNN_OPENMP=ON"
+            sha256sum "$APK"
+          } > ../../artifacts/build-info.txt
+          cat ../../artifacts/build-info.txt
+
+      - name: Upload signed release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: potara-face-fission-signed-cpu-release
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 30

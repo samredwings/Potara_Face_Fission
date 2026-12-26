@@ -140,6 +140,9 @@ The uploaded `POTARA_AUDIT_FINAL.md` is an older point-in-time audit. The follow
 
 ## 5. Release milestones and priorities
 
+**Signed release pipeline:** A manual, secret-backed NCNN CPU release workflow is available in `.github/workflows/signed-cpu-release.yml`. It is deliberately gated on a manual distribution-rights confirmation, installs the signing key only on the ephemeral runner, verifies the resulting APK signature and uploads an artifact. It is not release-verified until the repository's `production-release` environment is configured with the four signing secrets, the separate licence review is approved, and a successful signed build is produced. See [RELEASE_SIGNING.md](RELEASE_SIGNING.md). QNN/HTP is not packaged by this CPU profile.
+
+
 | Milestone | Priority | Scope | Exit condition | Current status |
 |---|---:|---|---|---|
 | M1 — Deterministic face assignment | P0 | Analysis-only preparation, explicit person/source assignment, save/lock, cached identity reuse, Swap Now | Transition tests plus still/video acceptance on target handset; no implicit swap or reassignment | Central `FaceAssignmentSession` and enum transition policy committed in `582482d`; 121 Kotlin/Robolectric tests passed locally and Android CI passed; still/video acceptance on target handset remains open |
