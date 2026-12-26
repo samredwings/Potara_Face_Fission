@@ -2,8 +2,8 @@
 
 **Repository:** https://github.com/samredwings/Potara_Face_Fission
 **Branch policy:** `main` only; no feature branches; no force-push.
-**Last CI-verified main:** `582482d38ba1fa42bcd898161a444e7bfc86a8a3` (`refactor(swap): centralize face assignment session state`, 2026-12-19). Android CPU/JVM checks, NCNN ARM64 CPU APK and NCNN ARM64 Vulkan APK workflows all passed. The commit includes the centralized M1 assignment session state machine and valid-identity save gate. Physical RMX5303 acceptance remains separate and open.
-**App baseline:** `0.9.50-mic-debug`, versionCode 128.
+**Latest CI-verified install-test commit:** `bcb66d2c59320613e43bd1a473dde891cd9f0dcc` (`release: prepare version 0.9.57 install-test identity`, 2026-12-26). Android CPU/JVM checks passed (216 Python regressions, ARM64 native-stub compile, Kotlin/Robolectric, lint and Release Kotlin compilation). The NCNN CPU ARM64 APK built and passed package/backend verification. The Vulkan workflow hit Maven Central HTTP 429 while resolving a Robolectric support JAR; its retry is in progress and is not represented as passed. Physical RMX5303 acceptance remains separate and open.
+**App baseline:** `0.9.57`, versionCode 135.
 **Platform:** Android ARM64; Kotlin/Compose, JNI/C++, NCNN CPU/Vulkan and native Qualcomm QNN paths.
 **Status:** M1/M2 code paths and source-level regression coverage are present. M1 now has one centralized `DISABLED` / `EDITING` / `ASSIGNING` session owner; target-device acceptance for M1/M2 remains open. This document is the active execution plan; older roadmap history is retained in `DEVELOPMENT_ROADMAP.md`.
 
@@ -103,7 +103,7 @@ The uploaded `POTARA_AUDIT_FINAL.md` is an older point-in-time audit. The follow
 | F-12 upload starvation | Closed | Non-waiting video permit and per-address rate limiter; CI passed. |
 | F-13 server stop/release race | Closed | Worker shutdown wait plus bounded `PipeGuard` acquisition before native release. |
 | F-14 pipeline guard ownership | Closed | Atomic owner and idempotent release behavior. |
-| F-15 tier/backend binding | Implemented — CI pending | Added an app-owned schema-v2 inventory with explicit backend/tier pairs, source provenance and an app-pinned SHA-256; the strict parser rejects cross-backend selection and legacy schemas. GitHub CI and target-device download/load validation remain pending. |
+| F-15 tier/backend binding | Implemented — parser/CPU CI verified; device pending | App-owned schema-v2 inventory has explicit backend/tier pairs, pinned provenance and manifest SHA-256. Kotlin/Robolectric parser tests and the final NCNN CPU APK workflow passed. Real-device model download/load validation remains open. |
 | F-16 native load race | Closed | `NativePipe.ensureLoaded()` is synchronized. |
 | F-17 release test-key hook | Closed in `1ce92b2` | Removed mutable production `keyProviderForTests`; AES-GCM codec is tested with an explicit software key; Android CI/lint/release Kotlin checks passed. |
 | F-18 JSON control escaping | Closed | JSON encoder escapes all control characters. |
@@ -120,7 +120,14 @@ The uploaded `POTARA_AUDIT_FINAL.md` is an older point-in-time audit. The follow
 | F-29 server restart after stop | Closed | Restart on a stopped instance fails loudly rather than accepting connections with a dead executor. |
 | F-30 video free-space handling | Closed | `videoTempDir` checks usable space and returns 507 before staging; tests cover low-space admission. |
 
-### Latest CI-verified APKs from `582482d`
+### Latest CI-verified CPU APK from `bcb66d2`
+
+- CPU NCNN ARM64, Vulkan OFF, OpenMP ON, QNN OFF. `potara-face-fission-0.9.57-debug.apk`; versionCode 135; SHA-256: `bc9b348b24f7b4d9642108586bf41f1996652f6bd20941fbff284460336124e6`.
+- Workflow artifact: `potara-face-fission-ncnn-cpu-arm64-debug` (artifact ID `17915161632`; archive SHA-256 `6bd09da73194d25c53d2524e5284c7cf91b46ee6e6e5c269ff3d6904c74fc727`). The embedded `build-info.txt` records commit `bcb66d2c59320613e43bd1a473dde891cd9f0dcc`, NCNN commit `e8a008917ed6e477b14abf48ccb3a95fe6a778f6`, ABI `arm64-v8a`, Vulkan OFF, OpenMP ON and QNN OFF.
+- Android CPU/JVM workflow passed on this commit (216 Python regressions; native stub compile; Kotlin/Robolectric, lint and Release Kotlin compilation). NCNN CPU workflow passed and verified the ARM64 native library is present with no QNN runtime libraries. The Vulkan workflow's first attempt hit Maven Central HTTP 429 while resolving `nativeruntime-dist-compat-1.0.16.jar`; the failed job was retried after the CPU build populated Gradle's dependency cache and is currently pending completion. No Vulkan success is claimed until that retry completes.
+- This APK is an install-test artifact, not a signed release or device-accepted build. The realme C71 install, model staging, native init, still-image identity check, and video acceptance remain open. The workflow run is [Build NCNN CPU Debug APK](https://github.com/samredwings/Potara_Face_Fission/actions/runs/51954633221).
+
+### Earlier CI-verified APKs from `582482d`
 
 - CPU NCNN ARM64, Vulkan OFF, OpenMP ON, QNN OFF. `potara-face-fission-0.9.50-debug.apk`; SHA-256: `0ac6a6d1e1ac1b80dcb62c12c6ffc0659f78b79893f7e7f125289d1545aeddfb`.
 - Vulkan NCNN ARM64, Vulkan/SimpleVK ON, OpenMP ON, QNN OFF. `potara-face-fission-0.9.50-debug.apk`; SHA-256: `414d5c4c161e90d75f495035425a5ba32713af90c64f487c720fba362b2c2034`.
