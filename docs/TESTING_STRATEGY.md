@@ -28,6 +28,14 @@ The follow-up documentation-only commit at the time of that additional check was
 
 The new encoder input-Image close-before-queue regression is included in the Kotlin test source and passed with the exact `f5a5331` workflow. These results establish host CI/build/package correctness only. They do **not** establish that the Image-lifecycle change resolves the RMX5303 60-second finalization failure, nor do they establish real-device inference, codec cancellation, memory, thermal, Live or batch behavior.
 
+## RMX5303 test install and hardware acceptance
+
+The manual **Build NCNN CPU Debug APK** workflow has a `parallel_install` input (added in `bc3bcf4`, enabled by default for manual dispatch). Run it from [Actions → Build NCNN CPU Debug APK](https://github.com/samredwings/Potara_Face_Fission/actions/workflows/ncnn-cpu-apk.yml) with `parallel_install=true`. The workflow adds `-PdevBuild=true` and verifies application ID `com.facefusion.mobile.dev.debug` before uploading artifact `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug`.
+
+This developer-debug package is distinct from the existing `com.facefusion.mobile.debug` install. Keep the existing app installed; do not uninstall it to replace it with an ephemeral-runner debug-signed APK. The parallel app has its own private storage and may need to download models again. The build is ARM64 NCNN CPU (Vulkan OFF, OpenMP ON, QNN OFF), intended as the first RMX5303 encoder/reliability pass.
+
+Follow [DEVICE_ACCEPTANCE.md](DEVICE_ACCEPTANCE.md) for the full procedure, test order and acceptance criteria. M1–M3 remain **open** until still assignment, the formerly failing long-video finalization, Pause/Resume, hard Cancel, partial-output cleanup and the next-job recovery are verified on the physical RMX5303. Host CI does not close this gate.
+
 ## Earlier CI verification — 0.9.57 base commit (2026-12-26)
 
 The earlier install-test base `bcb66d2c59320613e43bd1a473dde891cd9f0dcc` also passed Android CPU/JVM run `51954633224`, NCNN CPU run `51954633221`, and NCNN Vulkan run `51954633347`. Its APK hashes are retained in Git history and the execution plan; those APKs predate the encoder input-Image lifecycle fix and should not be used for validating that change.
