@@ -13,7 +13,9 @@ class NativeImageSmokeTests(unittest.TestCase):
 
     def test_selftest_can_select_image_mode_without_entering_video_pipeline(self):
         self.assertIn('flag("image") == true', self.code)
-        self.assertIn('selfTest(intent?.getStringExtra("voice"), portrait, imageOnly)', self.code)
+        self.assertIn('val voiceName = intent?.getStringExtra("voice")', self.code)
+        self.assertIn("runWithProcessingConsent {", self.code)
+        self.assertIn("selfTest(voiceName, portrait, imageOnly)", self.code)
         image_branch = self.code.split("if (imageOnly) {", 1)[1].split("val out = File(getExternalFilesDir(null), \"selftest.mp4\")", 1)[0]
         self.assertIn("NativePipe.processFrame", image_branch)
         self.assertNotIn("VideoSwapper(", image_branch)
