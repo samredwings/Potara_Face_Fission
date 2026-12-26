@@ -28,7 +28,9 @@ class ModelManifestPolicyTest {
     @Test fun qnnSelectsFirstPublishedTierOnlyFromQnnVariants() {
         val parsed = ModelManifestPolicy.resolve(
             root(
-                variant("ncnn", "ncnn", file("ncnn/model.param"), file("ncnn/model.bin")),
+                variant("ncnn", "ncnn",
+                    file("ncnn/yoloface_8n_b1.ncnn.param"),
+                    file("ncnn/yoloface_8n_b1.ncnn.bin")),
                 variant("qnn", "v73", file("model_v73.bin"))
             ), "qnn", "v81,v73,v68"
         )
