@@ -133,8 +133,27 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertIn("VideoJobRuntime.preview?.swapped", self.activity)
 
     def test_main_routes_single_video_to_job_service_but_preserves_batch_and_portrait_paths(self):
-        self.assertIn("else if (batchQueue.size > 1) runBatch() else startDurableVideoJob()", self.activity)
-        self.assertIn("if (photoMakesVideo) runPortrait()", self.activity)
+        swap_action = self.activity.split("onSwap = {", 1)[1].split(
+            "batch = batchQueue,", 1
+        )[0]
+
+        # Processing starts only inside the explicit permission acknowledgement.
+        self.assertIn("runWithProcessingConsent {", swap_action)
+        # Preserve each distinct action path while keeping the original priority:
+        # still-image swap, portrait/video generation, batch, then single durable job.
+        self.assertIn("refreshSwapped(force = true, performSwap = true)", swap_action)
+        self.assertIn("photoMakesVideo", swap_action)
+        self.assertIn("runPortrait()", swap_action)
+        self.assertIn("batchQueue.size > 1", swap_action)
+        self.assertIn("runBatch()", swap_action)
+        self.assertIn("startDurableVideoJob()", swap_action)
+        self.assertLess(
+            swap_action.index("refreshSwapped(force = true, performSwap = true)"),
+            swap_action.index("runPortrait()"),
+        )
+        self.assertLess(swap_action.index("runPortrait()"), swap_action.index("runBatch()"))
+        self.assertLess(swap_action.index("runBatch()"), swap_action.index("startDurableVideoJob()"))
+
         self.assertIn("VideoJobService.start(this@MainActivity, record.id)", self.activity)
         self.assertIn("VideoJobService.pause(this, id)", self.activity)
         self.assertIn("VideoJobService.resume(this, id)", self.activity)
