@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.57 (versionCode 135) — 2026-12-26
+
+- Added an explicit acknowledgement before on-device processing of identifiable people's likenesses across still/video/portrait/batch swaps, Live, API processing routes, and the ADB headless self-test. The headless action intent is consumed before showing the dialog so an Activity recreation cannot replay a processing request.
+- Added matching Russian, Simplified Chinese and Traditional Chinese consent text. The BFS online notice remains separate because it uploads selected images to a third-party service.
+- Added a pinned schema-v2 model inventory with explicit QNN/NCNN backend and tier variants, strict provenance/path/hash validation, an immutable manifest URL, and weight downloads pinned to the exact upstream model revision. Older APKs retain their legacy manifest endpoint.
+- Expanded P0 regression coverage for API image decode limits, unique/admitted video uploads, native exception handling, JNI array bounds, manifest policy, consent routing, locale resources and headless self-test handling.
+- Added a manual, secret-backed signed NCNN CPU release workflow. It requires explicit distribution-rights confirmation and signature verification; it does not auto-publish.
+- This is an install-test identity, not distribution approval. Physical realme C71 acceptance, model redistribution/licence review, and signing-secret setup remain open.
+
 ## 0.9.56 (versionCode 134) — 2026-12-19
 
 - Fixed the bottom floating Swap button bypassing the saved face-assignment requirement. It now remains disabled until the assignment snapshot is saved, matching the primary Swap button; the existing start-handler validation remains as defence in depth.

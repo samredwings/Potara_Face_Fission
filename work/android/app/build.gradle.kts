@@ -545,9 +545,12 @@ android {
         //               preserve the archive-name assertion without a pinned build number.
         // 134 = 0.9.56: apply the saved-assignment gate to the bottom floating Swap button,
         //               matching the primary action and guarding both with a regression test.
+        // 135 = 0.9.57: require likeness-processing consent for Swap, Live, API and headless
+        //               self-tests; bind model manifest variants to explicit QNN/NCNN backends;
+        //               pin the model inventory and upstream weights, and add P0 safety coverage.
         // Every changed install-test APK receives a fresh version name and code.
-        versionCode = 134
-        versionName = "0.9.56$variantTag"    // "-dev" marks the explicit developer identity
+        versionCode = 135
+        versionName = "0.9.57$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
