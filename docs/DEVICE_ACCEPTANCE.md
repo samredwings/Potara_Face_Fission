@@ -4,18 +4,18 @@ This is the physical-device gate for M1–M3. Host CI and emulator smoke do not 
 
 ## Build an install-safe CPU test APK
 
-Use the manual **Build NCNN CPU Debug APK** workflow on `main`:
+The **Build NCNN CPU Debug APK** workflow now produces the isolated developer package automatically for pushes to `main` that touch the workflow or `work/android/**`. This is the preferred route; no manual dispatch is needed after a code/test push.
 
 1. Open [the CPU APK workflow](https://github.com/samredwings/Potara_Face_Fission/actions/workflows/ncnn-cpu-apk.yml).
-2. Select **Run workflow**.
-3. Leave **parallel_install** enabled (it is enabled by default).
-4. Start the workflow and wait for a successful run.
-5. Download the artifact named `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug`.
-6. Extract the ZIP and install the APK named `potara-face-fission-0.9.57-dev-debug.apk` (the exact filename is also recorded in `build-info.txt`).
+2. Select the latest successful run on `main` whose commit contains the encoder fix and the current workflow.
+3. Download the artifact named `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug`.
+4. Extract the ZIP and install the APK named in `build-info.txt`.
 
-The parallel-install build uses application ID `com.facefusion.mobile.dev.debug`; the existing debug app uses `com.facefusion.mobile.debug`. The workflow verifies the APK application ID before upload. Install the new app alongside the existing one. **Do not uninstall the existing app** to install this test build.
+The automatic push build sets `PARALLEL_INSTALL=true`, adds `-PdevBuild=true`, and verifies application ID `com.facefusion.mobile.dev.debug` before upload. A manual **Run workflow** dispatch also defaults `parallel_install=true`; explicitly turning it off builds the ordinary `com.facefusion.mobile.debug` identity instead.
 
-The debug workflow does not use the persistent release keystore. Treat its APK as an independent test install, not as an update to another installation with the same package ID. The separate developer package avoids package/signature replacement and preserves the existing app's private model files and settings. The new app has its own private storage, so it may need to download its model files again; ensure enough free storage and use Wi-Fi.
+The existing debug app uses application ID `com.facefusion.mobile.debug`. Install the parallel developer build alongside it. **Do not uninstall the existing app** to install this test build.
+
+The debug workflow does not use the persistent release keystore. Treat its APK as an independent test install, not as an update to another installation with the same package ID. The separate developer package preserves the existing app's private model files and settings. The new app has its own private storage, so it may need to download its model files again; ensure enough free storage and use Wi-Fi.
 
 This first acceptance pass is CPU/NCNN ARM64: Vulkan OFF, OpenMP ON, QNN OFF. Do not interpret it as QNN or Vulkan validation.
 

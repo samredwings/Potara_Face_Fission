@@ -30,7 +30,7 @@ The new encoder input-Image close-before-queue regression is included in the Kot
 
 ## RMX5303 test install and hardware acceptance
 
-The manual **Build NCNN CPU Debug APK** workflow has a `parallel_install` input (added in `bc3bcf4`, enabled by default for manual dispatch). Run it from [Actions → Build NCNN CPU Debug APK](https://github.com/samredwings/Potara_Face_Fission/actions/workflows/ncnn-cpu-apk.yml) with `parallel_install=true`. The workflow adds `-PdevBuild=true` and verifies application ID `com.facefusion.mobile.dev.debug` before uploading artifact `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug`.
+The **Build NCNN CPU Debug APK** workflow now defaults pushes to `main` to the isolated developer identity: it sets `-PdevBuild=true`, verifies application ID `com.facefusion.mobile.dev.debug`, and uploads `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug`. Manual dispatch also defaults `parallel_install=true`; explicitly setting it false builds the ordinary `com.facefusion.mobile.debug` identity. See [DEVICE_ACCEPTANCE.md](DEVICE_ACCEPTANCE.md) for installation and handset procedure.
 
 This developer-debug package is distinct from the existing `com.facefusion.mobile.debug` install. Keep the existing app installed; do not uninstall it to replace it with an ephemeral-runner debug-signed APK. The parallel app has its own private storage and may need to download models again. The build is ARM64 NCNN CPU (Vulkan OFF, OpenMP ON, QNN OFF), intended as the first RMX5303 encoder/reliability pass.
 

@@ -90,7 +90,7 @@ jobs:
       - name: Build and test NCNN-enabled Android debug APK
         working-directory: work/android
         env:
-          PARALLEL_INSTALL: ${{ github.event_name == 'workflow_dispatch' && inputs.parallel_install || false }}
+          PARALLEL_INSTALL: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.parallel_install) }}
         run: |
           set -euo pipefail
           GRADLE_FLAGS=(-PcpuOnly=true)
@@ -124,7 +124,7 @@ jobs:
         shell: bash
         working-directory: work/android
         env:
-          PARALLEL_INSTALL: ${{ github.event_name == 'workflow_dispatch' && inputs.parallel_install || false }}
+          PARALLEL_INSTALL: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.parallel_install) }}
         run: |
           set -euo pipefail
           EXPECTED_APP_ID=com.facefusion.mobile.debug
@@ -173,7 +173,7 @@ jobs:
       - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.event_name == 'workflow_dispatch' && inputs.parallel_install && 'potara-face-fission-ncnn-cpu-arm64-parallel-device-debug' || 'potara-face-fission-ncnn-cpu-arm64-debug' }}
+          name: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.parallel_install)) && 'potara-face-fission-ncnn-cpu-arm64-parallel-device-debug' || 'potara-face-fission-ncnn-cpu-arm64-debug' }}
           path: artifacts/*
           if-no-files-found: error
           retention-days: 14

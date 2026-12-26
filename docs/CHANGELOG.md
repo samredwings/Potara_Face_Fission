@@ -1,9 +1,16 @@
 # Changelog
 
+## 2026-12-27 — automatic isolated CPU device build
+
+- Changed the main-push CPU APK workflow to use `com.facefusion.mobile.dev.debug` automatically, while retaining the manual `parallel_install=false` opt-out. The application ID is verified before the APK artifact is uploaded.
+- Expanded build-identity regression coverage to assert the push-triggered isolated package and matching artifact name.
+- Updated the RMX5303 device-acceptance runbook and testing strategy so they point to the automatic artifact rather than requiring a manual workflow dispatch.
+
+
 ## 2026-12-27 — safe parallel-install test workflow
 
 - Added an optional `parallel_install` input to the manual NCNN CPU debug workflow, enabled by default for manual runs. It applies the existing explicit `-PdevBuild=true` Gradle identity and produces package `com.facefusion.mobile.dev.debug`, allowing the test build to coexist with the existing `com.facefusion.mobile.debug` install.
-- The workflow verifies the expected APK application ID before upload and records the application ID and parallel-install setting in `build-info.txt`. Push-triggered builds retain the stable debug identity.
+- The workflow verifies the expected APK application ID before upload and records the application ID and parallel-install setting in `build-info.txt`. Push-triggered builds now default to the isolated developer identity; a manual dispatch can explicitly opt out.
 - Added Python source regressions for the manual workflow default, Gradle developer identity flag, package verification and isolated artifact name.
 - Added `docs/DEVICE_ACCEPTANCE.md` and linked it from the implementation plan and testing strategy. Physical RMX5303 video finalization, Pause/Resume, hard Cancel and recovery remain open; CI does not substitute for handset acceptance.
 

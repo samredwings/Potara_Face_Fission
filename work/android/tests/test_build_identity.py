@@ -20,7 +20,7 @@ class BuildIdentityTests(unittest.TestCase):
         self.assertIn("parallel_install:", workflow)
         self.assertIn("default: true", workflow)
         self.assertIn('GRADLE_FLAGS+=("-PdevBuild=true")', workflow)
-        self.assertIn("PARALLEL_INSTALL: ${{ github.event_name == 'workflow_dispatch' && inputs.parallel_install || false }}", workflow)
+        self.assertIn("PARALLEL_INSTALL: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.parallel_install) }}", workflow)
 
     def test_parallel_install_apk_identity_is_verified_before_upload(self):
         workflow = (ANDROID.parents[1] / ".github/workflows/ncnn-cpu-apk.yml").read_text()
@@ -29,6 +29,15 @@ class BuildIdentityTests(unittest.TestCase):
         self.assertIn("APPLICATION_ID=$EXPECTED_APP_ID", workflow)
         self.assertIn("potara-face-fission-ncnn-cpu-arm64-parallel-device-debug", workflow)
         self.assertIn("Upload verified APK", workflow)
+
+    def test_push_cpu_workflow_builds_isolated_identity_automatically(self):
+        workflow = (ANDROID.parents[1] / ".github/workflows/ncnn-cpu-apk.yml").read_text()
+        push_condition = "github.event_name == 'push'"
+        isolated_artifact = "potara-face-fission-ncnn-cpu-arm64-parallel-device-debug"
+        self.assertIn(push_condition, workflow)
+        self.assertIn("EXPECTED_APP_ID=com.facefusion.mobile.dev.debug", workflow)
+        self.assertIn(isolated_artifact, workflow)
+        self.assertIn("PARALLEL_INSTALL: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.parallel_install) }}", workflow)
 
 
 if __name__ == "__main__":
