@@ -43,9 +43,9 @@ class AuditRemediationTests(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(exports), 60)
         for block in exports:
-            symbol = re.search(r"Java_com_facefusion_mobile_NativePipe_(\\w+)", block)
+            symbol = re.search(r"Java_com_facefusion_mobile_NativePipe_(\w+)", block)
             name = symbol.group(1) if symbol else "<unknown>"
-            self.assertRegex(block, r"ffjni::guarded(?:Void)?\\s*\\(", name)
+            self.assertRegex(block, r"ffjni::guarded(?:Void)?\s*\(", name)
             array_reads = len(re.findall(
                 r"Get(?:Byte|Float|Int|Short|Long|Boolean)ArrayRegion", block
             ))
