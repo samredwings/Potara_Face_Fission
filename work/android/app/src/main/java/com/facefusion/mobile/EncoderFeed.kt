@@ -3,6 +3,21 @@ package com.facefusion.mobile
 import android.media.MediaCodec
 
 /**
+ * Run plane conversion while an encoder input Image is owned, then release it before
+ * queueInputBuffer returns that input slot to MediaCodec.
+ *
+ * Image is a limited shared resource. Keeping the wrapper alive after conversion can retain
+ * the codec's backing buffers and stall output on devices with tight buffer pools.
+ */
+internal fun <T : AutoCloseable> withClosedInputImage(
+    image: T?,
+    write: (T) -> Boolean,
+): Boolean {
+    if (image == null) return false
+    return image.use(write)
+}
+
+/**
  * Hand one BGR frame to a video encoder through its own input buffer [ix].
  *
  * Shared by [VideoSwapper] (the file swap) and [LiveRecorder] (the camera), because the two
@@ -46,21 +61,28 @@ internal fun queueBgrFrame(
     val cap = runCatching { enc.getInputBuffer(ix)?.capacity() ?: 0 }.getOrDefault(0)
     val img = runCatching { enc.getInputImage(ix) }.getOrNull()
     if (img != null) {
-        val p = img.planes
-        val ok = NativePipe.bgrToImagePlanes(
-            bgr, w, h,
-            p[0].buffer, p[0].rowStride, p[0].pixelStride,
-            p[1].buffer, p[1].rowStride, p[1].pixelStride,
-            p[2].buffer, p[2].rowStride, p[2].pixelStride,
-        )
+        var imageRowStride = 0
+        val ok = withClosedInputImage(img) { inputImage ->
+            val p = inputImage.planes
+            imageRowStride = p[0].rowStride
+            NativePipe.bgrToImagePlanes(
+                bgr, w, h,
+                p[0].buffer, p[0].rowStride, p[0].pixelStride,
+                p[1].buffer, p[1].rowStride, p[1].pixelStride,
+                p[2].buffer, p[2].rowStride, p[2].pixelStride,
+            )
+        }
+        // withClosedInputImage returns only after Image.close(), so the codec's input slot
+        // is not queued while its Image wrapper still owns the direct plane buffers.
         if (ok) {
-            var size = p[0].rowStride.toLong() * (h and 1.inv()) * 3L / 2L
+            var size = imageRowStride.toLong() * (h and 1.inv()) * 3L / 2L
             if (cap > 0 && size > cap) size = cap.toLong()
             enc.queueInputBuffer(ix, 0, size.toInt(), ptsUs.coerceAtLeast(0), 0)
             return
         }
         // Not direct buffers, so nothing was written. This used to log and queue the frame
-        // anyway, which encodes whatever the buffer happened to contain.
+        // anyway, which encodes whatever the buffer happened to contain. The Image is
+        // already closed here, before falling back to the packed input buffer.
         onLog("encoder planes are not direct buffers -- packing I420 instead")
     }
     val i420 = NativePipe.bgrToI420(bgr, w, h)
