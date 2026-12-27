@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-27 — isolated CPU device APK built and verified
+
+- Exact source commit: `c9c925d57bd88603d859ee45b192f96ef588edec`.
+- GitHub Actions: CPU/JVM run `52004137112`, CPU APK run `52004137113`, and Vulkan APK run `52004137107` all completed successfully.
+- CPU device-test artifact: `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug` (artifact ID `17933822754`, ZIP SHA-256 `4db51da8b549342f6909e9251f757764540fec958df23bd1f4b4db33f900cff9`).
+- Embedded APK: `potara-face-fission-0.9.57-dev-debug.apk`; application ID `com.facefusion.mobile.dev.debug`; version `0.9.57-dev-mic-debug` / versionCode `135`; APK SHA-256 `7457bf0b808df1006fea0c2f75d5695990b9faf80fbf33736b38abf495df73cf`.
+- Backend configuration verified from CI build metadata and APK inspection: NCNN upstream `e8a008917ed6e477b14abf48ccb3a95fe6a778f6`, ARM64, OpenMP ON, Vulkan OFF, QNN OFF. The workflow verified the actual APK application ID before upload.
+- Physical RMX5303 acceptance has **not** been run; this artifact is a candidate for the device test, not evidence that video finalization is fixed on hardware.
+
 ## 2026-12-27 — automatic isolated CPU device build
 
 - Changed the main-push CPU APK workflow to use `com.facefusion.mobile.dev.debug` automatically, while retaining the manual `parallel_install=false` opt-out. The application ID is verified before the APK artifact is uploaded.
