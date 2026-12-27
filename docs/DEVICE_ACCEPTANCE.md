@@ -19,6 +19,17 @@ The debug workflow does not use the persistent release keystore. Treat its APK a
 
 This first acceptance pass is CPU/NCNN ARM64: Vulkan OFF, OpenMP ON, QNN OFF. Do not interpret it as QNN or Vulkan validation.
 
+## Current verified CPU candidate (2026-12-27)
+
+- Source commit: `c9c925d57bd88603d859ee45b192f96ef588edec`
+- Artifact: `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug` (ID `17933822754`)
+- APK: `potara-face-fission-0.9.57-dev-debug.apk`
+- Package: `com.facefusion.mobile.dev.debug` (safe to install alongside `com.facefusion.mobile.debug`)
+- APK SHA-256: `7457bf0b808df1006fea0c2f75d5695990b9faf80fbf33736b38abf495df73cf`
+- Artifact ZIP SHA-256: `4db51da8b549342f6909e9251f757764540fec958df23bd1f4b4db33f900cff9`
+- Build: NCNN ARM64 CPU, OpenMP ON, Vulkan OFF, QNN OFF.
+- These values were cross-checked against the GitHub Actions verification log and downloaded artifact. They do not close the physical-device gate.
+
 ## Record the test environment
 
 Before testing, record:
