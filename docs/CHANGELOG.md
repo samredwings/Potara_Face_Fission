@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.58 (versionCode 136) — 2026-12-28
+
+- Bumped the install-test identity from 0.9.57 / 135 to 0.9.58 / 136 for the encoder Image-lifecycle fix test APK.
+- Developer CPU test APK resolves to versionName `0.9.58-dev-mic-debug`, versionCode `136`, application ID `com.facefusion.mobile.dev.debug`.
+- The isolated package remains side-by-side installable; existing stable/debug app data is not replaced. CI build and package verification must pass before APK handoff.
+- Physical RMX5303 long-video finalization, Pause/Resume, Cancel and recovery acceptance remains pending.
+
+
 ## 2026-12-27 — isolated CPU device APK built and verified
 
 - Exact source commit: `c9c925d57bd88603d859ee45b192f96ef588edec`.
