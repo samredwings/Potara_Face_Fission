@@ -3622,6 +3622,12 @@ class MainActivity : ComponentActivity() {
 
                 previewBusy = true
                 previewNote = null
+                if (performSwap) {
+                    log = ""
+                    BugReport.beginRun(applicationContext, "local still-image swap started")
+                    appendLog("local still-image swap started; backend=" + forcedBackend +
+                              "; ncnnUnit=" + ncnnGpu + "; lowMemory=" + lowMemory)
+                }
                 // Per-frame options onto the WARM pipeline, before the frame is swapped with
                 // them. No-ops when nothing is loaded or nothing changed; when the swapper
                 // changed it does nothing and ensureReady below does the reload instead.
@@ -3703,9 +3709,17 @@ class MainActivity : ComponentActivity() {
                     previewNote = "Faces ready. Review assignments, save them, then press Swap Now."
                     return@launch
                 }
+                val swapStartedAt = android.os.SystemClock.elapsedRealtime()
+                appendLog("local still-image inference dispatched; frame=" +
+                          frame.width + "x" + frame.height)
                 val out = previews.swap(frame, previewAtMs, voiceFile?.absolutePath)
+                val swapElapsedMs = android.os.SystemClock.elapsedRealtime() - swapStartedAt
                 android.util.Log.d("ffpreview", "  swapped faces=" + out.faces +
                                                 " err=" + out.error)
+                appendLog("local still-image inference returned; faces=" + out.faces +
+                          "; elapsed=" + swapElapsedMs + "ms; error=" +
+                          (out.error ?: "none") +
+                          (out.bitmap?.let { "; output=" + it.width + "x" + it.height } ?: ""))
                 when {
                     out.error != null -> { previewNote = out.error; swappedFrame = null }
                     out.faces == 0 -> {
@@ -5316,7 +5330,9 @@ class MainActivity : ComponentActivity() {
         cancelRequested = false
         busy = true
         progress = 0f
-        log = "BFS hosted mode; photos upload only after confirmation"
+        log = ""
+        BugReport.beginRun(applicationContext, "hosted BFS still-image swap started")
+        appendLog("BFS hosted mode; photos upload only after confirmation")
         // Keep the existing preview intact while waiting for PipeGuard. If another
         // native operation cannot drain within the timeout, the user should not lose the
         // still-valid local preview just because the hosted route could not start.
