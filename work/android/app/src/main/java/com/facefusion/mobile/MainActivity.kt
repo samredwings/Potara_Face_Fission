@@ -3626,7 +3626,7 @@ class MainActivity : ComponentActivity() {
                     log = ""
                     BugReport.beginRun(applicationContext, "local still-image swap started")
                     appendLog("local still-image swap started; backend=" + forcedBackend +
-                              "; ncnnUnit=" + ncnnGpu + "; lowMemory=" + lowMemoryMode)
+                              "; ncnnUnit=" + ncnnGpu + "; lowMemory=" + lowMemory)
                 }
                 // Per-frame options onto the WARM pipeline, before the frame is swapped with
                 // them. No-ops when nothing is loaded or nothing changed; when the swapper
