@@ -394,3 +394,22 @@ Full `:app:lintDebug -PcpuOnly=true` now passes with **0 errors and 72 warnings*
 - Hosted BFS preflight now checks the Hugging Face Hub commit SHA `eae055aaafa6f4f0c0bea9b1e02975c3f2882092` before `/config` or image copies; changed revisions fail closed before upload.
 - The GitHub Actions workflow’s first hosted run failed in setup-android@v3 because Google removed the legacy `tools` SDK package. The workflow was upgraded to setup-android@v4, which skips that deprecated package; rerun status is pending. The exact Gradle command passed locally. The final APK was reinstalled/launched after the manifest fix and remained foregrounded for 25 s; idle PSS 94,706 KiB / RSS 197,684 KiB. The AndroidManifest API comment now accurately
   states that exported=false is not socket authentication; no bearer token is implemented.
+
+## 0.9.58 device acceptance build (2026-12-28)
+
+The encoder Image lifecycle test build uses **versionCode 136** and
+**versionName 0.9.58-dev-mic-debug** for the isolated developer CPU APK. Its
+application ID is `com.facefusion.mobile.dev.debug`, so it can be installed
+alongside the existing stable app without replacing that app's package or data.
+The CPU APK is built with the pinned Android ARM64 NCNN backend, OpenMP enabled,
+Vulkan disabled, and QNN disabled.
+
+Use the GitHub Actions **Build NCNN CPU Debug APK** workflow artifact for this
+acceptance build; do not use an APK from an earlier 0.9.57 run. Before physical
+device acceptance, confirm the installed package and version in Android App Info.
+
+On the realme RMX5303 (Android 16), test NCNN initialization, a still-image swap,
+the original long video that previously timed out during encoder finalization,
+MP4 playback/probing after completion, pause/resume, cancellation, and recovery
+by starting a subsequent job. Capture and share the app's bug report if any
+stage fails. CI packaging does not replace this physical-device acceptance test.
