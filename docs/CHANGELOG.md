@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.59 (versionCode 137) — 2026-12-31
+
+- Bug reports now prefer the durable timestamped run log even while the Activity still has an in-memory log; added regression coverage for same-process report composition.
+- Improved hosted BFS and local still-image swap diagnostics, including backend settings, face count, inference duration, errors and output dimensions.
+
+
 ## 0.9.58 (versionCode 136) — 2026-12-28
 
 - Bumped the install-test identity from 0.9.57 / 135 to 0.9.58 / 136 for the encoder Image-lifecycle fix test APK.
