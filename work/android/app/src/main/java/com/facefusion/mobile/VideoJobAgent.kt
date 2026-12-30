@@ -104,8 +104,12 @@ internal object VideoJobAgent {
             state = VideoJobState.COMPLETED, lastError = null,
             updatedAtMs = System.currentTimeMillis(),
         ).also(onRecord)
-        require(File(initial.outputPath).isFile && File(initial.outputPath).length() > 0L) {
-            "the completed MP4 is no longer available; resume the job to rebuild it"
+        if (!File(initial.outputPath).isFile || File(initial.outputPath).length() <= 0L) {
+            return initial.copy(
+                state = VideoJobState.RECOVERABLE,
+                lastError = "The completed MP4 is no longer available. Resume to rebuild it from saved segments.",
+                updatedAtMs = System.currentTimeMillis(),
+            ).also(onRecord)
         }
         return deliver(context, initial, onRecord)
     }
