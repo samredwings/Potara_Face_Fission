@@ -498,6 +498,7 @@
     <string name="swap_assign_person">人物 %1$d</string>
     <string name="swap_assign_badge">源%1$d</string>
     <string name="swap_assign_badge_keep">保留</string>
+    <string name="swap_assign_badge_skip">跳过</string>
     <string name="swap_assign_set">人物 %1$d 使用源 %2$d</string>
     <string name="swap_assign_kept">人物 %1$d 保留本人面孔</string>
     <string name="swap_assign_cleared">已清除分配</string>
