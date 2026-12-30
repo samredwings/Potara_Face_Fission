@@ -550,8 +550,9 @@ android {
         //               pin the model inventory and upstream weights, and add P0 safety coverage.
         // Every changed install-test APK receives a fresh version name and code.
         // 136 = 0.9.58 (2026-12-28): encoder Image lifecycle fix test build.
-        versionCode = 136
-        versionName = "0.9.58$variantTag"    // "-dev" marks the explicit developer identity
+        // 137 = 0.9.59 (2026-12-31): prefer the durable timestamped diagnostic run log.
+        versionCode = 137
+        versionName = "0.9.59$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
