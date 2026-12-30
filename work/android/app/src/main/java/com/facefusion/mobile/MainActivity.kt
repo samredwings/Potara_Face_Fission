@@ -5369,7 +5369,7 @@ class MainActivity : ComponentActivity() {
                 previewWarm = false
                 bfsResultReady = true
                 progress = 1f
-                status = "BFS complete. Seed ${hosted.seedUsed}. Review the result, then Save."
+                status = getString(R.string.bfs_hosted_complete_warning, hosted.seedUsed)
                 appendLog("BFS hosted inference completed (${image.width}x${image.height}); " +
                           "seed=${hosted.seedUsed}")
             }.onFailure { error ->
