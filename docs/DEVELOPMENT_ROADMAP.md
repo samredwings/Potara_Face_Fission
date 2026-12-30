@@ -486,3 +486,12 @@ available and unchanged.
 - The realme C71 has not been attached. Its model loading, end-to-end user interface, speed, thermals, and sustained inference still require device validation.
 - The CPU-only translated emulator is very slow: the four-frame clip took about 310 seconds. Do not treat this as a phone performance estimate; measure on the target ARM handset and use the existing Fast video tracking control where the motion/quality trade-off is acceptable.
 - Camera/live and batch UI workflows need dedicated device regression. The proprietary QNN build remains SDK-gated; the verified build is CPU-only NCNN.
+
+
+## 2026-12-31 — multi-face skip, video delivery and workflow agent work
+
+- PR #2 adds partial multi-face assignment: missing face assignments explicitly mean SKIP/no-swap, while explicit Keep Original and mapped sources remain supported. Live's legacy default-source brush behavior is kept separate.
+- A local deterministic VideoJobAgent now coordinates job enqueue, rendering, MP4 validation, MediaStore delivery, persistence and delivery retry.
+- Video job output is intended to appear in Movies/Potara Face Fission; the job manifest stores its MediaStore URI. Delivery failures preserve the private render and offer Retry Save.
+- Added image quality acceptance metrics; no perceptual-quality claim or global tuning change is made before representative fixtures and target-device comparison.
+- Candidate build identity is 0.9.59-dev / versionCode 137. PR CI and realme RMX5303 acceptance remain pending.
