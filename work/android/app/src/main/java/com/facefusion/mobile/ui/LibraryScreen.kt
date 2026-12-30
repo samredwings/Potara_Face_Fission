@@ -218,9 +218,10 @@ internal fun LibraryScreen(
                                             TextButton(onClick = { onCancelJob(job.id); refresh++ }) { Text("Discard") }
                                         }
                                         VideoJobState.PAUSE_REQUESTED, VideoJobState.CANCEL_REQUESTED,
-                                        VideoJobState.FINALIZING, VideoJobState.DELIVERING -> TextButton(onClick = {
+                                        VideoJobState.FINALIZING -> TextButton(onClick = {
                                             onCancelJob(job.id); refresh++
                                         }) { Text("Cancel") }
+                                        VideoJobState.DELIVERING -> Text("Saving to Movies…")
                                         VideoJobState.DELIVERY_FAILED -> {
                                             TextButton(onClick = { onRetryDelivery(job.id); refresh++ }) { Text("Retry save") }
                                             TextButton(onClick = { onRemoveJob(job.id); refresh++ }) { Text("Remove") }
