@@ -100,13 +100,13 @@ internal object VideoJobAgent {
     ): VideoJobRecord {
         require(initial.state == VideoJobState.DELIVERY_FAILED ||
             initial.state == VideoJobState.DELIVERING) { "job is not waiting for gallery delivery" }
-        require(File(initial.outputPath).isFile && File(initial.outputPath).length() > 0L) {
-            "the completed MP4 is no longer available; resume the job to rebuild it"
-        }
         if (!initial.outputUri.isNullOrBlank()) return initial.copy(
             state = VideoJobState.COMPLETED, lastError = null,
             updatedAtMs = System.currentTimeMillis(),
         ).also(onRecord)
+        require(File(initial.outputPath).isFile && File(initial.outputPath).length() > 0L) {
+            "the completed MP4 is no longer available; resume the job to rebuild it"
+        }
         return deliver(context, initial, onRecord)
     }
 
