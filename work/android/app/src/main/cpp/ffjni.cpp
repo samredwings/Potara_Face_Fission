@@ -567,6 +567,14 @@ Java_com_facefusion_mobile_NativePipe_setFaceAssignEnabled(JNIEnv*, jclass, jboo
   });
 }
 
+JNIEXPORT void JNICALL
+Java_com_facefusion_mobile_NativePipe_setFaceAssignUnassignedSkip(JNIEnv*, jclass, jboolean skip) {
+  ffjni::guardedVoid(g_err, "NativePipe.setFaceAssignUnassignedSkip", [&]() {
+  if (g_pipe) g_pipe->setFaceAssignUnassignedSkip(skip == JNI_TRUE);
+
+  });
+}
+
 // The SELECTED person (assign mode): the last one tapped, who follows the source chip
 // until an empty tap deselects them. FIVE floats -- x0, y0, x1, y1 and the person's
 // CURRENT source -- in DISPLAY bitmap coordinates, so the UI can draw a persistent
