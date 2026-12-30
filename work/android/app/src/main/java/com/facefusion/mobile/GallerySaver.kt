@@ -36,9 +36,9 @@ object GallerySaver {
             val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
                 ?: error("MediaStore refused the insert")
             try {
-                val copied = resolver.openOutputStream(uri).use { out ->
-                    requireNotNull(out) { "MediaStore output stream is unavailable" }
-                    file.inputStream().use { it.copyTo(out) }
+                val copied = resolver.openOutputStream(uri).use { stream ->
+                    val output = requireNotNull(stream) { "MediaStore output stream is unavailable" }
+                    file.inputStream().use { it.copyTo(output) }
                 }
                 require(copied == file.length()) {
                     "MediaStore copied $copied of ${file.length()} bytes"
@@ -79,7 +79,7 @@ object GallerySaver {
             .trim('_')
             .take(52)
             .ifBlank { "video" }
-        val name = "$base-potara-${jobId.take(8)}.mp4"
+        val name = "$base-potara-$jobId.mp4"
         val resolver = context.contentResolver
         val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
             "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
