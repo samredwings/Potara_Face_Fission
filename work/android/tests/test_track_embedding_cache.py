@@ -4,11 +4,15 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CPP = ROOT / "app/src/main/cpp/ffpipe.cpp"
+JAVA = ROOT / "app/src/main/java/com/facefusion/mobile"
 
 
 class TrackEmbeddingCacheTests(unittest.TestCase):
     def setUp(self):
         self.source = CPP.read_text(encoding="utf-8")
+        self.assignment_policy = (JAVA / "FaceAssignmentPolicy.kt").read_text(encoding="utf-8")
+        self.preview = (JAVA / "PreviewEngine.kt").read_text(encoding="utf-8")
+        self.runner = (JAVA / "VideoJobRunner.kt").read_text(encoding="utf-8")
 
     def recogniser_analysis(self):
         start = self.source.index("const bool useTrack =")
@@ -94,6 +98,18 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
         self.assertIn("assignUnassignedSkip = false", toggle)
         self.assertIn("void Pipeline::setFaceAssignUnassignedSkip(bool skip)", self.source)
         self.assertIn("assignUnassignedSkip = skip && p_->assignEnabled", self.source)
+
+    def test_optional_swap_assignments_are_skipped_in_preview_and_video(self):
+        self.assertIn("assignments.keys.any { it !in 0 until personCount }",
+                      self.assignment_policy)
+        self.assertIn("assignments.keys != (0 until personCount).toSet()",
+                      self.assignment_policy) is False
+        self.assertIn("NativePipe.setFaceAssignUnassignedSkip(assignEnabled)", self.preview)
+        self.assertIn("NativePipe.setFaceAssignUnassignedSkip(job.faceAssignMode)", self.runner)
+        resolver = self.source.split("int Pipeline::Impl::sourceForFace", 1)[1].split(
+            "Apply a brush to the SELECTED live person", 1
+        )[0]
+        self.assertIn("assignUnassignedSkip ? kNoSource : assignDefaultSource", resolver)
 
     def test_single_face_tracker_cannot_hide_faces_in_multi_face_modes(self):
         start = self.source.index("const bool needsFreshDetection =")
