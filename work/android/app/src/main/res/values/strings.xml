@@ -589,7 +589,7 @@ Turning it off runs your own Swap settings instead. This is experimental: the en
     <string name="live_assign_kept">This person keeps their own face</string>
     <string name="swap_assign_on">Select a person, choose a source, then assign and save. Nothing swaps until Swap Now.</string>
     <string name="swap_assign_off">Every detected face uses the selected source unless you enable per-person assignments.</string>
-    <string name="swap_assign_hint">Tap a person to select them. Choose a source, then tap Assign. Use Keep Original for people who should not be swapped. Save locks the assignments.</string>
+        <string name="swap_assign_hint">Select a person, choose a source, then tap Assign. Faces marked SKIP remain unchanged. You can save without assigning every detected face.</string>
     <string name="swap_assign_apply">Assign selected</string>
     <string name="swap_assign_save">Save assignments</string>
     <string name="swap_assign_edit">Edit assignments</string>
