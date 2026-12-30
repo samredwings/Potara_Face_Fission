@@ -53,6 +53,7 @@ internal fun LibraryScreen(
     onPauseJob: (String) -> Unit,
     onResumeJob: (String) -> Unit,
     onCancelJob: (String) -> Unit,
+    onRetryDelivery: (String) -> Unit,
     onOpenJob: (VideoJobRecord) -> Unit,
     onRemoveJob: (String) -> Unit,
     onPauseBatch: () -> Unit,
@@ -182,7 +183,10 @@ internal fun LibraryScreen(
                         }
                     }
                     items(jobs, key = { it.id }) { job ->
-                        val outputExists = job.state == VideoJobState.COMPLETED && File(job.outputPath).isFile
+                        val publishedUri = job.outputUri?.let { raw ->
+                            runCatching { Uri.parse(raw) }.getOrNull()
+                        }
+                        val outputFile = File(job.outputPath).takeIf { it.isFile && it.length() > 0L }
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
                                 Text(job.inputName, style = MaterialTheme.typography.titleMedium)
@@ -194,10 +198,15 @@ internal fun LibraryScreen(
                                     Text(it, color = MaterialTheme.colorScheme.error)
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    if (outputExists) TextButton(onClick = {
-                                        onOpenMedia(Uri.fromFile(File(job.outputPath)), true)
-                                    }) { Text("Open output") }
-                                    else TextButton(onClick = { onOpenJob(job) }) { Text("Details") }
+                                    when {
+                                        publishedUri != null -> TextButton(onClick = {
+                                            onOpenMedia(publishedUri, true)
+                                        }) { Text("Open saved video") }
+                                        outputFile != null -> TextButton(onClick = {
+                                            onOpenMedia(Uri.fromFile(outputFile), true)
+                                        }) { Text("Open private output") }
+                                        else -> TextButton(onClick = { onOpenJob(job) }) { Text("Details") }
+                                    }
                                     when (job.state) {
                                         VideoJobState.RUNNING, VideoJobState.RESUMING,
                                         VideoJobState.PREPARING, VideoJobState.QUEUED -> {
@@ -209,9 +218,13 @@ internal fun LibraryScreen(
                                             TextButton(onClick = { onCancelJob(job.id); refresh++ }) { Text("Discard") }
                                         }
                                         VideoJobState.PAUSE_REQUESTED, VideoJobState.CANCEL_REQUESTED,
-                                        VideoJobState.FINALIZING -> TextButton(onClick = {
+                                        VideoJobState.FINALIZING, VideoJobState.DELIVERING -> TextButton(onClick = {
                                             onCancelJob(job.id); refresh++
                                         }) { Text("Cancel") }
+                                        VideoJobState.DELIVERY_FAILED -> {
+                                            TextButton(onClick = { onRetryDelivery(job.id); refresh++ }) { Text("Retry save") }
+                                            TextButton(onClick = { onRemoveJob(job.id); refresh++ }) { Text("Remove") }
+                                        }
                                         VideoJobState.FAILED, VideoJobState.CANCELLED,
                                         VideoJobState.COMPLETED -> TextButton(onClick = {
                                             onRemoveJob(job.id); refresh++
