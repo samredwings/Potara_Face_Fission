@@ -102,6 +102,14 @@ object GallerySaver {
         }
         val matching = existing.firstOrNull { it.second == file.length() && it.second > 0L }
         if (matching != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val publish = ContentValues().apply {
+                    put(MediaStore.Video.Media.IS_PENDING, 0)
+                }
+                require(resolver.update(matching.first, publish, null, null) == 1) {
+                    "could not finish publishing an interrupted MediaStore entry"
+                }
+            }
             existing.filterNot { it.first == matching.first }.forEach {
                 runCatching { resolver.delete(it.first, null, null) }
             }
