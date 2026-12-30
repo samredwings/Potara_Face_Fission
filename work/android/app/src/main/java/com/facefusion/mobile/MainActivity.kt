@@ -5642,12 +5642,19 @@ class MainActivity : ComponentActivity() {
                         state = VideoJobState.QUEUED,
                         createdAtMs = now,
                         updatedAtMs = now,
-                    ).also { VideoJobStore.forJob(applicationContext, id).save(it) }
+                    )
                 }
             }
             created.onSuccess { record ->
-                restoreVideoJobUi(record)
-                VideoJobService.start(this@MainActivity, record.id)
+                runCatching { VideoJobAgent.enqueue(this@MainActivity, record) }
+                    .onSuccess { queued -> restoreVideoJobUi(queued) }
+                    .onFailure { failure ->
+                        busy = false
+                        preparing = false
+                        failStatus("Could not start video job: " +
+                            (failure.message ?: failure.javaClass.simpleName))
+                        appendLog(failure.stackTraceToString().take(1200))
+                    }
             }.onFailure { failure ->
                 busy = false
                 preparing = false
