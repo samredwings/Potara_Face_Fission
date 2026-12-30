@@ -8,8 +8,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FaceAssignmentPolicyTest {
-    @Test fun saveRequiresEveryDetectedPersonToHaveAnExplicitAssignment() {
-        assertNull(FaceAssignmentPolicy.save(3, mapOf(0 to 0, 2 to 1), 2, 4, 7))
+    @Test fun saveAllowsUnassignedDetectedPeopleToBeSkipped() {
+        val saved = FaceAssignmentPolicy.save(3, mapOf(0 to 0, 2 to 1), 2, 4, 7)
+        assertNotNull(saved)
+        assertEquals(mapOf(0 to 0, 2 to 1), saved!!.assignments)
+    }
+
+    @Test fun saveAllowsEveryDetectedPersonToBeSkipped() {
+        val saved = FaceAssignmentPolicy.save(3, emptyMap(), 2, 4, 7)
+        assertNotNull(saved)
+        assertTrue(saved!!.assignments.isEmpty())
+    }
+
+    @Test fun saveRejectsAnAssignmentForAPersonOutsideTheDetectedSnapshot() {
+        assertNull(FaceAssignmentPolicy.save(3, mapOf(3 to 0), 2, 4, 7))
     }
 
     @Test fun keepOriginalIsAValidExplicitAssignment() {
