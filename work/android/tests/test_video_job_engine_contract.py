@@ -174,6 +174,10 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertIn("outputUri = uri.toString()", self.agent)
         self.assertIn("VideoJobAgent.retryDelivery(", self.service)
         self.assertIn("fun saveJobOutput(", self.gallery)
+        self.assertIn('jobId.matches(Regex("[0-9a-f]{8}-', self.gallery)
+        self.assertIn("val name = \"$base-potara-$jobId.mp4\"", self.gallery)
+        self.assertIn("copied == file.length()", self.gallery)
+        self.assertIn("MediaStore could not publish the completed video", self.gallery)
         self.assertIn("VideoJobState.DELIVERY_FAILED", self.agent)
         self.assertIn("VideoJobService.retryDelivery", self.activity)
 
