@@ -13,6 +13,8 @@ class VideoJobEngineContractTests(unittest.TestCase):
     def setUp(self):
         self.store = (JAVA / "VideoJobStore.kt").read_text()
         self.service = (JAVA / "VideoJobService.kt").read_text()
+        self.agent = (JAVA / "VideoJobAgent.kt").read_text()
+        self.gallery = (JAVA / "GallerySaver.kt").read_text()
         self.runner = (JAVA / "VideoJobRunner.kt").read_text()
         self.assembler = (JAVA / "VideoSegmentAssembler.kt").read_text()
         self.swapper = (JAVA / "VideoSwapper.kt").read_text()
@@ -50,7 +52,10 @@ class VideoJobEngineContractTests(unittest.TestCase):
 
     def test_service_is_job_id_driven_and_has_no_activity_capturing_closure(self):
         self.assertIn("getStringExtra(EXTRA_JOB_ID)", self.service)
-        self.assertIn("VideoJobRunner.run(", self.service)
+        self.assertIn("VideoJobAgent.run(", self.service)
+        self.assertIn("VideoJobRunner.run(", self.agent)
+        self.assertIn("GallerySaver.saveJobOutput(", self.agent)
+        self.assertIn("VideoJobService.retryDelivery", self.service)
         self.assertIn("applicationContext", self.service)
         self.assertIn("CoroutineScope(SupervisorJob() + Dispatchers.IO)", self.service)
         self.assertNotIn("MainActivity.", self.service)
@@ -76,7 +81,7 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertIn("terminal(false", self.service)
         self.assertIn("CancellationException", self.service)
         for state in ("PAUSE_REQUESTED", "PAUSED", "CANCEL_REQUESTED", "CANCELLED",
-                      "RECOVERABLE", "COMPLETED", "FAILED"):
+                      "RECOVERABLE", "DELIVERING", "DELIVERY_FAILED", "COMPLETED", "FAILED"):
             self.assertIn("VideoJobState." + state, self.service)
 
     def test_native_pipeline_ownership_is_released_by_runner_finally(self):
