@@ -164,6 +164,25 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertIn("VideoJobService.resume(this, id)", self.activity)
         self.assertIn("VideoJobService.cancel(this, id)", self.activity)
 
+    def test_workflow_agent_owns_job_creation_render_validation_delivery_and_retry(self):
+        self.assertIn("VideoJobAgent.enqueue(this@MainActivity, record)", self.activity)
+        self.assertIn("fun enqueue(context: Context, record: VideoJobRecord)", self.agent)
+        self.assertIn("state = VideoJobState.QUEUED", self.agent)
+        self.assertIn("VideoJobRunner.run(", self.agent)
+        self.assertIn("VideoSegmentAssembler.inspect(output)", self.agent)
+        self.assertIn("GallerySaver.saveJobOutput(", self.agent)
+        self.assertIn("outputUri = uri.toString()", self.agent)
+        self.assertIn("VideoJobAgent.retryDelivery(", self.service)
+        self.assertIn("fun saveJobOutput(", self.gallery)
+        self.assertIn("VideoJobState.DELIVERY_FAILED", self.agent)
+        self.assertIn("VideoJobService.retryDelivery", self.activity)
+
+    def test_video_job_manifest_persists_the_published_media_uri(self):
+        self.assertIn('put("outputUri", r.outputUri ?: JSONObject.NULL)', self.store)
+        self.assertIn('outputUri = o.optNullableString("outputUri")', self.store)
+        self.assertIn("VideoJobState.DELIVERING", self.store)
+        self.assertIn("VideoJobState.DELIVERY_FAILED", self.store)
+
     def test_swap_screen_exposes_durable_pause_resume_and_recovery_actions(self):
         self.assertIn("videoJobActive: Boolean", self.screen)
         self.assertIn("videoJobPaused: Boolean", self.screen)
