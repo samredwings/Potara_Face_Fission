@@ -19,8 +19,7 @@ internal enum class VideoJobState {
     val keepsRunControls: Boolean
         get() = this == QUEUED || this == PREPARING || this == RUNNING ||
             this == PAUSE_REQUESTED || this == PAUSED || this == RESUMING ||
-            this == FINALIZING || this == DELIVERING ||
-            this == CANCEL_REQUESTED || this == RECOVERABLE
+            this == FINALIZING || this == CANCEL_REQUESTED || this == RECOVERABLE
 }
 
 internal data class VideoJobFaceAssignment(
