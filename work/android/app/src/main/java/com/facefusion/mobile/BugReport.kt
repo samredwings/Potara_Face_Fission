@@ -262,7 +262,10 @@ object BugReport {
         else models.forEach { sb.append("  ").append(it).append('\n') }
 
         sb.append("\n-- run log --\n")
-        val reportLog = if (log.isBlank()) readRunLog(context) else log
+        // The persisted log is timestamped and survives Activity/process recreation.
+        // Prefer it whenever present; the in-memory UI copy is only a fallback.
+        val persistedLog = readRunLog(context)
+        val reportLog = persistedLog.ifBlank { log }
         sb.append(if (reportLog.isBlank()) "(empty)\n" else reportLog)
 
         val crash = crashFile(context)
