@@ -46,6 +46,19 @@ class BugReportMemoryTest {
         assertEquals(false, saved.contains("old frame"))
     }
 
+    @Test fun reportPrefersTimestampedPersistedLogOverInMemoryUiLog() {
+        val context = RuntimeEnvironment.getApplication()
+        BugReport.beginRun(context, "same-process operation")
+        BugReport.appendRunLog(context, "timestamped native stage completed")
+
+        val report = BugReport.compose(
+            context, "stale in-memory UI log", "not measured", emptyList(), "Done"
+        )
+        assertTrue(report.contains("same-process operation"))
+        assertTrue(report.contains("timestamped native stage completed"))
+        assertEquals(false, report.contains("stale in-memory UI log"))
+    }
+
     @Test fun persistedRunLogRemainsBoundedAndKeepsRecentEntries() {
         val context = RuntimeEnvironment.getApplication()
         BugReport.beginRun(context, "bounded log")
