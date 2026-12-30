@@ -1067,12 +1067,7 @@ class MainActivity : ComponentActivity() {
             sourceRevision = sourceListRevision,
         )
         if (saved == null) {
-            val missing = (0 until swapPersonThumbs.size)
-                .filterNot { it in swapPersonAssignments }
-            status = if (missing.isNotEmpty())
-                "Assign every detected person before saving (missing: " +
-                    missing.joinToString { (it + 1).toString() } + ")"
-            else "One or more assignments refer to a source that is no longer available"
+            status = "One or more face assignments refer to a source that is no longer available"
             return
         }
         swapAssignmentSession = FaceAssignmentSessionPolicy.save(
@@ -1081,7 +1076,8 @@ class MainActivity : ComponentActivity() {
             status = "Could not lock the current face assignments; review them and try again."
             return
         }
-        status = "Face assignments saved and locked. Press Swap Now when ready."
+        val skipped = (0 until swapPersonThumbs.size).count { it !in saved.assignments }
+        status = "Saved ${saved.assignments.size} face assignment(s); ${skipped} untagged face(s) will be left unchanged. Press Swap Now when ready."
         persistBatchJob()
     }
 
