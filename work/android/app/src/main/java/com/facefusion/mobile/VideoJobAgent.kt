@@ -14,6 +14,36 @@ import kotlinx.coroutines.withContext
  */
 internal object VideoJobAgent {
 
+    /** Persist the queued job and hand it to the foreground worker. This is the
+     *  workflow's creation boundary; every subsequent transition is owned by [run]. */
+    fun enqueue(context: Context, record: VideoJobRecord): VideoJobRecord {
+        val queued = record.copy(
+            state = VideoJobState.QUEUED,
+            outputUri = null,
+            lastError = null,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        val store = VideoJobStore.forJob(context, queued.id)
+        store.save(queued)
+        BugReport.appendRunLog(
+            context,
+            "video job agent: job=${queued.id}; stage=QUEUED; input=${queued.inputName}",
+        )
+        try {
+            VideoJobService.start(context, queued.id)
+        } catch (failure: Throwable) {
+            val failed = queued.copy(
+                state = VideoJobState.FAILED,
+                lastError = "Could not start video job service: " +
+                    (failure.message ?: failure.javaClass.simpleName),
+                updatedAtMs = System.currentTimeMillis(),
+            )
+            store.save(failed)
+            throw failure
+        }
+        return queued
+    }
+
     suspend fun run(
         context: Context,
         initial: VideoJobRecord,
