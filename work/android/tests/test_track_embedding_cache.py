@@ -84,6 +84,17 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
         self.assertIn("std::memcpy(f.embedding, emb[0].data(), sizeof(f.embedding))", analysis)
 
 
+    def test_swap_assignment_skips_untagged_faces_but_live_keeps_legacy_default(self):
+        start = self.source.index("int Pipeline::Impl::sourceForFace")
+        end = self.source.index("Apply a brush to the SELECTED live person", start)
+        resolve = self.source[start:end]
+        self.assertIn("assignUnassignedSkip ? kNoSource : assignDefaultSource", resolve)
+        toggle = self.source[self.source.index("void Pipeline::setFaceAssignEnabled"):
+                             self.source.index("bool Pipeline::selectedFaceBox")]
+        self.assertIn("assignUnassignedSkip = false", toggle)
+        self.assertIn("void Pipeline::setFaceAssignUnassignedSkip(bool skip)", self.source)
+        self.assertIn("assignUnassignedSkip = skip && p_->assignEnabled", self.source)
+
     def test_single_face_tracker_cannot_hide_faces_in_multi_face_modes(self):
         start = self.source.index("const bool needsFreshDetection =")
         end = self.source.index("if (useTrack)", start)
