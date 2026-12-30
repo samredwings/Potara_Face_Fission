@@ -45,8 +45,9 @@
     <string name="common_collapse">Свернуть</string>
     <string name="live_detected_faces">Обнаруженные лица</string>
     <string name="bfs_online_action">BFS онлайн (необязательно)</string>
+    <string name="bfs_hosted_complete_warning">BFS завершён · seed %1$d. Это генеративный результат: перед сохранением проверьте размер головы, пропорции тела и фон. Если важно сохранить исходную сцену, используйте локальную Hyperswap.</string>
     <string name="bfs_online_title">Запустить BFS на Hugging Face?</string>
-    <string name="bfs_online_consent">Выбранные исходное лицо и целевая фотография будут загружены на сторонний Hugging Face Space hugging-apps-bfs-best-face-swap.hf.space для обработки. Демонстрация BFS использует базовую модель Qwen с некоммерческими условиями. Продолжайте только с изображениями, на использование которых у вас есть разрешение. Отмена запроса в приложении может не остановить размещённую GPU-задачу. Это отдельный сервис, не связанный с локальной моделью Hyperswap.</string>
+    <string name="bfs_online_consent">Выбранные исходное лицо и целевая фотография будут загружены на сторонний Hugging Face Space hugging-apps-bfs-best-face-swap.hf.space для обработки. Демонстрация BFS использует базовую модель Qwen с некоммерческими условиями. Это генеративное редактирование всего изображения: несмотря на инструкции о сохранении, модель всё равно может изменить пропорции тела, позу, одежду, мебель или фон. Перед сохранением проверьте результат. Для более точного сохранения исходной сцены используйте локальную Hyperswap. Продолжайте только с изображениями, на использование которых у вас есть разрешение. Отмена запроса в приложении может не остановить размещённую GPU-задачу. Это отдельный сервис, не связанный с локальной моделью Hyperswap.</string>
     <string name="bfs_online_continue">Загрузить и запустить</string>
     <string name="bfs_online_cancel">Отмена</string>
     <string name="bfs_download_local_models">Загрузить модели на устройство</string>
@@ -477,11 +478,12 @@
     <string name="live_assign_kept">Этот человек сохраняет своё лицо</string>
     <string name="swap_assign_on">Ничего не меняется, пока вы не коснётесь человека</string>
     <string name="swap_assign_off">Каждое лицо берёт выбранный источник</string>
-    <string name="swap_assign_hint">Выберите источник (или «Своё лицо»), затем коснитесь человека ниже. Те, кого вы не коснулись, возьмут источник, выбранный при включении режима.</string>
+        <string name="swap_assign_hint">Выберите человека, источник и нажмите «Назначить». Лица с отметкой «ПРОПУСК» останутся без изменений. Сохранить можно, не назначая источник каждому найденному лицу.</string>
     <string name="swap_assign_no_people">В показанном кадре лиц не найдено. Передвиньте ползунок обрезки к кадру с нужными людьми.</string>
     <string name="swap_assign_person">Человек %1$d</string>
     <string name="swap_assign_badge">И%1$d</string>
     <string name="swap_assign_badge_keep">СВОЁ</string>
+    <string name="swap_assign_badge_skip">ПРОПУСК</string>
     <string name="swap_assign_set">Человек %1$d берёт источник %2$d</string>
     <string name="swap_assign_kept">Человек %1$d сохраняет своё лицо</string>
     <string name="swap_assign_cleared">Назначения сброшены</string>

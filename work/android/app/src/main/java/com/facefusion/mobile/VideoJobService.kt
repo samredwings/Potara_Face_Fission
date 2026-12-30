@@ -144,6 +144,14 @@ class VideoJobService : Service() {
             }
         }
 
+        if (intent?.action == ACTION_RETRY_DELIVERY) {
+            if (worker?.isActive != true) startWorker(id, retryDeliveryOnly = true)
+            ticker?.cancel()
+            ticker = scope.launch {
+                while (worker?.isActive == true) { delay(750); notifyProgress() }
+            }
+            return START_REDELIVER_INTENT
+        }
         if (worker?.isActive != true) startWorker(id)
         ticker?.cancel()
         ticker = scope.launch {
@@ -155,34 +163,45 @@ class VideoJobService : Service() {
         return START_REDELIVER_INTENT
     }
 
-    private fun startWorker(id: String) {
+    private fun startWorker(id: String, retryDeliveryOnly: Boolean = false) {
         if (worker?.isActive == true) return
         VideoJobControl.reset(id)
         val store = VideoJobStore.forJob(this, id)
         worker = scope.launch {
             try {
                 val initial = store.load() ?: error("Video Swap job manifest is missing")
-                val preparing = initial.copy(
+                val deliveryOnly = retryDeliveryOnly || (
+                    initial.state in setOf(VideoJobState.DELIVERING, VideoJobState.DELIVERY_FAILED) &&
+                    File(initial.outputPath).isFile && File(initial.outputPath).length() > 0L
+                )
+                val preparing = if (deliveryOnly) initial else initial.copy(
                     state = VideoJobState.PREPARING,
                     lastError = null,
                     updatedAtMs = System.currentTimeMillis(),
                 )
                 store.save(preparing)
                 VideoJobRuntime.publish(preparing)
-                val finished = VideoJobRunner.run(
-                    context = applicationContext,
-                    initial = preparing,
-                    onRecord = { record ->
-                        store.save(record)
-                        VideoJobRuntime.publish(record)
-                        notifyProgress()
-                    },
-                    onPreview = VideoJobRuntime::publishPreview,
-                )
+                val saveRecord: (VideoJobRecord) -> Unit = { record ->
+                    store.save(record)
+                    VideoJobRuntime.publish(record)
+                    notifyProgress()
+                }
+                val finished = if (retryDeliveryOnly) {
+                    VideoJobAgent.retryDelivery(applicationContext, preparing, saveRecord)
+                } else {
+                    VideoJobAgent.run(
+                        context = applicationContext,
+                        initial = preparing,
+                        onRecord = saveRecord,
+                        onPreview = VideoJobRuntime::publishPreview,
+                    )
+                }
                 store.save(finished)
                 VideoJobRuntime.publish(finished)
                 when (finished.state) {
-                    VideoJobState.COMPLETED -> terminal(true, "Video conversion completed")
+                    VideoJobState.COMPLETED -> terminal(true, "Video saved to Movies/Potara Face Fission")
+                    VideoJobState.DELIVERY_FAILED -> terminal(
+                        false, "Video is rendered; gallery delivery failed. Use Retry Save in Library > Jobs.")
                     VideoJobState.CANCELLED -> terminal(false, "Video conversion cancelled")
                     VideoJobState.PAUSED -> publishPaused(id)
                     VideoJobState.RECOVERABLE -> terminal(
@@ -320,6 +339,8 @@ class VideoJobService : Service() {
         val paused = record?.state == VideoJobState.PAUSED ||
             record?.state == VideoJobState.RECOVERABLE
         val title = when (record?.state) {
+            VideoJobState.DELIVERING -> "Saving finished video to Gallery"
+            VideoJobState.DELIVERY_FAILED -> "Video ready — gallery save needs retry"
             VideoJobState.PAUSE_REQUESTED -> "Finishing segment before pause"
             VideoJobState.CANCEL_REQUESTED -> "Stopping after the current frame"
             VideoJobState.PAUSED, VideoJobState.RECOVERABLE -> "Video conversion paused"
@@ -347,16 +368,20 @@ class VideoJobService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setProgress(total, done, total <= 0)
-            .addAction(
-                0,
-                if (paused) "Resume" else "Pause",
-                actionIntent(
-                    if (paused) ACTION_RESUME else ACTION_PAUSE,
-                    200 + id.hashCode(),
-                    id,
-                ),
-            )
-            .addAction(0, "Cancel", actionIntent(ACTION_CANCEL, 300 + id.hashCode(), id))
+            .apply {
+                if (record?.state != VideoJobState.DELIVERING) {
+                    addAction(
+                        0,
+                        if (paused) "Resume" else "Pause",
+                        actionIntent(
+                            if (paused) ACTION_RESUME else ACTION_PAUSE,
+                            200 + id.hashCode(),
+                            id,
+                        ),
+                    )
+                    addAction(0, "Cancel", actionIntent(ACTION_CANCEL, 300 + id.hashCode(), id))
+                }
+            }
             .build()
     }
 
@@ -431,6 +456,7 @@ class VideoJobService : Service() {
         private const val ACTION_PAUSE = "com.facefusion.mobile.videojob.PAUSE"
         private const val ACTION_RESUME = "com.facefusion.mobile.videojob.RESUME"
         private const val ACTION_CANCEL = "com.facefusion.mobile.videojob.CANCEL"
+        private const val ACTION_RETRY_DELIVERY = "com.facefusion.mobile.videojob.RETRY_DELIVERY"
         @Volatile private var isActive = false
 
         fun start(context: Context, id: String) {
@@ -444,6 +470,7 @@ class VideoJobService : Service() {
         fun pause(context: Context, id: String) = dispatch(context, id, ACTION_PAUSE)
         fun resume(context: Context, id: String) = dispatch(context, id, ACTION_RESUME)
         fun cancel(context: Context, id: String) = dispatch(context, id, ACTION_CANCEL)
+        fun retryDelivery(context: Context, id: String) = dispatch(context, id, ACTION_RETRY_DELIVERY)
 
         private fun dispatch(context: Context, id: String, action: String) {
             val intent = Intent(context, VideoJobService::class.java)
@@ -465,6 +492,11 @@ class VideoJobService : Service() {
                 isActive -> current
                 current.state == VideoJobState.CANCEL_REQUESTED -> current.copy(
                     state = VideoJobState.CANCELLED,
+                    updatedAtMs = System.currentTimeMillis(),
+                )
+                current.state == VideoJobState.DELIVERING -> current.copy(
+                    state = VideoJobState.DELIVERY_FAILED,
+                    lastError = "Gallery delivery was interrupted. Use Retry Save in Library > Jobs.",
                     updatedAtMs = System.currentTimeMillis(),
                 )
                 current.state in setOf(

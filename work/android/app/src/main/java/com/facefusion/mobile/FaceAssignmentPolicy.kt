@@ -23,7 +23,9 @@ internal object FaceAssignmentPolicy {
         sourceRevision: Int,
     ): SavedFaceAssignments? {
         if (personCount <= 0 || sourceCount <= 0) return null
-        if (assignments.keys != (0 until personCount).toSet()) return null
+        // A detected target may be intentionally left untouched. Missing keys are
+        // explicit "skip this person" decisions, never a default-source assignment.
+        if (assignments.keys.any { it !in 0 until personCount }) return null
         if (assignments.values.any { it != KEEP_ORIGINAL && it !in 0 until sourceCount }) {
             return null
         }
@@ -236,7 +238,7 @@ internal object FaceAssignmentSessionPolicy {
         saved: SavedFaceAssignments,
     ): FaceAssignmentSession? {
         if (session.phase != FaceAssignmentSessionPhase.EDITING || session.saved != null ||
-            saved.assignments != session.draft.assignments || saved.assignments.isEmpty() ||
+            saved.assignments != session.draft.assignments ||
             session.identities.keys != saved.assignments.keys ||
             session.identities.values.any { it.size != 512 || it.any { value -> !value.isFinite() } }) {
             return null

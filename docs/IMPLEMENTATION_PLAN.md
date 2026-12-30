@@ -230,3 +230,33 @@ Before every implementation commit:
 - [ ] Update this plan and `docs/CHANGELOG.md` with evidence and remaining gaps.
 - [ ] Commit directly to `main`; never create a branch or force-push.
 - [ ] Verify remote commit and CI conclusions before reporting success.
+
+
+---
+
+## 2026-12-31 implementation update — PR #2 (CI/device acceptance pending)
+
+### Multi-face assignment correction
+
+- The revision-bound assignment map now accepts a subset of detected person indices. A missing person key means the target face is intentionally skipped; invalid person/source indices still fail.
+- The UI labels unmapped detected faces as **SKIP**. Explicit Keep Original remains a separate saved assignment.
+- Swap's native source resolution uses a Swap-only unassigned-skip flag for still-image preview and durable video jobs. Mode changes reset that flag; Live retains its existing frozen-default-source behavior.
+- Regression coverage includes partial assignment, all faces skipped, out-of-range indices, session lock behavior, native no-swap fallback and video assignment restore.
+
+### Video job delivery correction
+
+- Added VideoJobAgent to own QUEUED → render/segment validation → DELIVERING → MediaStore publish → COMPLETED.
+- Gallery publication is verified by byte count and final MP4 inspection. A stable job-ID display name makes retries idempotent; interrupted pending MediaStore rows are completed on retry.
+- The job manifest persists the published MediaStore URI. Library > Jobs can open the published item or retry a delivery failure without re-rendering. The private MP4 remains available if publishing fails.
+- CI must still validate this new service/state/API surface. Target-device gallery visibility and interrupted delivery recovery remain open.
+
+### Image quality
+
+- Added docs/IMAGE_QUALITY_ACCEPTANCE.md with a locked fixture strategy and measurements for identity, background preservation, geometry, mask edges, skipped-face invariance and final file integrity.
+- Do not claim near-perfect output or change model/weight/mask defaults from the single historical emulator identity metric. Physical RMX5303 tests and representative consented before/source/after fixtures are still required.
+
+### Build and verification state
+
+- Candidate install-test identity: 0.9.59-dev / versionCode 137.
+- This work is on PR #2 and has not been merged. GitHub Actions CPU/JVM checks are queued for the current head; no passing result or new APK is claimed.
+- The earlier PR #1 CPU/JVM and CPU/Vulkan APK builds are not validation of these new changes.

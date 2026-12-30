@@ -165,6 +165,20 @@ class FaceAssignmentSessionPolicyTest {
         assertNull(FaceAssignmentSessionPolicy.save(malformedIdentity, saved))
     }
 
+    @Test fun savingCanCompleteWhenEveryDetectedPersonIsIntentionallySkipped() {
+        val session = enabledSession()
+        val saved = FaceAssignmentPolicy.save(
+            personCount = 3, assignments = emptyMap(), sourceCount = 1,
+            targetRevision = 4, sourceRevision = 9,
+        )
+        assertNotNull(saved)
+        val locked = FaceAssignmentSessionPolicy.save(session, saved!!)
+        assertNotNull(locked)
+        assertTrue(locked!!.draft.assignments.isEmpty())
+        assertTrue(locked.identities.isEmpty())
+        assertNotNull(locked.saved)
+    }
+
     @Test fun aSecondAssignmentOrClearCannotMutateAnActiveNativeAssignment() {
         val assigning = FaceAssignmentSessionPolicy.beginAssignment(
             FaceAssignmentSessionPolicy.selectPerson(enabledSession(), 0, 1)!!,

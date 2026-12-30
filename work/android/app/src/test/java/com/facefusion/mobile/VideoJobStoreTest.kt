@@ -93,6 +93,25 @@ class VideoJobStoreTest {
         assertEquals(1f / 3f, store.load()?.progress ?: 0f, 0.001f)
     }
 
+    @Test fun publishedGalleryUriSurvivesJobManifestRoundTrip() {
+        val store = VideoJobStore(File(folder.root, "job.json"))
+        val delivered = sample().copy(
+            state = VideoJobState.COMPLETED,
+            outputUri = "content://media/external/video/media/42",
+        )
+        store.save(delivered)
+        assertEquals(delivered, store.load())
+    }
+
+    @Test fun oldJobManifestWithoutOutputUriRemainsReadable() {
+        val store = VideoJobStore(File(folder.root, "job.json"))
+        store.save(sample())
+        val manifest = File(folder.root, "job.json")
+        val json = org.json.JSONObject(manifest.readText()).remove("outputUri")
+        manifest.writeText(json.toString())
+        assertNull(store.load()?.outputUri)
+    }
+
     @Test fun unknownNewerStateFallsBackToRecoverable() {
         val store = VideoJobStore(File(folder.root, "job.json"))
         store.save(sample())
@@ -115,7 +134,8 @@ class VideoJobStoreTest {
 
     @Test fun onlyCompletedFailedAndCancelledAreTerminal() {
         assertEquals(
-            setOf(VideoJobState.COMPLETED, VideoJobState.FAILED, VideoJobState.CANCELLED),
+            setOf(VideoJobState.COMPLETED, VideoJobState.DELIVERY_FAILED,
+                VideoJobState.FAILED, VideoJobState.CANCELLED),
             VideoJobState.values().filter { it.isTerminal }.toSet(),
         )
         assertEquals(false, VideoJobState.RECOVERABLE.isTerminal)

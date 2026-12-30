@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.59 (versionCode 137) — 2026-12-31
+
+- Bug reports now prefer the durable timestamped run log even while the Activity still has an in-memory log; added regression coverage for same-process report composition.
+- Multi-face assignments may be saved with any subset of faces tagged; unassigned faces are explicitly marked SKIP and remain unchanged in still and video Swap modes. Live retains its legacy default-source behavior.
+- Added the deterministic VideoJobAgent lifecycle: QUEUED → render/segment verify → DELIVERING → MediaStore verification → COMPLETED with a persisted gallery URI. Delivery failures preserve the private MP4 and expose Retry Save in Library > Jobs.
+- Added a quality-acceptance protocol for identity consistency, background preservation, mask-edge quality and multi-face skip correctness. Model/weight defaults are not changed without representative before/source/after fixtures.
+- Improved hosted BFS and local still-image swap diagnostics, including backend settings, face count, inference duration, errors and output dimensions.
+- Strengthened the hosted BFS default prompt to preserve head scale, body proportions and scene objects, and added consent/result warnings that hosted BFS is generative full-image editing and may still change the scene.
+
+
 ## 0.9.58 (versionCode 136) — 2026-12-28
 
 - Bumped the install-test identity from 0.9.57 / 135 to 0.9.58 / 136 for the encoder Image-lifecycle fix test APK.

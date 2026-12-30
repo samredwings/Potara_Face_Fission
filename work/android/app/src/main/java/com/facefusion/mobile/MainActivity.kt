@@ -1067,12 +1067,7 @@ class MainActivity : ComponentActivity() {
             sourceRevision = sourceListRevision,
         )
         if (saved == null) {
-            val missing = (0 until swapPersonThumbs.size)
-                .filterNot { it in swapPersonAssignments }
-            status = if (missing.isNotEmpty())
-                "Assign every detected person before saving (missing: " +
-                    missing.joinToString { (it + 1).toString() } + ")"
-            else "One or more assignments refer to a source that is no longer available"
+            status = "One or more face assignments refer to a source that is no longer available"
             return
         }
         swapAssignmentSession = FaceAssignmentSessionPolicy.save(
@@ -1081,7 +1076,8 @@ class MainActivity : ComponentActivity() {
             status = "Could not lock the current face assignments; review them and try again."
             return
         }
-        status = "Face assignments saved and locked. Press Swap Now when ready."
+        val skipped = (0 until swapPersonThumbs.size).count { it !in saved.assignments }
+        status = "Saved ${saved.assignments.size} face assignment(s); ${skipped} untagged face(s) will be left unchanged. Press Swap Now when ready."
         persistBatchJob()
     }
 
@@ -2584,6 +2580,7 @@ class MainActivity : ComponentActivity() {
                                 onPauseJob = { id -> VideoJobService.pause(this@MainActivity, id) },
                                 onResumeJob = { id -> VideoJobService.resume(this@MainActivity, id) },
                                 onCancelJob = { id -> VideoJobService.cancel(this@MainActivity, id) },
+                                onRetryDelivery = { id -> VideoJobService.retryDelivery(this@MainActivity, id) },
                                 onOpenJob = { record ->
                                     screen = Screen.Swap
                                     lifecycleScope.launch { restoreVideoJobUi(record) }
@@ -5372,7 +5369,7 @@ class MainActivity : ComponentActivity() {
                 previewWarm = false
                 bfsResultReady = true
                 progress = 1f
-                status = "BFS complete. Seed ${hosted.seedUsed}. Review the result, then Save."
+                status = getString(R.string.bfs_hosted_complete_warning, hosted.seedUsed)
                 appendLog("BFS hosted inference completed (${image.width}x${image.height}); " +
                           "seed=${hosted.seedUsed}")
             }.onFailure { error ->
@@ -5645,12 +5642,19 @@ class MainActivity : ComponentActivity() {
                         state = VideoJobState.QUEUED,
                         createdAtMs = now,
                         updatedAtMs = now,
-                    ).also { VideoJobStore.forJob(applicationContext, id).save(it) }
+                    )
                 }
             }
             created.onSuccess { record ->
-                restoreVideoJobUi(record)
-                VideoJobService.start(this@MainActivity, record.id)
+                runCatching { VideoJobAgent.enqueue(this@MainActivity, record) }
+                    .onSuccess { queued -> restoreVideoJobUi(queued) }
+                    .onFailure { failure ->
+                        busy = false
+                        preparing = false
+                        failStatus("Could not start video job: " +
+                            (failure.message ?: failure.javaClass.simpleName))
+                        appendLog(failure.stackTraceToString().take(1200))
+                    }
             }.onFailure { failure ->
                 busy = false
                 preparing = false

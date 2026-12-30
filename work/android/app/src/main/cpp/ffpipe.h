@@ -274,6 +274,10 @@ class Pipeline {
    */
   void setFaceAssignEnabled(bool enabled);
 
+  /** Swap-only: leave faces without an explicit person assignment unchanged. Live keeps
+   *  its historical default-source brush and never enables this flag. */
+  void setFaceAssignUnassignedSkip(bool skip);
+
   /**
    * Re-apply a brush to the person currently SELECTED in Live, if there is one.
    *

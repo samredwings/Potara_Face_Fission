@@ -411,6 +411,7 @@ internal object VideoJobRunner {
     private fun restoreAssignments(job: VideoJobRecord) {
         if (job.faceAssignMode) NativePipe.clearReferenceFace()
         NativePipe.setFaceAssignEnabled(job.faceAssignMode)
+        NativePipe.setFaceAssignUnassignedSkip(job.faceAssignMode)
         job.assignments.forEach { assignment ->
             require(assignment.personIndex >= 0 && assignment.identity.size == 512 &&
                 assignment.identity.all { it.isFinite() }) {

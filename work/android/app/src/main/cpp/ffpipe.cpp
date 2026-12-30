@@ -263,6 +263,9 @@ struct Pipeline::Impl {
   // every face); ON lets a pinned face keep its own source, and untapped faces keep
   // [assignDefaultSource] until a tap pins them.
   bool assignEnabled = false;
+  // Swap's assignment flow sets this true: faces with no explicit person mapping are
+  // deliberately preserved. Live leaves it false and retains its legacy default brush.
+  bool assignUnassignedSkip = false;
   // The TARGET face to swap, when the user has pointed at one. Normalised, because that is
   // what upstream's distance is defined over. Not in Config -- see setReferenceFaceAt.
   float refEmbeddingNorm[512]{};
@@ -1193,8 +1196,9 @@ void Pipeline::Impl::rememberAssignment(const float* embeddingNorm, int sourceIn
  *         sequence. The decision is by IDENTITY -- the nearest remembered person, within
  *         the same distance the reference selector already uses for "is this them".
  *
- * Unassigned faces take the FROZEN default slot in both, so the source row behaves as a
- * brush on both screens: changing it changes nothing until a person is tapped.
+ * Live keeps unassigned faces on the FROZEN default source, preserving its brush behavior.
+ * Swap opts into assignUnassignedSkip, so every detected face without an explicit saved
+ * identity/source mapping returns kNoSource and remains byte-identical to the target.
  */
 int Pipeline::Impl::sourceForFace(const Face& f, size_t fi, size_t faceCount,
                                   float refDistance) const {
@@ -1210,7 +1214,7 @@ int Pipeline::Impl::sourceForFace(const Face& f, size_t fi, size_t faceCount,
     const float d = faceDistance(f.embeddingNorm, a.embedding.data());
     if (d < bestD) { bestD = d; best = &a; }
   }
-  if (!best) return assignDefaultSource;
+  if (!best) return assignUnassignedSkip ? kNoSource : assignDefaultSource;
   return best->keepOriginal ? kNoSource : best->source;
 }
 
@@ -1299,6 +1303,9 @@ void Pipeline::clearFaceSourceAssignments() {
 
 void Pipeline::setFaceAssignEnabled(bool enabled) {
   p_->assignEnabled = enabled;
+  // Reset Swap-only semantics whenever the shared assignment mode is switched.
+  // Live deliberately keeps the historical default-source behaviour.
+  p_->assignUnassignedSkip = false;
   // ⚠ The per-frame table belongs to the mode that built it. Leaving it standing across a
   // toggle would let a Swap run inherit a table the Live pump filled -- the same-length
   // coincidence that made the length test an unreliable way to tell the two modes apart.
@@ -1316,6 +1323,10 @@ void Pipeline::setFaceAssignEnabled(bool enabled) {
   } else {
     p_->selectedId = -1;   // selection is an assign-mode concept
   }
+}
+
+void Pipeline::setFaceAssignUnassignedSkip(bool skip) {
+  p_->assignUnassignedSkip = skip && p_->assignEnabled;
 }
 
 bool Pipeline::selectedFaceBox(float* out, int* outSource) const {

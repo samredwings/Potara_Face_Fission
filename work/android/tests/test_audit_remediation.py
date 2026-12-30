@@ -219,6 +219,18 @@ class ProcessingConsentSourceTests(unittest.TestCase):
         self.assertIn('setOf("/source", "/swap", "/swap_video")', policy)
         self.assertIn("!consentAccepted", policy)
 
+    def test_hosted_bfs_discloses_full_image_generation_and_scene_drift(self):
+        strings = read(ROOT / "app/src/main/res/values/strings.xml")
+        for phrase in ("generative full-image edit", "body proportions", "background",
+                       "on-device Hyperswap", "bfs_hosted_complete_warning"):
+            self.assertIn(phrase, strings)
+        source = read(ROOT / "app/src/main/java/com/facefusion/mobile/BfsHosted.kt")
+        for phrase in ("exact body proportions", "legs", "furniture", "background",
+                       "same position and scale"):
+            self.assertIn(phrase, source)
+        main = read(ROOT / "app/src/main/java/com/facefusion/mobile/MainActivity.kt")
+        self.assertIn("bfs_hosted_complete_warning", main)
+
     def test_hosted_upload_keeps_its_separate_consent_notice(self):
         strings = read(ROOT / "app/src/main/res/values/strings.xml")
         self.assertIn('name="bfs_online_consent"', strings)

@@ -9,10 +9,12 @@ import java.io.FileOutputStream
 
 internal enum class VideoJobState {
     QUEUED, PREPARING, RUNNING, PAUSE_REQUESTED, PAUSED, RESUMING,
-    FINALIZING, CANCEL_REQUESTED, COMPLETED, FAILED, CANCELLED, RECOVERABLE;
+    FINALIZING, DELIVERING, DELIVERY_FAILED, CANCEL_REQUESTED,
+    COMPLETED, FAILED, CANCELLED, RECOVERABLE;
 
     val isTerminal: Boolean
-        get() = this == COMPLETED || this == FAILED || this == CANCELLED
+        get() = this == COMPLETED || this == DELIVERY_FAILED ||
+            this == FAILED || this == CANCELLED
 
     val keepsRunControls: Boolean
         get() = this == QUEUED || this == PREPARING || this == RUNNING ||
@@ -64,6 +66,8 @@ internal data class VideoJobRecord(
     val lastError: String? = null,
     val createdAtMs: Long = System.currentTimeMillis(),
     val updatedAtMs: Long = System.currentTimeMillis(),
+    /** Published MediaStore URI; null while the MP4 is private or delivery is pending. */
+    val outputUri: String? = null,
 ) {
     val committedUntilUs: Long
         get() = segments.maxOfOrNull { it.inputEndUs } ?: trimStartUs
@@ -117,6 +121,7 @@ internal class VideoJobStore(private val manifest: File) {
         put("inputPath", r.inputPath)
         put("inputName", r.inputName)
         put("outputPath", r.outputPath)
+        put("outputUri", r.outputUri ?: JSONObject.NULL)
         put("trimStartUs", r.trimStartUs)
         put("trimEndUs", r.trimEndUs)
         put("segmentDurationUs", r.segmentDurationUs)
@@ -195,6 +200,7 @@ internal class VideoJobStore(private val manifest: File) {
             inputPath = o.getString("inputPath"),
             inputName = o.optString("inputName", "video"),
             outputPath = o.getString("outputPath"),
+            outputUri = o.optNullableString("outputUri"),
             trimStartUs = o.getLong("trimStartUs"),
             trimEndUs = o.getLong("trimEndUs"),
             segmentDurationUs = o.getLong("segmentDurationUs").coerceIn(MIN_SEGMENT_US, MAX_SEGMENT_US),

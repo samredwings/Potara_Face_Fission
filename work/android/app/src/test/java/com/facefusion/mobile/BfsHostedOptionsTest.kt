@@ -15,6 +15,19 @@ class BfsHostedOptionsTest {
         assertEquals(BfsHosted.DEFAULT_PROMPT, options.prompt)
     }
 
+    @Test fun defaultPromptLocksTargetBodyGeometryAndSceneAsExplicitlyAsPossible() {
+        val prompt = BfsHosted.DEFAULT_PROMPT.lowercase()
+        for (required in listOf(
+            "immutable target photograph", "identity reference", "head center",
+            "exact body proportions", "legs", "clothing", "furniture",
+            "background", "same position and scale", "original image width and height",
+            "do not add, remove or move",
+        )) {
+            org.junit.Assert.assertTrue("default prompt must include: $required",
+                prompt.contains(required))
+        }
+    }
+
     @Test fun baseModeSupportsQualityDefaultAndBothModesRespectTheirRanges() {
         assertEquals(30, BfsHosted.Options(baseModel = BfsHosted.BASE,
             steps = BfsHosted.DEFAULT_BASE_STEPS).validated().steps)

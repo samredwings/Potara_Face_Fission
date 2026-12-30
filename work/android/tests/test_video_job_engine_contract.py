@@ -13,6 +13,8 @@ class VideoJobEngineContractTests(unittest.TestCase):
     def setUp(self):
         self.store = (JAVA / "VideoJobStore.kt").read_text()
         self.service = (JAVA / "VideoJobService.kt").read_text()
+        self.agent = (JAVA / "VideoJobAgent.kt").read_text()
+        self.gallery = (JAVA / "GallerySaver.kt").read_text()
         self.runner = (JAVA / "VideoJobRunner.kt").read_text()
         self.assembler = (JAVA / "VideoSegmentAssembler.kt").read_text()
         self.swapper = (JAVA / "VideoSwapper.kt").read_text()
@@ -50,7 +52,10 @@ class VideoJobEngineContractTests(unittest.TestCase):
 
     def test_service_is_job_id_driven_and_has_no_activity_capturing_closure(self):
         self.assertIn("getStringExtra(EXTRA_JOB_ID)", self.service)
-        self.assertIn("VideoJobRunner.run(", self.service)
+        self.assertIn("VideoJobAgent.run(", self.service)
+        self.assertIn("VideoJobRunner.run(", self.agent)
+        self.assertIn("GallerySaver.saveJobOutput(", self.agent)
+        self.assertIn("VideoJobService.retryDelivery", self.service)
         self.assertIn("applicationContext", self.service)
         self.assertIn("CoroutineScope(SupervisorJob() + Dispatchers.IO)", self.service)
         self.assertNotIn("MainActivity.", self.service)
@@ -76,7 +81,7 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertIn("terminal(false", self.service)
         self.assertIn("CancellationException", self.service)
         for state in ("PAUSE_REQUESTED", "PAUSED", "CANCEL_REQUESTED", "CANCELLED",
-                      "RECOVERABLE", "COMPLETED", "FAILED"):
+                      "RECOVERABLE", "DELIVERING", "DELIVERY_FAILED", "COMPLETED", "FAILED"):
             self.assertIn("VideoJobState." + state, self.service)
 
     def test_native_pipeline_ownership_is_released_by_runner_finally(self):
@@ -158,6 +163,29 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertIn("VideoJobService.pause(this, id)", self.activity)
         self.assertIn("VideoJobService.resume(this, id)", self.activity)
         self.assertIn("VideoJobService.cancel(this, id)", self.activity)
+
+    def test_workflow_agent_owns_job_creation_render_validation_delivery_and_retry(self):
+        self.assertIn("VideoJobAgent.enqueue(this@MainActivity, record)", self.activity)
+        self.assertIn("fun enqueue(context: Context, record: VideoJobRecord)", self.agent)
+        self.assertIn("state = VideoJobState.QUEUED", self.agent)
+        self.assertIn("VideoJobRunner.run(", self.agent)
+        self.assertIn("VideoSegmentAssembler.inspect(output)", self.agent)
+        self.assertIn("GallerySaver.saveJobOutput(", self.agent)
+        self.assertIn("outputUri = uri.toString()", self.agent)
+        self.assertIn("VideoJobAgent.retryDelivery(", self.service)
+        self.assertIn("fun saveJobOutput(", self.gallery)
+        self.assertIn('jobId.matches(Regex("[0-9a-f]{8}-', self.gallery)
+        self.assertIn("val name = \"$base-potara-$jobId.mp4\"", self.gallery)
+        self.assertIn("copied == file.length()", self.gallery)
+        self.assertIn("MediaStore could not publish the completed video", self.gallery)
+        self.assertIn("VideoJobState.DELIVERY_FAILED", self.agent)
+        self.assertIn("VideoJobService.retryDelivery", self.activity)
+
+    def test_video_job_manifest_persists_the_published_media_uri(self):
+        self.assertIn('put("outputUri", r.outputUri ?: JSONObject.NULL)', self.store)
+        self.assertIn('outputUri = o.optNullableString("outputUri")', self.store)
+        self.assertIn("VideoJobState.DELIVERING", self.store)
+        self.assertIn("VideoJobState.DELIVERY_FAILED", self.store)
 
     def test_swap_screen_exposes_durable_pause_resume_and_recovery_actions(self):
         self.assertIn("videoJobActive: Boolean", self.screen)

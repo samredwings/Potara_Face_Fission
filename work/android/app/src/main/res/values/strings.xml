@@ -589,7 +589,7 @@ Turning it off runs your own Swap settings instead. This is experimental: the en
     <string name="live_assign_kept">This person keeps their own face</string>
     <string name="swap_assign_on">Select a person, choose a source, then assign and save. Nothing swaps until Swap Now.</string>
     <string name="swap_assign_off">Every detected face uses the selected source unless you enable per-person assignments.</string>
-    <string name="swap_assign_hint">Tap a person to select them. Choose a source, then tap Assign. Use Keep Original for people who should not be swapped. Save locks the assignments.</string>
+        <string name="swap_assign_hint">Select a person, choose a source, then tap Assign. Faces marked SKIP remain unchanged. You can save without assigning every detected face.</string>
     <string name="swap_assign_apply">Assign selected</string>
     <string name="swap_assign_save">Save assignments</string>
     <string name="swap_assign_edit">Edit assignments</string>
@@ -599,6 +599,7 @@ Turning it off runs your own Swap settings instead. This is experimental: the en
     <string name="swap_assign_person">Person %1$d</string>
     <string name="swap_assign_badge">S%1$d</string>
     <string name="swap_assign_badge_keep">KEEP</string>
+    <string name="swap_assign_badge_skip">SKIP</string>
     <string name="swap_assign_set">Person %1$d takes source %2$d</string>
     <string name="swap_assign_kept">Person %1$d keeps their own face</string>
     <string name="swap_assign_cleared">Assignments cleared</string>
@@ -664,8 +665,9 @@ Turning it off runs your own Swap settings instead. This is experimental: the en
     <string name="processing_consent_cancel">Not now</string>
     <string name="processing_consent_save_failed">Could not save the permission acknowledgement. No processing was started; please try again.</string>
     <string name="bfs_online_action">BFS online (optional)</string>
+    <string name="bfs_hosted_complete_warning">BFS complete · seed %1$d. This is a generative result: check head size, body proportions and background before saving. Use on-device Hyperswap when preserving the original scene is critical.</string>
     <string name="bfs_online_title">Run BFS on Hugging Face?</string>
-    <string name="bfs_online_consent">Your selected source-face photo and target photo will be uploaded to the third-party Hugging Face Space at hugging-apps-bfs-best-face-swap.hf.space for processing. Its hosted BFS demo uses a Qwen base model with non-commercial terms. Only continue with images you have permission to use. Cancelling the app request may not stop the hosted GPU job. This is separate from the on-device Hyperswap model.</string>
+    <string name="bfs_online_consent">Your selected source-face photo and target photo will be uploaded to the third-party Hugging Face Space at hugging-apps-bfs-best-face-swap.hf.space for processing. Its hosted BFS demo uses a Qwen base model with non-commercial terms. This is a generative full-image edit and can still change body proportions, pose, clothing, furniture or background despite preservation instructions. Review the result before saving. For stronger preservation of the original scene, use on-device Hyperswap. Only continue with images you have permission to use. Cancelling the app request may not stop the hosted GPU job. This is separate from the on-device Hyperswap model.</string>
     <string name="bfs_online_continue">Upload and run</string>
     <string name="bfs_online_cancel">Cancel</string>
     <string name="bfs_download_local_models">Download on-device models</string>

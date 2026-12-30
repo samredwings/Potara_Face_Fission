@@ -913,20 +913,20 @@ fun SwapScreen(
                                 // ROUND faces, SQUARE sources, and a badge saying which
                                 // source each face got -- so the whole mapping is legible
                                 // without tapping anything to find out.
-                                personAssignments[index]?.let { slot ->
-                                    Text(
-                                        if (slot < 0)
-                                            stringResource(R.string.swap_assign_badge_keep)
-                                        else stringResource(
-                                            R.string.swap_assign_badge, slot + 1),
-                                        color = Color.White,
-                                        fontSize = 9.sp,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .background(FfRed, CircleShape)
-                                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                                    )
-                                }
+                                val assignedSlot = personAssignments[index]
+                                Text(
+                                    when {
+                                        assignedSlot == null -> stringResource(R.string.swap_assign_badge_skip)
+                                        assignedSlot < 0 -> stringResource(R.string.swap_assign_badge_keep)
+                                        else -> stringResource(R.string.swap_assign_badge, assignedSlot + 1)
+                                    },
+                                    color = Color.White,
+                                    fontSize = 9.sp,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .background(FfRed, CircleShape)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
                             }
                             Text(label, fontSize = 10.sp, maxLines = 1,
                                  overflow = TextOverflow.Ellipsis,

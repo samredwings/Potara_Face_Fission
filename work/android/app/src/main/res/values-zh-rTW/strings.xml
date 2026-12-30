@@ -49,8 +49,9 @@
     <string name="common_collapse">收合</string>
     <string name="live_detected_faces">偵測到的人臉</string>
     <string name="bfs_online_action">線上 BFS（選用）</string>
+    <string name="bfs_hosted_complete_warning">BFS 已完成 · seed %1$d。這是生成式結果：儲存前請檢查頭部大小、身體比例和背景。若必須保留原始場景，請使用裝置端 Hyperswap。</string>
     <string name="bfs_online_title">要在 Hugging Face 上執行 BFS 嗎？</string>
-    <string name="bfs_online_consent">您選擇的來源人臉照片和目標照片將上傳至第三方 Hugging Face Space（hugging-apps-bfs-best-face-swap.hf.space）進行處理。該 BFS 示範使用非商業授權的 Qwen 基礎模型。請僅使用您獲准處理的圖片。在應用程式中取消請求可能無法停止託管的 GPU 工作。此服務與裝置上的 Hyperswap 模型分開。</string>
+    <string name="bfs_online_consent">您選擇的來源人臉照片和目標照片將上傳至第三方 Hugging Face Space（hugging-apps-bfs-best-face-swap.hf.space）進行處理。該 BFS 示範使用非商業授權的 Qwen 基礎模型。這是生成式整張影像編輯；即使提示要求保留，模型仍可能改變身體比例、姿勢、衣物、家具或背景。儲存前請檢查結果。若要更好地保留原始場景，請使用裝置端 Hyperswap。請僅使用您獲准處理的圖片。在應用程式中取消請求可能無法停止託管的 GPU 工作。此服務與裝置上的 Hyperswap 模型分開。</string>
     <string name="bfs_online_continue">上傳並執行</string>
     <string name="bfs_online_cancel">取消</string>
     <string name="bfs_download_local_models">下載裝置端模型</string>
@@ -496,11 +497,12 @@
     <string name="live_assign_kept">此人保留本人面孔</string>
     <string name="swap_assign_on">點選某人之前不會有任何變化</string>
     <string name="swap_assign_off">每張臉都使用所選來源</string>
-    <string name="swap_assign_hint">先選一個來源（或「保留本人」），再點下方的某個人。未點選的人使用開啟此模式時所選的來源。</string>
+        <string name="swap_assign_hint">選擇人物與來源後點選「指派」。標記為「略過」的人臉會保持原樣。無須為每張偵測到的人臉指派來源即可儲存。</string>
     <string name="swap_assign_no_people">目前影格未偵測到人臉。請拖動裁剪滑桿到有目標人物的影格。</string>
     <string name="swap_assign_person">人物 %1$d</string>
     <string name="swap_assign_badge">源%1$d</string>
     <string name="swap_assign_badge_keep">保留</string>
+    <string name="swap_assign_badge_skip">略過</string>
     <string name="swap_assign_set">人物 %1$d 使用來源 %2$d</string>
     <string name="swap_assign_kept">人物 %1$d 保留本人面孔</string>
     <string name="swap_assign_cleared">已清除指派</string>

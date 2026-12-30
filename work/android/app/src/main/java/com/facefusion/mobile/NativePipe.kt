@@ -386,6 +386,9 @@ object NativePipe {
      */
     @JvmStatic external fun setFaceAssignEnabled(enabled: Boolean)
 
+    /** In Swap assignment mode, unassigned detected faces must not be replaced. */
+    @JvmStatic external fun setFaceAssignUnassignedSkip(skip: Boolean)
+
     /**
      * Re-brush the person currently SELECTED in Live, with no second tap.
      *

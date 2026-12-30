@@ -364,6 +364,7 @@ class PreviewEngine {
                 // tap away and neither needs a model touched.
                 NativePipe.setActiveSource(activeSource.coerceIn(0, slots.lastIndex))
                 NativePipe.setFaceAssignEnabled(assignEnabled)
+                NativePipe.setFaceAssignUnassignedSkip(assignEnabled)
                 return@withContext null
             }
         }
@@ -401,6 +402,7 @@ class PreviewEngine {
         appliedSlots = tags
         NativePipe.setActiveSource(activeSource.coerceIn(0, slots.lastIndex))
         NativePipe.setFaceAssignEnabled(assignEnabled)
+        NativePipe.setFaceAssignUnassignedSkip(assignEnabled)
         null
     }
 
