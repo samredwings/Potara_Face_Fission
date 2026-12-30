@@ -102,8 +102,8 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
     def test_optional_swap_assignments_are_skipped_in_preview_and_video(self):
         self.assertIn("assignments.keys.any { it !in 0 until personCount }",
                       self.assignment_policy)
-        self.assertIn("assignments.keys != (0 until personCount).toSet()",
-                      self.assignment_policy) is False
+        self.assertNotIn("assignments.keys != (0 until personCount).toSet()",
+                          self.assignment_policy)
         self.assertIn("NativePipe.setFaceAssignUnassignedSkip(assignEnabled)", self.preview)
         self.assertIn("NativePipe.setFaceAssignUnassignedSkip(job.faceAssignMode)", self.runner)
         resolver = self.source.split("int Pipeline::Impl::sourceForFace", 1)[1].split(
