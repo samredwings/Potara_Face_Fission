@@ -91,13 +91,20 @@ internal object VideoJobAgent {
             updatedAtMs = System.currentTimeMillis(),
         )
         onRecord(delivering)
+        BugReport.appendRunLog(context, "video job agent: job=${delivering.id}; stage=DELIVERING; bytes=" +
+            File(delivering.outputPath).length())
         val published = withContext(Dispatchers.IO) {
-            GallerySaver.saveJobOutput(
-                context = context,
-                file = File(delivering.outputPath),
-                jobId = delivering.id,
-                inputName = delivering.inputName,
-            )
+            runCatching {
+                val output = File(delivering.outputPath)
+                val inspection = VideoSegmentAssembler.inspect(output)
+                require(inspection.videoSamples > 0) { "final MP4 contains no video samples" }
+                GallerySaver.saveJobOutput(
+                    context = context,
+                    file = output,
+                    jobId = delivering.id,
+                    inputName = delivering.inputName,
+                ).getOrThrow()
+            }
         }
         val completed = published.fold(
             onSuccess = { uri ->
@@ -117,6 +124,11 @@ internal object VideoJobAgent {
                     updatedAtMs = System.currentTimeMillis(),
                 )
             },
+        )
+        BugReport.appendRunLog(
+            context,
+            "video job agent: job=${completed.id}; stage=${completed.state}; " +
+                (completed.outputUri?.let { "outputUri=$it" } ?: "error=${completed.lastError}"),
         )
         onRecord(completed)
         return completed
