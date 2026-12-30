@@ -236,7 +236,7 @@ internal object FaceAssignmentSessionPolicy {
         saved: SavedFaceAssignments,
     ): FaceAssignmentSession? {
         if (session.phase != FaceAssignmentSessionPhase.EDITING || session.saved != null ||
-            saved.assignments != session.draft.assignments || saved.assignments.isEmpty() ||
+            saved.assignments != session.draft.assignments ||
             session.identities.keys != saved.assignments.keys ||
             session.identities.values.any { it.size != 512 || it.any { value -> !value.isFinite() } }) {
             return null
