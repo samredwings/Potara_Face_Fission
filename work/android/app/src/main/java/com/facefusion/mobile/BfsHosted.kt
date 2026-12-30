@@ -52,10 +52,15 @@ object BfsHosted {
     internal const val BFS_LORA_FILE = "bfs_head_v1.1_qwen_2.1.safetensors"
     internal const val TURBO_LORA_REPO = "Viggle/Qwen-Image-2.1-viggle-turbo"
     internal const val TURBO_LORA_FILE = "Qwen-Image-2.1-viggle-turbo-v0.2.1-6step-lora-r256.safetensors"
-    internal const val DEFAULT_PROMPT = "head_swap: start with <image1> as the base image, keeping its lighting, environment, and background. " +
-        "remove the head from <image1> completely and replace it with the head from <image2>, strictly preserving " +
-        "the hair, eye color, nose structure from <image2>. copy the direction of the eye, head rotation, micro " +
-        "expressions from <image1>, high quality, sharp details, 4k"
+    internal const val DEFAULT_PROMPT = "head_swap: treat <image1> as the immutable target photograph and <image2> only as the identity reference. " +
+        "Change only the target person's head and face region. Keep the original head center, width, height, " +
+        "neck attachment, rotation, gaze and expression from <image1>; transfer the identity, facial features, " +
+        "hair, hairline, eye color and nose structure from <image2>. Do not resize, reshape, lengthen or regenerate " +
+        "the body. Preserve the exact body proportions, shoulders, torso, arms, hands, waist, hips, legs, feet, " +
+        "clothing, pose, camera perspective, crop, lighting, shadows, furniture, objects, room and background " +
+        "from <image1>. Keep every person in <image1> at the same position and scale. Preserve the original " +
+        "image width and height. Do not add, remove or move any object or person. Photorealistic, natural skin " +
+        "texture, sharp details and seamless head-to-neck blending."
 
     data class Options(
         val baseModel: String = TURBO,
