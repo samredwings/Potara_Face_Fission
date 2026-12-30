@@ -22,6 +22,7 @@ object GallerySaver {
 
     fun save(context: Context, file: File, displayName: String = file.name): Result<Uri> =
         runCatching {
+            require(file.isFile && file.length() > 0L) { "finished video is missing or empty" }
             val resolver = context.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
@@ -29,24 +30,95 @@ object GallerySaver {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(MediaStore.Video.Media.RELATIVE_PATH,
                         Environment.DIRECTORY_MOVIES + "/Potara Face Fission")
-                    // IS_PENDING hides the entry until the bytes are written; without it a
-                    // gallery can index a zero-length file and cache it as broken.
                     put(MediaStore.Video.Media.IS_PENDING, 1)
                 }
             }
             val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
                 ?: error("MediaStore refused the insert")
-
-            resolver.openOutputStream(uri).use { out ->
-                file.inputStream().use { it.copyTo(out!!) }
+            try {
+                val copied = resolver.openOutputStream(uri).use { out ->
+                    requireNotNull(out) { "MediaStore output stream is unavailable" }
+                    file.inputStream().use { it.copyTo(out) }
+                }
+                require(copied == file.length()) {
+                    "MediaStore copied $copied of ${file.length()} bytes"
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val publish = ContentValues().apply {
+                        put(MediaStore.Video.Media.IS_PENDING, 0)
+                    }
+                    require(resolver.update(uri, publish, null, null) == 1) {
+                        "MediaStore could not publish the completed video"
+                    }
+                }
+                uri
+            } catch (failure: Throwable) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw failure
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                values.clear()
-                values.put(MediaStore.Video.Media.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-            }
-            uri
         }
+
+    /**
+     * Idempotent delivery for a durable job. The job ID is encoded in the stable display name,
+     * so a process death after MediaStore publication but before manifest commit does not
+     * create a second gallery copy on retry.
+     */
+    fun saveJobOutput(
+        context: Context,
+        file: File,
+        jobId: String,
+        inputName: String,
+    ): Result<Uri> = runCatching {
+        require(jobId.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))) {
+            "invalid job ID for gallery delivery"
+        }
+        require(file.isFile && file.length() > 0L) { "verified final MP4 is missing or empty" }
+        val base = File(inputName).nameWithoutExtension
+            .map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }
+            .joinToString("")
+            .trim('_')
+            .take(52)
+            .ifBlank { "video" }
+        val name = "$base-potara-${jobId.take(8)}.mp4"
+        val resolver = context.contentResolver
+        val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
+        else "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+        val args = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            arrayOf(name, Environment.DIRECTORY_MOVIES + "/Potara Face Fission/") else arrayOf(name)
+        val existing = ArrayList<Pair<Uri, Long>>()
+        resolver.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE),
+            selection, args, null,
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+            while (cursor.moveToNext()) {
+                existing += android.content.ContentUris.withAppendedId(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cursor.getLong(idColumn),
+                ) to cursor.getLong(sizeColumn)
+            }
+        }
+        val matching = existing.firstOrNull { it.second == file.length() && it.second > 0L }
+        if (matching != null) {
+            existing.filterNot { it.first == matching.first }.forEach {
+                runCatching { resolver.delete(it.first, null, null) }
+            }
+            return@runCatching matching.first
+        }
+        existing.forEach { runCatching { resolver.delete(it.first, null, null) } }
+        save(context, file, name).getOrThrow().also { uri ->
+            val publishedSize = resolver.query(
+                uri, arrayOf(MediaStore.MediaColumns.SIZE), null, null, null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+            } ?: 0L
+            require(publishedSize == file.length()) {
+                "published gallery file size $publishedSize does not match final MP4 ${file.length()}"
+            }
+        }
+    }
 
     /**
      * Copy a still into the shared Pictures collection.
