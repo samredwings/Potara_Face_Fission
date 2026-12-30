@@ -2580,6 +2580,7 @@ class MainActivity : ComponentActivity() {
                                 onPauseJob = { id -> VideoJobService.pause(this@MainActivity, id) },
                                 onResumeJob = { id -> VideoJobService.resume(this@MainActivity, id) },
                                 onCancelJob = { id -> VideoJobService.cancel(this@MainActivity, id) },
+                                onRetryDelivery = { id -> VideoJobService.retryDelivery(this@MainActivity, id) },
                                 onOpenJob = { record ->
                                     screen = Screen.Swap
                                     lifecycleScope.launch { restoreVideoJobUi(record) }
