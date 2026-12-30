@@ -14,6 +14,18 @@ The historical Android 15 emulator run in `docs/PERFORMANCE_REPORT.md` produced 
 That confirms the output was closer to the requested source identity for that one fixture.
 It is not a perceptual-quality score, a realme RMX5303 result, or a multi-face acceptance run.
 
+## Hosted BFS versus on-device face swap
+
+Hosted BFS is a Qwen image-generation workflow that receives the full target image and source
+face reference. Its prompt requests a head-only edit and now explicitly protects the target's
+head scale, body proportions, pose, clothing, furniture and background. This is a best-effort
+instruction, not a pixel-level mask or guarantee: the generative model can still alter body
+geometry or scene details. Every hosted output must be visually reviewed before saving.
+
+For strict scene preservation, use the on-device Hyperswap path, whose native paste-back blends
+the swapped face region into the original target frame. The hosted and on-device outputs must be
+evaluated as separate pipelines and must never share one quality score.
+
 ## Required locked fixture set
 
 Keep target, source and expected-result files together with a manifest containing a fixture ID,
