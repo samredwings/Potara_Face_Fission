@@ -30,6 +30,11 @@ class BuildIdentityTests(unittest.TestCase):
         self.assertIn("potara-face-fission-ncnn-cpu-arm64-parallel-device-debug", workflow)
         self.assertIn("Upload verified APK", workflow)
 
+    def test_diagnostic_update_uses_a_new_installable_test_build_identity(self):
+        gradle = (ANDROID / "app/build.gradle.kts").read_text()
+        self.assertIn("versionCode = 137", gradle)
+        self.assertIn('versionName = "0.9.59$variantTag"', gradle)
+
     def test_push_cpu_workflow_builds_isolated_identity_automatically(self):
         workflow = (ANDROID.parents[1] / ".github/workflows/ncnn-cpu-apk.yml").read_text()
         push_condition = "github.event_name == 'push'"
