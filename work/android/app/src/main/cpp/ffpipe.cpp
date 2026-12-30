@@ -1196,8 +1196,9 @@ void Pipeline::Impl::rememberAssignment(const float* embeddingNorm, int sourceIn
  *         sequence. The decision is by IDENTITY -- the nearest remembered person, within
  *         the same distance the reference selector already uses for "is this them".
  *
- * Unassigned faces take the FROZEN default slot in both, so the source row behaves as a
- * brush on both screens: changing it changes nothing until a person is tapped.
+ * Live keeps unassigned faces on the FROZEN default source, preserving its brush behavior.
+ * Swap opts into assignUnassignedSkip, so every detected face without an explicit saved
+ * identity/source mapping returns kNoSource and remains byte-identical to the target.
  */
 int Pipeline::Impl::sourceForFace(const Face& f, size_t fi, size_t faceCount,
                                   float refDistance) const {
