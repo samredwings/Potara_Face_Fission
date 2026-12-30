@@ -142,15 +142,16 @@ class VideoJobService : Service() {
                 }
                 return START_NOT_STICKY
             }
-            ACTION_RETRY_DELIVERY -> {
-                if (worker?.isActive == true) {
-                    notifyProgress()
-                    return START_NOT_STICKY
-                }
-                // startWorker sees DELIVERY_FAILED/DELIVERING and retries only publication.
-            }
         }
 
+        if (intent?.action == ACTION_RETRY_DELIVERY) {
+            if (worker?.isActive != true) startWorker(id, retryDeliveryOnly = true)
+            ticker?.cancel()
+            ticker = scope.launch {
+                while (worker?.isActive == true) { delay(750); notifyProgress() }
+            }
+            return START_REDELIVER_INTENT
+        }
         if (worker?.isActive != true) startWorker(id)
         ticker?.cancel()
         ticker = scope.launch {
@@ -162,16 +163,17 @@ class VideoJobService : Service() {
         return START_REDELIVER_INTENT
     }
 
-    private fun startWorker(id: String) {
+    private fun startWorker(id: String, retryDeliveryOnly: Boolean = false) {
         if (worker?.isActive == true) return
         VideoJobControl.reset(id)
         val store = VideoJobStore.forJob(this, id)
         worker = scope.launch {
             try {
                 val initial = store.load() ?: error("Video Swap job manifest is missing")
-                val deliveryOnly = initial.state in setOf(
-                    VideoJobState.DELIVERING, VideoJobState.DELIVERY_FAILED,
-                ) && File(initial.outputPath).isFile && File(initial.outputPath).length() > 0L
+                val deliveryOnly = retryDeliveryOnly || (
+                    initial.state in setOf(VideoJobState.DELIVERING, VideoJobState.DELIVERY_FAILED) &&
+                    File(initial.outputPath).isFile && File(initial.outputPath).length() > 0L
+                )
                 val preparing = if (deliveryOnly) initial else initial.copy(
                     state = VideoJobState.PREPARING,
                     lastError = null,
@@ -179,16 +181,21 @@ class VideoJobService : Service() {
                 )
                 store.save(preparing)
                 VideoJobRuntime.publish(preparing)
-                val finished = VideoJobAgent.run(
-                    context = applicationContext,
-                    initial = preparing,
-                    onRecord = { record ->
-                        store.save(record)
-                        VideoJobRuntime.publish(record)
-                        notifyProgress()
-                    },
-                    onPreview = VideoJobRuntime::publishPreview,
-                )
+                val saveRecord: (VideoJobRecord) -> Unit = { record ->
+                    store.save(record)
+                    VideoJobRuntime.publish(record)
+                    notifyProgress()
+                }
+                val finished = if (retryDeliveryOnly) {
+                    VideoJobAgent.retryDelivery(applicationContext, preparing, saveRecord)
+                } else {
+                    VideoJobAgent.run(
+                        context = applicationContext,
+                        initial = preparing,
+                        onRecord = saveRecord,
+                        onPreview = VideoJobRuntime::publishPreview,
+                    )
+                }
                 store.save(finished)
                 VideoJobRuntime.publish(finished)
                 when (finished.state) {
@@ -361,16 +368,20 @@ class VideoJobService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setProgress(total, done, total <= 0)
-            .addAction(
-                0,
-                if (paused) "Resume" else "Pause",
-                actionIntent(
-                    if (paused) ACTION_RESUME else ACTION_PAUSE,
-                    200 + id.hashCode(),
-                    id,
-                ),
-            )
-            .addAction(0, "Cancel", actionIntent(ACTION_CANCEL, 300 + id.hashCode(), id))
+            .apply {
+                if (record?.state != VideoJobState.DELIVERING) {
+                    addAction(
+                        0,
+                        if (paused) "Resume" else "Pause",
+                        actionIntent(
+                            if (paused) ACTION_RESUME else ACTION_PAUSE,
+                            200 + id.hashCode(),
+                            id,
+                        ),
+                    )
+                    addAction(0, "Cancel", actionIntent(ACTION_CANCEL, 300 + id.hashCode(), id))
+                }
+            }
             .build()
     }
 
