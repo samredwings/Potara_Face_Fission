@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01 — selected source reassignment and recognition skip
+
+- Changing the source chip while a person is highlighted in Swap now reassigns only that person to the newly selected source. Choosing a source with no person highlighted still changes the brush for the next explicit Assign action.
+- The active Assign per person row now has a compact, accessible X control to exit face recognition without continuing the assignment workflow.
+- Added source-level regression tests. Android CI and realme RMX5303 validation are still required; no image-quality improvement is claimed by this UI/source-selection fix.
+
 ## 0.9.60 (versionCode 138) — 2026-12-31
 
 - Fixed stale per-person face assignments: saved snapshots now include the exact detected target-face and source-face counts as well as both list revisions. A swap is rejected when either face count changes, even if a revision counter was not advanced.
