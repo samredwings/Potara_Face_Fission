@@ -47,11 +47,12 @@ class FaceAssignmentPolicyTest {
         assertEquals(mapOf(0 to 1, 1 to 0), saved.assignments)
     }
 
-    @Test fun targetOrSourceRevisionChangeInvalidatesSavedAssignments() {
+    @Test fun revisionOrFaceCountChangeInvalidatesSavedAssignments() {
         val saved = FaceAssignmentPolicy.save(1, mapOf(0 to 0), 1, 4, 7)!!
         assertFalse(FaceAssignmentPolicy.isCurrent(saved, 5, 7, 1, 1))
         assertFalse(FaceAssignmentPolicy.isCurrent(saved, 4, 8, 1, 1))
         assertFalse(FaceAssignmentPolicy.isCurrent(saved, 4, 7, 2, 1))
+        assertFalse(FaceAssignmentPolicy.isCurrent(saved, 4, 7, 1, 2))
         assertTrue(FaceAssignmentPolicy.isCurrent(saved, 4, 7, 1, 1))
     }
 }
