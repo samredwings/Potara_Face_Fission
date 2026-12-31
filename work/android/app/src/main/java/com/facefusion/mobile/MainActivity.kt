@@ -2487,6 +2487,9 @@ class MainActivity : ComponentActivity() {
                                 videoJobActive = activeVideoJobId != null &&
                                     VideoJobRuntime.job?.id == activeVideoJobId &&
                                     VideoJobRuntime.job?.state?.keepsRunControls == true,
+                                videoJobDelivering = activeVideoJobId != null &&
+                                    VideoJobRuntime.job?.id == activeVideoJobId &&
+                                    VideoJobRuntime.job?.state == VideoJobState.DELIVERING,
                                 videoJobPaused = videoJobPaused,
                                 videoJobRecoverable = videoJobRecoverable,
                                 onPauseVideoJob = ::pauseVideoJob,
@@ -5458,8 +5461,9 @@ class MainActivity : ComponentActivity() {
             record.state == VideoJobState.RECOVERABLE
         videoJobPaused = videoJobRecoverable
         preparing = record.state == VideoJobState.QUEUED || record.state == VideoJobState.PREPARING
-        busy = record.state.keepsRunControls &&
-            record.state != VideoJobState.PAUSED && record.state != VideoJobState.RECOVERABLE
+        busy = (record.state.keepsRunControls &&
+            record.state != VideoJobState.PAUSED && record.state != VideoJobState.RECOVERABLE) ||
+            record.state == VideoJobState.DELIVERING
         progress = record.progress
         framesDone = record.framesDone
         framesTotal = record.framesTotal
@@ -5477,6 +5481,8 @@ class MainActivity : ComponentActivity() {
                 status = "Cancelling after the current frame…"
             VideoJobState.FINALIZING ->
                 status = "Combining and validating video segments"
+            VideoJobState.DELIVERING ->
+                status = "Saving finished video to Gallery…"
             VideoJobState.RECOVERABLE ->
                 status = record.lastError ?: "Interrupted safely. Resume from the last checkpoint."
             VideoJobState.COMPLETED -> {
@@ -5488,6 +5494,19 @@ class MainActivity : ComponentActivity() {
                 if (output.isFile) outputFile = output
                 progress = 1f
                 status = "Video conversion completed"
+            }
+            VideoJobState.DELIVERY_FAILED -> {
+                busy = false
+                preparing = false
+                videoJobPaused = false
+                videoJobRecoverable = false
+                val output = File(record.outputPath)
+                if (output.isFile) outputFile = output
+                progress = 1f
+                failStatus(
+                    record.lastError
+                        ?: "Video was rendered, but saving to Gallery failed. Use Retry Save in Library > Jobs.",
+                )
             }
             VideoJobState.FAILED -> {
                 busy = false
