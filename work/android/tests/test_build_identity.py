@@ -33,8 +33,8 @@ class BuildIdentityTests(unittest.TestCase):
 
     def test_diagnostic_update_uses_a_new_installable_test_build_identity(self):
         gradle = (ANDROID / "app/build.gradle.kts").read_text()
-        version_code = re.search(r"(?m)^\\s*versionCode\\s*=\\s*(\\d+)\\s*$", gradle)
-        version_name = re.search(r'(?m)^\\s*versionName\\s*=\\s*"([0-9]+\\.[0-9]+\\.[0-9]+)\\$variantTag"', gradle)
+        version_code = re.search(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle)
+        version_name = re.search(r'(?m)^\s*versionName\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)\$variantTag"', gradle)
         self.assertIsNotNone(version_code)
         self.assertGreater(int(version_code.group(1)), 0)
         self.assertIsNotNone(version_name)
