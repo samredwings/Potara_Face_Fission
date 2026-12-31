@@ -436,7 +436,7 @@ fun SwapScreen(
                     onClick = { if (installed) onToggle() else onRequestModel(name, model) },
                     enabled = clickable,
                     shape = RoundedCornerShape(8.dp),
-                    color = if (active) FfRed else MaterialTheme.colorScheme.surfaceVariant,
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                     // No border on the red: a solid chip that also has an outline reads as
                     // two controls stacked.
                     border = if (active) null
@@ -453,7 +453,7 @@ fun SwapScreen(
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        active -> FfRedDeep
+                                        active -> MaterialTheme.colorScheme.primaryContainer
                                         // A model that is not on the device gets a hollow
                                         // disc, so "off" and "not installed" are not the
                                         // same picture. Upstream has no such state.
@@ -905,7 +905,7 @@ fun SwapScreen(
                                         .border(
                                             BorderStroke(
                                                 if (index == selectedPerson) 3.dp else 1.dp,
-                                                if (index == selectedPerson) FfRed
+                                                if (index == selectedPerson) MaterialTheme.colorScheme.primary
                                                 else MaterialTheme.colorScheme.outlineVariant,
                                             ), CircleShape),
                                     contentScale = ContentScale.Crop,
@@ -924,7 +924,7 @@ fun SwapScreen(
                                     fontSize = 9.sp,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
-                                        .background(FfRed, CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary, CircleShape)
                                         .padding(horizontal = 5.dp, vertical = 1.dp),
                                 )
                             }
