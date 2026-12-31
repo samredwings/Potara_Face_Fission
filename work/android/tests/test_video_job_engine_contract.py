@@ -197,6 +197,10 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertIn("onPauseVideoJob: () -> Unit", self.screen)
         self.assertIn("onResumeVideoJob: () -> Unit", self.screen)
         self.assertIn("if (videoJobRecoverable) onResumeVideoJob", self.screen)
+        self.assertIn("videoJobDelivering: Boolean", self.screen)
+        self.assertIn("Saving to Gallery…", self.screen)
+        self.assertIn("VideoJobState.DELIVERING ->", self.activity)
+        self.assertIn("VideoJobState.DELIVERY_FAILED ->", self.activity)
 
 
 if __name__ == "__main__":
