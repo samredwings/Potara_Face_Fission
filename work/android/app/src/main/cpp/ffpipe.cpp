@@ -1801,7 +1801,8 @@ bool Pipeline::syncLip(ffcv::Image& frame, const std::vector<Face>& faces,
   const bool byLipReference = !lipRefs.empty();
   const bool byReference = p_->haveReference;
   const Face* only = nullptr;
-  if (!byLipReference && !byReference && cfg.swapLargestOnly) {
+  if (!byLipReference && !byReference && cfg.swapLargestOnly &&
+      !p_->assignUnassignedSkip) {
     float best = -1.f;
     for (const Face& f : faces) {
       float a = (f.box[2] - f.box[0]) * (f.box[3] - f.box[1]);
@@ -1990,7 +1991,8 @@ bool Pipeline::swapAll(ffcv::Image& frame, const std::vector<Face>& faces) {
 
   // face_selector_mode `one`: the largest detected face by box area.
   const Face* only = nullptr;
-  if (!byReference && cfg.swapLargestOnly) {
+  if (!byReference && cfg.swapLargestOnly &&
+      !p_->assignUnassignedSkip) {
     float best = -1.f;
     for (const Face& f : faces) {
       float a = (f.box[2] - f.box[0]) * (f.box[3] - f.box[1]);
@@ -2118,7 +2120,8 @@ bool Pipeline::enhance(ffcv::Image& frame, const std::vector<Face>& faces) {
 
   const bool byReference = p_->haveReference;
   const Face* only = nullptr;
-  if (!byReference && cfg.swapLargestOnly) {
+  if (!byReference && cfg.swapLargestOnly &&
+      !p_->assignUnassignedSkip) {
     float best = -1.f;
     for (const Face& f : faces) {
       float a = (f.box[2] - f.box[0]) * (f.box[3] - f.box[1]);
@@ -2346,7 +2349,8 @@ bool Pipeline::editFaces(ffcv::Image& frame, const std::vector<Face>& faces) {
 
   const bool byReference = p_->haveReference;
   const Face* only = nullptr;
-  if (!byReference && cfg.swapLargestOnly) {
+  if (!byReference && cfg.swapLargestOnly &&
+      !p_->assignUnassignedSkip) {
     float best = -1.f;
     for (const Face& f : faces) {
       float a = (f.box[2] - f.box[0]) * (f.box[3] - f.box[1]);
