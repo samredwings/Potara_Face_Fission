@@ -55,7 +55,8 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertIn("VideoJobAgent.run(", self.service)
         self.assertIn("VideoJobRunner.run(", self.agent)
         self.assertIn("GallerySaver.saveJobOutput(", self.agent)
-        self.assertIn("VideoJobService.retryDelivery", self.service)
+        self.assertIn("ACTION_RETRY_DELIVERY", self.service)
+        self.assertIn("VideoJobAgent.retryDelivery(applicationContext, preparing, saveRecord)", self.service)
         self.assertIn("applicationContext", self.service)
         self.assertIn("CoroutineScope(SupervisorJob() + Dispatchers.IO)", self.service)
         self.assertNotIn("MainActivity.", self.service)
@@ -159,7 +160,7 @@ class VideoJobEngineContractTests(unittest.TestCase):
         self.assertLess(swap_action.index("runPortrait()"), swap_action.index("runBatch()"))
         self.assertLess(swap_action.index("runBatch()"), swap_action.index("startDurableVideoJob()"))
 
-        self.assertIn("VideoJobService.start(this@MainActivity, record.id)", self.activity)
+        self.assertIn("VideoJobAgent.enqueue(this@MainActivity, record)", self.activity)
         self.assertIn("VideoJobService.pause(this, id)", self.activity)
         self.assertIn("VideoJobService.resume(this, id)", self.activity)
         self.assertIn("VideoJobService.cancel(this, id)", self.activity)
@@ -184,8 +185,10 @@ class VideoJobEngineContractTests(unittest.TestCase):
     def test_video_job_manifest_persists_the_published_media_uri(self):
         self.assertIn('put("outputUri", r.outputUri ?: JSONObject.NULL)', self.store)
         self.assertIn('outputUri = o.optNullableString("outputUri")', self.store)
-        self.assertIn("VideoJobState.DELIVERING", self.store)
-        self.assertIn("VideoJobState.DELIVERY_FAILED", self.store)
+        self.assertIn("FINALIZING, DELIVERING, DELIVERY_FAILED", self.store)
+        self.assertIn('put("state", r.state.name)', self.store)
+        self.assertIn("VideoJobState.DELIVERING", self.agent)
+        self.assertIn("VideoJobState.DELIVERY_FAILED", self.agent)
 
     def test_swap_screen_exposes_durable_pause_resume_and_recovery_actions(self):
         self.assertIn("videoJobActive: Boolean", self.screen)

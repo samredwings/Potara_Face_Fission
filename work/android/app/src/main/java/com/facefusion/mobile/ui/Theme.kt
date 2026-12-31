@@ -16,12 +16,10 @@ import androidx.compose.ui.unit.sp
 /**
  * The app's colour and type.
  *
- * The accent is **neutral monochrome** — no brand hue at all. The requested palette is a
- * light `#F7F8FA` page and a dark `#121212` page with `#FFFFFF` / `#1E1E1E` cards, so the
- * accent resolves to the text colour itself: near-black `#1D1D1D` on the light scheme,
- * near-white `#E4E4E7` on the dark one. A control that is ON is therefore a solid dark
- * (light scheme) or solid light (dark scheme) chip with a contrasting label, and it holds
- * a high-contrast relationship with both schemes without introducing a second hue.
+ * The Potara Emerald accent sits on a neutral monochrome base: light `#F7F8FA` and dark
+ * `#121212` pages, white / `#1E1E1E` cards, and emerald reserved for primary actions and
+ * selected states. The light scheme uses a deeper green for contrast; dark mode uses the
+ * brand mint `#A6EFB2`. Error and recording states remain red.
  *
  * The user can pin light or dark in Settings, and the choice survives a restart
  * ([ThemePrefs]); until one is made the phone chooses ([isSystemInDarkTheme]). Two things
@@ -33,11 +31,9 @@ import androidx.compose.ui.unit.sp
  *     composition, so it needs its own light/night pair, and the system-bar icons have to
  *     flip with it or they vanish into their own background.
  *
- * The two schemes follow the requested palette exactly: dark is `#121212` page on
- * `#1E1E1E` cards with `#E4E4E7` text; light is `#F7F8FA` page on `#FFFFFF` cards with
- * `#1D1D1D` text. Cards and recessed panels share the card colour (controls sit on the
- * card colour too), so the hierarchy is carried by borders and by the contrast of the
- * monochrome accent rather than by a second grey step.
+ * Both schemes retain the existing page, card and text contrast. Emerald is a semantic
+ * accent rather than a new surface colour, so existing screen layouts and theme preference
+ * behaviour remain intact.
  */
 
 /** ON state / recording / batch-failure red (upstream's red-500), used by UI that is
@@ -48,15 +44,15 @@ val FfRed = Color(0xFFEF4444)
 val FfRedDeep = Color(0xFFDC2626)
 
 private val FfLight = lightColorScheme(
-    primary = Color(0xFF1D1D1D),
+    primary = Color(0xFF216B3A),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE4E4E7),
-    onPrimaryContainer = Color(0xFF1D1D1D),
+    primaryContainer = Color(0xFFD9F2DE),
+    onPrimaryContainer = Color(0xFF153D21),
 
-    secondary = Color(0xFF52525B),
+    secondary = Color(0xFF4D6B54),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFF2F3F5),
-    onSecondaryContainer = Color(0xFF1D1D1D),
+    secondaryContainer = Color(0xFFEAF3EC),
+    onSecondaryContainer = Color(0xFF203D27),
 
     // #F7F8FA page, #FFFFFF cards/controls, #1D1D1D text -- the light half of the
     // requested palette. Secondary text steps one grey down so captions and notes stay
@@ -92,15 +88,15 @@ private val FfLight = lightColorScheme(
 )
 
 private val FfDark = darkColorScheme(
-    primary = Color(0xFFE4E4E7),
-    onPrimary = Color(0xFF16161B),
-    primaryContainer = Color(0xFF3A3A40),
-    onPrimaryContainer = Color(0xFFE4E4E7),
+    primary = Color(0xFFA6EFB2),
+    onPrimary = Color(0xFF102016),
+    primaryContainer = Color(0xFF294A31),
+    onPrimaryContainer = Color(0xFFD8FBE0),
 
-    secondary = Color(0xFF9AA0B4),
+    secondary = Color(0xFF9AB7A0),
     onSecondary = Color(0xFF16161B),
-    secondaryContainer = Color(0xFF26262E),
-    onSecondaryContainer = Color(0xFFE4E4E7),
+    secondaryContainer = Color(0xFF26372A),
+    onSecondaryContainer = Color(0xFFE1F2E4),
 
     // #121212 page, #1E1E1E cards/controls, #E4E4E7 text -- the dark half of the
     // requested palette. Secondary text steps one grey lighter so captions and notes stay

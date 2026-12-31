@@ -393,231 +393,6 @@ fun SwapScreen(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ---------------------------------------------------------------- processors
-        //
-        // Above Advanced, and named the way FaceFusion names them. The enhancer is a
-        // PROCESSOR -- a stage that either runs or does not -- and burying its on/off
-        // switch three taps deep inside "Advanced", next to blend weights and detector
-        // thresholds, filed a yes/no question with the dials. FaceFusion puts the same two
-        // side by side at the top; so does this now.
-        //
-        // face_swapper is drawn selected and is not clickable: this app IS the swapper, and
-        // a control that cannot be turned off should still be visible, because the row is
-        // there to say WHICH stages will run.
-        run {
-            Caption(stringResource(R.string.swap_processors))
-            // Styled after upstream FaceFusion's own web UI, which is what these controls
-            // are a port of: ON is a solid red chip with a white label and a filled darker
-            // circle holding a white tick; OFF is a plain surface chip with a flat grey
-            // disc and no tick. Both colours are sampled from a screenshot of it --
-            // #EF4444 and #DC2626, in ui/Theme.kt.
-            //
-            // Deliberately NOT Material3's default FilterChip look, which says "selected"
-            // with a faint tonal wash and a bare tick. Upstream's row is the thing a user
-            // arriving from the desktop app already knows how to read.
-            @Composable
-            fun ProcessorChip(
-                name: String,
-                /** What the downloader calls this stage's model; "" for one always present. */
-                model: String,
-                installed: Boolean,
-                on: Boolean,
-                available: Boolean,
-                onToggle: () -> Unit,
-                // The gear, drawn INSIDE the chip at its trailing edge. Null for a chip
-                // with nothing to configure; also hidden while the model is missing, where
-                // the chip's job is to offer the download and settings would be settings
-                // for something that cannot run.
-                onSettings: (() -> Unit)? = null,
-            ) {
-                val active = installed && on && available
-                val clickable = idle && (!installed || available)
-                Surface(
-                    onClick = { if (installed) onToggle() else onRequestModel(name, model) },
-                    enabled = clickable,
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (active) FfRed else MaterialTheme.colorScheme.surfaceVariant,
-                    // No border on the red: a solid chip that also has an outline reads as
-                    // two controls stacked.
-                    border = if (active) null
-                             else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        active -> FfRedDeep
-                                        // A model that is not on the device gets a hollow
-                                        // disc, so "off" and "not installed" are not the
-                                        // same picture. Upstream has no such state.
-                                        !installed -> Color.Transparent
-                                        else -> MaterialTheme.colorScheme.outlineVariant
-                                    }
-                                )
-                                .then(
-                                    if (!installed)
-                                        Modifier.border(1.dp, MaterialTheme.colorScheme.outline,
-                                                        CircleShape)
-                                    else Modifier
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (active) {
-                                Icon(Icons.Default.Check, null, Modifier.size(12.dp),
-                                     tint = Color.White)
-                            } else if (!installed) {
-                                Icon(Icons.Default.Add, null, Modifier.size(12.dp),
-                                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Text(
-                            name,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = when {
-                                active -> Color.White
-                                !installed -> MaterialTheme.colorScheme.onSurfaceVariant
-                                else -> MaterialTheme.colorScheme.onSurface
-                            },
-                            // ⚠ weight(fill = false) is what keeps every gear THE SAME
-                            // SIZE. Row does not wrap, it SQUEEZES, and with two chips
-                            // across a phone the squeeze landed on whichever child had no
-                            // weight -- the icon. So face_swapper and face_enhancer, which
-                            // share a row, drew a visibly smaller gear than lip_syncer,
-                            // which has its row to itself. A weighted child is measured
-                            // with what is LEFT after the unweighted ones, so the label now
-                            // absorbs the shortfall (it ellipsises) and the gear never
-                            // changes size. fill = false so a short label still does not
-                            // stretch the chip.
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        // Its own clickable inside the chip's, which Compose resolves to the
-                        // innermost -- so the gear opens settings and does NOT also toggle
-                        // the stage underneath it. 22 dp of touch target inside a 36 dp
-                        // chip is below the 48 dp guideline, but a chip that grew to hold a
-                        // 48 dp box would no longer fit two across a phone, which is the
-                        // layout constraint this row is already built around.
-                        if (installed && onSettings != null) {
-                            Icon(
-                                Icons.Default.Settings,
-                                stringResource(R.string.swap_proc_settings, name),
-                                Modifier
-                                    .size(18.dp)
-                                    .clip(CircleShape)
-                                    .clickable(enabled = idle) { onSettings() },
-                                tint = if (active) Color.White.copy(alpha = 0.85f)
-                                       else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Two rows of two, upstream's shape. Three chips do not fit across a phone and
-            // Row does not wrap -- it SQUEEZES, so labels lose their shape rather than
-            // moving down, and these are upstream's identifiers.
-            //
-            // 8 dp both ways here, unlike the Material chips this replaces: a Surface has
-            // no enforced 48 dp interactive box padding it out, so the spacing asked for
-            // is the spacing seen.
-            // THE RULES, in one place. Processors are drawn in the order they RUN --
-            // swap or animate, then edit, then lip sync, then enhance -- so what overwrites
-            // what can be read off the screen. Upstream runs any subset; here the swapper
-            // and the animator exclude each other (swapping an animated photo is animating
-            // a different photo), and the last processor on cannot be switched off.
-            val ctx = LocalContext.current
-            fun explicitOn(o: SwapOptions) = listOf(
-                o.swapEnabled && !o.faceAnimate, o.faceAnimate, o.faceEdit, o.lipSync,
-                o.faceEnhance).count { it }
-            fun change(o: SwapOptions) {
-                if (explicitOn(o) == 0) {
-                    android.widget.Toast.makeText(ctx, R.string.swap_last_processor,
-                                                  android.widget.Toast.LENGTH_SHORT).show()
-                    return
-                }
-                onOptsChange(o)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProcessorChip(
-                        name = stringResource(R.string.swap_proc_swapper),
-                        // Always installed -- missing() makes it a REQUIRED model, so the
-                        // app never reaches this row without it.
-                        model = "",
-                        installed = true, on = opts.swapsFace, available = true,
-                        onToggle = {
-                            change(if (opts.swapsFace) opts.copy(swapEnabled = false)
-                                   else opts.copy(swapEnabled = true, faceAnimate = false))
-                        },
-                        // Opens with the Face Swapper card already expanded, so the
-                        // weight slider -- the knob most runs actually touch -- is there
-                        // on arrival rather than one tap further in. Only when nothing
-                        // else is open, so a card the user deliberately left open on a
-                        // previous visit is respected.
-                        onSettings = {
-                            settingsFor = "swapper"
-                            if (openCard.isEmpty()) onToggleCard("swapper")
-                        },
-                    )
-                    // A PHOTO target only: it moves a still's face like a driver video's,
-                    // and the run makes a video. The face editor's models.
-                    ProcessorChip(
-                        name = stringResource(R.string.swap_proc_animator),
-                        model = ModelPaths.LIVEPORTRAIT,
-                        installed = hasFaceEditor,
-                        on = opts.faceAnimate,
-                        available = !hasTarget || imageTarget,
-                        onToggle = { change(opts.copy(faceAnimate = !opts.faceAnimate)) },
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Photos AND video, as upstream: a still is one edit, a clip gets the
-                    // same edit on every frame.
-                    ProcessorChip(
-                        name = stringResource(R.string.swap_proc_face_editor),
-                        model = ModelPaths.LIVEPORTRAIT,
-                        installed = hasFaceEditor,
-                        on = opts.faceEdit,
-                        available = true,
-                        onToggle = { change(opts.copy(faceEdit = !opts.faceEdit)) },
-                        onSettings = { settingsFor = "editor" },
-                    )
-                    // A video, or a PHOTO with a voice: the talking photo, a video the
-                    // voice's length (upstream's audio-to-image).
-                    ProcessorChip(
-                        name = stringResource(R.string.swap_proc_lip_syncer),
-                        // edtalk, matching hasLipSyncer -- wav2lip is not offered because
-                        // ffpipe no longer opens it.
-                        model = "edtalk",
-                        installed = hasLipSyncer,
-                        on = opts.lipSync,
-                        available = true,
-                        onToggle = { change(opts.copy(lipSync = !opts.lipSync)) },
-                        onSettings = { settingsFor = "lipsync" },
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProcessorChip(
-                        name = stringResource(R.string.swap_proc_enhancer),
-                        model = "gpen",
-                        installed = hasEnhancer,
-                        on = opts.faceEnhance,
-                        available = true,
-                        onToggle = { change(opts.copy(faceEnhance = !opts.faceEnhance)) },
-                        onSettings = { settingsFor = "enhancer" },
-                    )
-                }
-            }
-        }
-
         // The processors' knobs used to sit inline here, each under the chip that turns it
         // on. They are behind that chip's own GEAR now: with three processors the inline
         // form pushed the source and target panes off the first screen whenever two stages
@@ -905,7 +680,7 @@ fun SwapScreen(
                                         .border(
                                             BorderStroke(
                                                 if (index == selectedPerson) 3.dp else 1.dp,
-                                                if (index == selectedPerson) FfRed
+                                                if (index == selectedPerson) MaterialTheme.colorScheme.primary
                                                 else MaterialTheme.colorScheme.outlineVariant,
                                             ), CircleShape),
                                     contentScale = ContentScale.Crop,
@@ -920,11 +695,11 @@ fun SwapScreen(
                                         assignedSlot < 0 -> stringResource(R.string.swap_assign_badge_keep)
                                         else -> stringResource(R.string.swap_assign_badge, assignedSlot + 1)
                                     },
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                     fontSize = 9.sp,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
-                                        .background(FfRed, CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary, CircleShape)
                                         .padding(horizontal = 5.dp, vertical = 1.dp),
                                 )
                             }
@@ -962,6 +737,247 @@ fun SwapScreen(
                 }
             }
         }
+        // ---------------------------------------------------------------- processors
+        //
+        // Above Advanced, and named the way FaceFusion names them. The enhancer is a
+        // PROCESSOR -- a stage that either runs or does not -- and burying its on/off
+        // switch three taps deep inside "Advanced", next to blend weights and detector
+        // thresholds, filed a yes/no question with the dials. FaceFusion puts the same two
+        // side by side at the top; so does this now.
+        //
+        // face_swapper is drawn selected and is not clickable: this app IS the swapper, and
+        // a control that cannot be turned off should still be visible, because the row is
+        // there to say WHICH stages will run.
+        run {
+            Caption(stringResource(R.string.swap_processors))
+            // The selected state uses Potara's semantic emerald primary and onPrimary
+            // foreground. Its inner check disc uses the paired container colours, so both
+            // light and dark schemes keep readable contrast; red remains reserved for
+            // errors and recording states.
+            //
+            // Deliberately NOT Material3's default FilterChip look, which says "selected"
+            // with a faint tonal wash and a bare tick. Upstream's row is the thing a user
+            // arriving from the desktop app already knows how to read.
+            @Composable
+            fun ProcessorChip(
+                name: String,
+                /** What the downloader calls this stage's model; "" for one always present. */
+                model: String,
+                installed: Boolean,
+                on: Boolean,
+                available: Boolean,
+                onToggle: () -> Unit,
+                // The gear, drawn INSIDE the chip at its trailing edge. Null for a chip
+                // with nothing to configure; also hidden while the model is missing, where
+                // the chip's job is to offer the download and settings would be settings
+                // for something that cannot run.
+                onSettings: (() -> Unit)? = null,
+            ) {
+                val active = installed && on && available
+                val clickable = idle && (!installed || available)
+                Surface(
+                    onClick = { if (installed) onToggle() else onRequestModel(name, model) },
+                    enabled = clickable,
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                    // No border on the selected emerald chip: a solid fill plus an outline
+                    // would read as two controls stacked.
+                    border = if (active) null
+                             else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        active -> MaterialTheme.colorScheme.primaryContainer
+                                        // A model that is not on the device gets a hollow
+                                        // disc, so "off" and "not installed" are not the
+                                        // same picture. Upstream has no such state.
+                                        !installed -> Color.Transparent
+                                        else -> MaterialTheme.colorScheme.outlineVariant
+                                    }
+                                )
+                                .then(
+                                    if (!installed)
+                                        Modifier.border(1.dp, MaterialTheme.colorScheme.outline,
+                                                        CircleShape)
+                                    else Modifier
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (active) {
+                                Icon(
+                                    Icons.Default.Check,
+                                    null,
+                                    Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            } else if (!installed) {
+                                Icon(Icons.Default.Add, null, Modifier.size(12.dp),
+                                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = when {
+                                active -> MaterialTheme.colorScheme.onPrimary
+                                !installed -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
+                            // ⚠ weight(fill = false) is what keeps every gear THE SAME
+                            // SIZE. Row does not wrap, it SQUEEZES, and with two chips
+                            // across a phone the squeeze landed on whichever child had no
+                            // weight -- the icon. So face_swapper and face_enhancer, which
+                            // share a row, drew a visibly smaller gear than lip_syncer,
+                            // which has its row to itself. A weighted child is measured
+                            // with what is LEFT after the unweighted ones, so the label now
+                            // absorbs the shortfall (it ellipsises) and the gear never
+                            // changes size. fill = false so a short label still does not
+                            // stretch the chip.
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        // Its own clickable inside the chip's, which Compose resolves to the
+                        // innermost -- so the gear opens settings and does NOT also toggle
+                        // the stage underneath it. 22 dp of touch target inside a 36 dp
+                        // chip is below the 48 dp guideline, but a chip that grew to hold a
+                        // 48 dp box would no longer fit two across a phone, which is the
+                        // layout constraint this row is already built around.
+                        if (installed && onSettings != null) {
+                            Icon(
+                                Icons.Default.Settings,
+                                stringResource(R.string.swap_proc_settings, name),
+                                Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .clickable(enabled = idle) { onSettings() },
+                                tint = if (active) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                                       else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Two rows of two, upstream's shape. Three chips do not fit across a phone and
+            // Row does not wrap -- it SQUEEZES, so labels lose their shape rather than
+            // moving down, and these are upstream's identifiers.
+            //
+            // 8 dp both ways here, unlike the Material chips this replaces: a Surface has
+            // no enforced 48 dp interactive box padding it out, so the spacing asked for
+            // is the spacing seen.
+            // THE RULES, in one place. Processors are drawn in the order they RUN --
+            // swap or animate, then edit, then lip sync, then enhance -- so what overwrites
+            // what can be read off the screen. Upstream runs any subset; here the swapper
+            // and the animator exclude each other (swapping an animated photo is animating
+            // a different photo), and the last processor on cannot be switched off.
+            val ctx = LocalContext.current
+            fun explicitOn(o: SwapOptions) = listOf(
+                o.swapEnabled && !o.faceAnimate, o.faceAnimate, o.faceEdit, o.lipSync,
+                o.faceEnhance).count { it }
+            fun change(o: SwapOptions) {
+                if (explicitOn(o) == 0) {
+                    android.widget.Toast.makeText(ctx, R.string.swap_last_processor,
+                                                  android.widget.Toast.LENGTH_SHORT).show()
+                    return
+                }
+                onOptsChange(o)
+            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant,
+                        RoundedCornerShape(16.dp),
+                    )
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ProcessorChip(
+                        name = stringResource(R.string.swap_proc_swapper),
+                        // Always installed -- missing() makes it a REQUIRED model, so the
+                        // app never reaches this row without it.
+                        model = "",
+                        installed = true, on = opts.swapsFace, available = true,
+                        onToggle = {
+                            change(if (opts.swapsFace) opts.copy(swapEnabled = false)
+                                   else opts.copy(swapEnabled = true, faceAnimate = false))
+                        },
+                        // Opens with the Face Swapper card already expanded, so the
+                        // weight slider -- the knob most runs actually touch -- is there
+                        // on arrival rather than one tap further in. Only when nothing
+                        // else is open, so a card the user deliberately left open on a
+                        // previous visit is respected.
+                        onSettings = {
+                            settingsFor = "swapper"
+                            if (openCard.isEmpty()) onToggleCard("swapper")
+                        },
+                    )
+                    // A PHOTO target only: it moves a still's face like a driver video's,
+                    // and the run makes a video. The face editor's models.
+                    ProcessorChip(
+                        name = stringResource(R.string.swap_proc_animator),
+                        model = ModelPaths.LIVEPORTRAIT,
+                        installed = hasFaceEditor,
+                        on = opts.faceAnimate,
+                        available = !hasTarget || imageTarget,
+                        onToggle = { change(opts.copy(faceAnimate = !opts.faceAnimate)) },
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Photos AND video, as upstream: a still is one edit, a clip gets the
+                    // same edit on every frame.
+                    ProcessorChip(
+                        name = stringResource(R.string.swap_proc_face_editor),
+                        model = ModelPaths.LIVEPORTRAIT,
+                        installed = hasFaceEditor,
+                        on = opts.faceEdit,
+                        available = true,
+                        onToggle = { change(opts.copy(faceEdit = !opts.faceEdit)) },
+                        onSettings = { settingsFor = "editor" },
+                    )
+                    // A video, or a PHOTO with a voice: the talking photo, a video the
+                    // voice's length (upstream's audio-to-image).
+                    ProcessorChip(
+                        name = stringResource(R.string.swap_proc_lip_syncer),
+                        // edtalk, matching hasLipSyncer -- wav2lip is not offered because
+                        // ffpipe no longer opens it.
+                        model = "edtalk",
+                        installed = hasLipSyncer,
+                        on = opts.lipSync,
+                        available = true,
+                        onToggle = { change(opts.copy(lipSync = !opts.lipSync)) },
+                        onSettings = { settingsFor = "lipsync" },
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ProcessorChip(
+                        name = stringResource(R.string.swap_proc_enhancer),
+                        model = "gpen",
+                        installed = hasEnhancer,
+                        on = opts.faceEnhance,
+                        available = true,
+                        onToggle = { change(opts.copy(faceEnhance = !opts.faceEnhance)) },
+                        onSettings = { settingsFor = "enhancer" },
+                    )
+                }
+            }
+        }
+
+
         // ---------------------------------------------------------------- preview
         //
         // One shared before/after viewport replaces separate source/result panels. A
