@@ -9,6 +9,8 @@ package com.facefusion.mobile
 internal data class SavedFaceAssignments(
     val targetRevision: Int,
     val sourceRevision: Int,
+    val personCount: Int,
+    val sourceCount: Int,
     val assignments: Map<Int, Int>,
 )
 
@@ -32,6 +34,8 @@ internal object FaceAssignmentPolicy {
         return SavedFaceAssignments(
             targetRevision = targetRevision,
             sourceRevision = sourceRevision,
+            personCount = personCount,
+            sourceCount = sourceCount,
             assignments = assignments.toMap(),
         )
     }
@@ -45,6 +49,8 @@ internal object FaceAssignmentPolicy {
     ): Boolean =
         saved.targetRevision == targetRevision &&
             saved.sourceRevision == sourceRevision &&
+            saved.personCount == personCount &&
+            saved.sourceCount == sourceCount &&
             save(
                 personCount = personCount,
                 assignments = saved.assignments,
