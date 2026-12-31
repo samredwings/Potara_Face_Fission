@@ -1001,6 +1001,7 @@ class MainActivity : ComponentActivity() {
         }
         NativePipe.setActiveSource(swapSourceIndex.coerceIn(0, prepared.slots.lastIndex))
         NativePipe.setFaceAssignEnabled(swapAssignMode)
+        NativePipe.setFaceAssignUnassignedSkip(swapAssignMode)
         return null
     }
 
@@ -1260,6 +1261,7 @@ class MainActivity : ComponentActivity() {
         resetSwapPersonState()
         swapBrushKeepOriginal = false
         NativePipe.setFaceAssignEnabled(swapAssignMode)
+        NativePipe.setFaceAssignUnassignedSkip(swapAssignMode)
         if (swapAssignMode) {
             // Keep the native swap selector clean: a stale reference would win
             // inside swapAll and silently cut assign mode down to one face.
@@ -3643,6 +3645,11 @@ class MainActivity : ComponentActivity() {
                     appendLog("local still-image swap started; backend=" + forcedBackend +
                               "; ncnnUnit=" + ncnnGpu + "; lowMemory=" + lowMemory)
                     appendLog(BugReport.memorySnapshot(applicationContext))
+                    if (swapAssignMode) {
+                        appendLog("per-person assignments: mappings=${swapPersonAssignments.size}; " +
+                            "identities=${swapPersonIdentity.size}; largestOnly=${opts.largestOnly} " +
+                            "(ignored while per-person assignment is active)")
+                    }
                 }
                 // Per-frame options onto the WARM pipeline, before the frame is swapped with
                 // them. No-ops when nothing is loaded or nothing changed; when the swapper
