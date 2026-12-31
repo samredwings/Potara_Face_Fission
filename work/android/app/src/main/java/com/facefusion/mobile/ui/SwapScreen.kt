@@ -695,7 +695,7 @@ fun SwapScreen(
                                         assignedSlot < 0 -> stringResource(R.string.swap_assign_badge_keep)
                                         else -> stringResource(R.string.swap_assign_badge, assignedSlot + 1)
                                     },
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                     fontSize = 9.sp,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
@@ -750,11 +750,10 @@ fun SwapScreen(
         // there to say WHICH stages will run.
         run {
             Caption(stringResource(R.string.swap_processors))
-            // Styled after upstream FaceFusion's own web UI, which is what these controls
-            // are a port of: ON is a solid red chip with a white label and a filled darker
-            // circle holding a white tick; OFF is a plain surface chip with a flat grey
-            // disc and no tick. Both colours are sampled from a screenshot of it --
-            // #EF4444 and #DC2626, in ui/Theme.kt.
+            // The selected state uses Potara's semantic emerald primary and onPrimary
+            // foreground. Its inner check disc uses the paired container colours, so both
+            // light and dark schemes keep readable contrast; red remains reserved for
+            // errors and recording states.
             //
             // Deliberately NOT Material3's default FilterChip look, which says "selected"
             // with a faint tonal wash and a bare tick. Upstream's row is the thing a user
@@ -781,8 +780,8 @@ fun SwapScreen(
                     enabled = clickable,
                     shape = RoundedCornerShape(8.dp),
                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                    // No border on the red: a solid chip that also has an outline reads as
-                    // two controls stacked.
+                    // No border on the selected emerald chip: a solid fill plus an outline
+                    // would read as two controls stacked.
                     border = if (active) null
                              else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
@@ -814,8 +813,12 @@ fun SwapScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             if (active) {
-                                Icon(Icons.Default.Check, null, Modifier.size(12.dp),
-                                     tint = Color.White)
+                                Icon(
+                                    Icons.Default.Check,
+                                    null,
+                                    Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
                             } else if (!installed) {
                                 Icon(Icons.Default.Add, null, Modifier.size(12.dp),
                                      tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -825,7 +828,7 @@ fun SwapScreen(
                             name,
                             style = MaterialTheme.typography.labelLarge,
                             color = when {
-                                active -> Color.White
+                                active -> MaterialTheme.colorScheme.onPrimary
                                 !installed -> MaterialTheme.colorScheme.onSurfaceVariant
                                 else -> MaterialTheme.colorScheme.onSurface
                             },
@@ -857,7 +860,7 @@ fun SwapScreen(
                                     .size(18.dp)
                                     .clip(CircleShape)
                                     .clickable(enabled = idle) { onSettings() },
-                                tint = if (active) Color.White.copy(alpha = 0.85f)
+                                tint = if (active) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                        else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
