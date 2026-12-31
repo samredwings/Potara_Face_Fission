@@ -62,6 +62,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.facefusion.mobile.R
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 
 /**
  * Everything the two preview panes need to draw themselves.
@@ -622,7 +623,7 @@ fun SwapScreen(
             keepOriginalBrush = keepOriginalBrush,
             onSelect = onSelectSource,
             onKeepOriginal = if (assignMode && !assignmentsSaved) onKeepOriginal else null,
-            enabled = idle && !assignmentBusy,
+            enabled = idle && !assignmentBusy && !assignmentsSaved,
         )
 
         // ---- ASSIGN PER PERSON. Detection and model warm-up are analysis-only.
@@ -644,9 +645,25 @@ fun SwapScreen(
                 }
                 // One source plus "keep the original face" is already useful: it is how
                 // you swap everyone EXCEPT somebody.
-                Switch(checked = assignMode,
-                       onCheckedChange = { onToggleAssignMode() },
-                       enabled = idle && !assignmentsSaved && !assignmentBusy)
+                if (assignMode) {
+                    IconButton(
+                        onClick = onToggleAssignMode,
+                        enabled = idle && !assignmentsSaved && !assignmentBusy,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.swap_assign_skip),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                } else {
+                    Switch(
+                        checked = false,
+                        onCheckedChange = { onToggleAssignMode() },
+                        enabled = idle && !assignmentsSaved && !assignmentBusy,
+                    )
+                }
             }
             if (assignMode) {
                 Text(stringResource(
