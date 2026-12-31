@@ -274,3 +274,20 @@ internal object FaceAssignmentSessionPolicy {
         identityCache = cache?.mapValues { (_, value) -> value.copyOf() },
     )
 }
+
+/**
+ * Validates the selected source against both the UI-owned list and native slot table.
+ *
+ * A still-image target must use the already selected source, not silently fall back to
+ * slot zero when the native pipeline has drifted from the Kotlin source list.
+ */
+internal object NativeSourceSelectionPolicy {
+    fun activeIndex(
+        selectedIndex: Int,
+        kotlinSlotCount: Int,
+        nativeSlotCount: Int,
+    ): Int? {
+        if (kotlinSlotCount <= 0 || nativeSlotCount != kotlinSlotCount) return null
+        return selectedIndex.takeIf { it in 0 until kotlinSlotCount }
+    }
+}
