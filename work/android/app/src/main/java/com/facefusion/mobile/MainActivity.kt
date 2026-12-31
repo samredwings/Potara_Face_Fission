@@ -1037,9 +1037,16 @@ class MainActivity : ComponentActivity() {
         batchSourceMissing = false
         persistBatchJob()
         if (previewWarm) NativePipe.setActiveSource(index)
-        // Source selection is only selection. It must never mutate a person's
-        // assignment just because a person happened to remain highlighted.
-        previewOptionsChanged(reloads = false)
+
+        // Match Live's select-person-then-change-source behaviour. When a person is
+        // highlighted, changing the source chip must update THAT person's identity map;
+        // merely changing activeSource is ignored by sourceForFace for an already assigned
+        // person, which is how a stale/first source could survive a source-chip change.
+        if (swapAssignMode && swapSelectedPerson >= 0 && !savedAssignmentsCurrent) {
+            assignSwapPerson(swapSelectedPerson, index, keepOriginal = false)
+        } else {
+            previewOptionsChanged(reloads = false)
+        }
     }
 
     /** Explicitly assign Keep Original to the currently selected person. */
