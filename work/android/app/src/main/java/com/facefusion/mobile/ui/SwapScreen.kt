@@ -333,6 +333,7 @@ fun SwapScreen(
     onPauseBatch: () -> Unit = {},
     onResumeBatch: () -> Unit = {},
     videoJobActive: Boolean = false,
+    videoJobDelivering: Boolean = false,
     videoJobPaused: Boolean = false,
     videoJobRecoverable: Boolean = false,
     onPauseVideoJob: () -> Unit = {},
@@ -1258,20 +1259,22 @@ fun SwapScreen(
         // Still-image face swaps now use the same explicit start contract as video.
         // Target analysis and model warm-up never generate a swapped result.
         if (!imageTarget || photoMakesVideo || (imageTarget && opts.swapsFace)) Button(
-            onClick = if (run.busy) onCancel
+            onClick = if (videoJobDelivering) ({})
+                      else if (run.busy) onCancel
                       else if (videoJobRecoverable) onResumeVideoJob else onSwap,
-            enabled = run.busy || videoJobRecoverable ||
+            enabled = !videoJobDelivering && (run.busy || videoJobRecoverable ||
                 (idle && sourceReady && hasTarget && !modelsMissing &&
                     (!opts.lipSync || hasVoice) &&
                     (!(opts.faceAnimate && imageTarget) || hasDriver) &&
-                    (!assignMode || assignmentsSaved)),
+                    (!assignMode || assignmentsSaved))),
             modifier = Modifier.fillMaxWidth().height(52.dp)
                 .reportOnScreen { actionOnScreen = it },
             // 14.dp everywhere: the stadium default made the two primary buttons the only
             // fully-round things on a screen of 14.dp panes and cards.
             shape = RoundedCornerShape(14.dp),
         ) { Text(
-            if (videoJobRecoverable) stringResource(R.string.notif_resume)
+            if (videoJobDelivering) "Saving to Gallery…"
+            else if (videoJobRecoverable) stringResource(R.string.notif_resume)
             else stringResource(
                 if (run.busy) R.string.swap_cancel
                 else if (imageTarget && opts.swapsFace) R.string.swap_now
@@ -1738,19 +1741,21 @@ fun SwapScreen(
             shadowElevation = 8.dp,
         ) {
             Button(
-                onClick = if (run.busy) onCancel
+                onClick = if (videoJobDelivering) ({})
+                          else if (run.busy) onCancel
                           else if (videoJobRecoverable) onResumeVideoJob else onSwap,
-                enabled = run.busy || videoJobRecoverable ||
+                enabled = !videoJobDelivering && (run.busy || videoJobRecoverable ||
                     (idle && sourceReady && hasTarget && !modelsMissing &&
                         (!opts.lipSync || hasVoice) &&
                         (!(opts.faceAnimate && imageTarget) || hasDriver) &&
-                        (!assignMode || assignmentsSaved)),
+                        (!assignMode || assignmentsSaved))),
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
             ) { Text(
-                if (videoJobRecoverable) stringResource(R.string.notif_resume)
+                if (videoJobDelivering) "Saving to Gallery…"
+                else if (videoJobRecoverable) stringResource(R.string.notif_resume)
                 else stringResource(
                     if (run.busy) R.string.swap_cancel
                     else if (batch.size > 1 && !photoMakesVideo) R.string.swap_action_batch
