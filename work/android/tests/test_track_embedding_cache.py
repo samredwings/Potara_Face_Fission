@@ -115,12 +115,12 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
         # Swap assignment mode must let every detection reach sourceForFace;
         # the general one-face preference must not filter before identity matching.
         face_selectors = re.findall(
-            r"if\\s*\\(\\s*!byReference\\s*&&\\s*cfg\\.swapLargestOnly\\s*&&\\s*!p_->assignUnassignedSkip\\s*\\)",
+            r"if\s*\(\s*!byReference\s*&&\s*cfg\.swapLargestOnly\s*&&\s*!p_->assignUnassignedSkip\s*\)",
             self.source,
         )
         self.assertEqual(3, len(face_selectors))
         lip_selectors = re.findall(
-            r"if\\s*\\(\\s*!byLipReference\\s*&&\\s*!byReference\\s*&&\\s*cfg\\.swapLargestOnly\\s*&&\\s*!p_->assignUnassignedSkip\\s*\\)",
+            r"if\s*\(\s*!byLipReference\s*&&\s*!byReference\s*&&\s*cfg\.swapLargestOnly\s*&&\s*!p_->assignUnassignedSkip\s*\)",
             self.source,
         )
         self.assertEqual(1, len(lip_selectors))
