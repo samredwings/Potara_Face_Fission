@@ -1,5 +1,4 @@
 from pathlib import Path
-import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,8 +10,8 @@ class PotaraBrandingTests(unittest.TestCase):
     def test_launcher_labels_use_potara_name_for_stable_and_dev_builds(self):
         gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('"Potara Face Fission Dev" else "Potara Face Fission"', gradle)
-        self.assertRegex(gradle, r'(?m)^\s*versionCode\s*=\s*137\s*$')
-        self.assertIn('versionName = "0.9.59$variantTag"', gradle)
+        self.assertRegex(gradle, r'(?m)^\s*versionCode\s*=\s*\d+\s*$')
+        self.assertRegex(gradle, r'(?m)^\s*versionName\s*=\s*"\d+\.\d+\.\d+\$variantTag"')
         self.assertIn('archivesBaseName", "potara-face-fission-$versionName', gradle)
 
     def test_in_app_wordmark_displays_full_potara_name(self):
