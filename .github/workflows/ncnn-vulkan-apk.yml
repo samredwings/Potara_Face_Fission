@@ -125,6 +125,22 @@ jobs:
           test -n "$APK"
           test -s "$APK"
 
+          # Never publish a debug APK that cannot update the established 0.9.56 install.
+          # This fingerprint is taken from the user's known-good 0.9.56-mic-debug.apk.
+          EXPECTED_CERT_SHA256=26e42fd0b5a7a615289a50c34ca5af2b26ca8a2ec1eba4e9919e755b77da7eb2
+          APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/apk-check-signature.txt"
+          ACTUAL_CERT_SHA256="$(sed -n 's/.*certificate SHA-256 digest: //Ip' "$RUNNER_TEMP/apk-check-signature.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "Refusing to publish: APK signing certificate does not match installed 0.9.56." >&2
+            echo "Expected: $EXPECTED_CERT_SHA256" >&2
+            echo "Actual:   ${ACTUAL_CERT_SHA256:-not found}" >&2
+            echo "Restore the original private signing key before building an update." >&2
+            exit 1
+          fi
+          echo "Verified update-compatible signing certificate: $ACTUAL_CERT_SHA256"
+
           CACHE="$(find app/.cxx -type f -name CMakeCache.txt -print -quit)"
           test -n "$CACHE"
           grep -q '^FF_QNN:BOOL=OFF$' "$CACHE"
