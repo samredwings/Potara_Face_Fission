@@ -111,6 +111,20 @@ class TrackEmbeddingCacheTests(unittest.TestCase):
         )[0]
         self.assertIn("assignUnassignedSkip ? kNoSource : assignDefaultSource", resolver)
 
+    def test_per_person_swap_assignments_override_largest_only_selector(self):
+        # In Swap's explicit per-person mode, every detected face must reach sourceForFace;
+        # the general one-face preference must not filter the list before identity matching.
+        face_selectors = re.findall(
+            r"if \\(!byReference && cfg\\.swapLargestOnly &&\\s*!p_->assignUnassignedSkip\\)",
+            self.source,
+        )
+        self.assertEqual(3, len(face_selectors))
+        self.assertIn(
+            "if (!byLipReference && !byReference && cfg.swapLargestOnly &&\\n"
+            "      !p_->assignUnassignedSkip)",
+            self.source,
+        )
+
     def test_single_face_tracker_cannot_hide_faces_in_multi_face_modes(self):
         start = self.source.index("const bool needsFreshDetection =")
         end = self.source.index("if (useTrack)", start)
