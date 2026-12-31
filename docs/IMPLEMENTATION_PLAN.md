@@ -32,7 +32,7 @@ For video, **Cancel means hard stop**. Stop feeding frames at the next safe retu
 - Keep HyperSwap as the stable default. AlphaFace remains experimental until model-specific reference and device validation pass.
 - Do not copy desktop Python processors into Android without native model/pre/post-processing, license review and a test oracle.
 - Target analysis and swap execution are separate operations; target selection must not silently change the output.
-- Person selection and source selection are separate from assignment. Neither selection action may mutate an existing person mapping.
+- Tapping a target person only highlights them. While a person is highlighted, tapping a source explicitly reassigns that one person; with no person selected, source selection only changes the brush for a later Assign action. Other person mappings must remain untouched.
 - Reuse target identity analysis for the frozen snapshot; do not repeat detector/landmarker/recognizer work on every assignment tap.
 - Every behavior change follows test-first development: failing regression, minimal fix, focused tests, full suite.
 - Never commit model weights, user media, SDKs, credentials or signing keys.
