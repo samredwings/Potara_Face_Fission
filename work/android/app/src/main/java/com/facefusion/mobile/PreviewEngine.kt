@@ -422,7 +422,9 @@ class PreviewEngine {
             Swapped = withContext(Dispatchers.Default) {
         if (!isWarm) return@withContext Swapped(null, 0, "Pipeline is not loaded")
         runCatching {
-            val soft = frame.copy(Bitmap.Config.ARGB_8888, false)
+            // ImageDecoder and frameAt already provide ARGB_8888 software bitmaps.
+            // Reuse those pixels; copying a 1458x2592 frame here costs another ~15 MB.
+            val soft = frame.asArgb8888()
             val w = soft.width
             val h = soft.height
             val px = IntArray(w * h)
