@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.60 (versionCode 138) — 2026-12-31
+
+- Fixed stale per-person face assignments: saved snapshots now include the exact detected target-face and source-face counts as well as both list revisions. A swap is rejected when either face count changes, even if a revision counter was not advanced.
+- Added regression coverage proving that a target-face or source-face count change invalidates saved assignments.
+- This is a new install-test identity; CPU and Vulkan APK CI plus on-device RMX5303 acceptance are required before handoff.
+
 ## 0.9.59 (versionCode 137) — 2026-12-31
 
 - Bug reports now prefer the durable timestamped run log even while the Activity still has an in-memory log; added regression coverage for same-process report composition.
