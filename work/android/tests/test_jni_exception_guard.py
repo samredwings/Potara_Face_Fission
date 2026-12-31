@@ -263,8 +263,22 @@ class JniExceptionGuardTests(unittest.TestCase):
                      "jOriginalBgrOut", "jFaceBoxesOut", "jBgrOut"):
             self.assertIn("checkedArrayLength(env, " + name, source)
         kotlin = (ROOT / "app/src/main/java/com/facefusion/mobile/NativePipe.kt").read_text(encoding="utf-8")
-        self.assertEqual(67, source.count("JNIEXPORT "))
-        self.assertEqual(67, kotlin.count("external fun "))
+        native_exports = re.findall(
+            r"JNIEXPORT\s+\w+\s+JNICALL\s+Java_com_facefusion_mobile_NativePipe_(\w+)\s*\(",
+            source,
+        )
+        kotlin_exports = re.findall(r"\bexternal\s+fun\s+(\w+)\s*\(", kotlin)
+        self.assertEqual(
+            set(kotlin_exports),
+            set(native_exports),
+            "Kotlin declarations and JNI exports must have matching method names",
+        )
+        self.assertEqual(len(native_exports), len(set(native_exports)), "duplicate JNI exports")
+        self.assertEqual(
+            len(kotlin_exports),
+            len(set(kotlin_exports)),
+            "duplicate Kotlin external declarations",
+        )
 
 
 
