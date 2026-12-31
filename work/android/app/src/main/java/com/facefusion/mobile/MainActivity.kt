@@ -3620,6 +3620,21 @@ class MainActivity : ComponentActivity() {
                 }
                 lastPipeSeq = PipeGuard.sequence
 
+                // A previewWarm flag is only valid while the native source table still
+                // matches the Kotlin-owned source list. Recover rather than swapping with
+                // a stale slot table after another pipeline owner has touched native state.
+                if (previewWarm && opts.swapsFace) {
+                    val nativeSourceCount = withContext(Dispatchers.Default) {
+                        NativePipe.sourceSlotCount()
+                    }
+                    if (NativeSourceSelectionPolicy.activeIndex(
+                            swapSourceIndex, sources.size, nativeSourceCount) == null) {
+                        appendLog("native source slots changed; rebuilding before still-image swap")
+                        previews.invalidate()
+                        previewWarm = false
+                    }
+                }
+
                 previewBusy = true
                 previewNote = null
                 if (performSwap) {
@@ -3627,6 +3642,7 @@ class MainActivity : ComponentActivity() {
                     BugReport.beginRun(applicationContext, "local still-image swap started")
                     appendLog("local still-image swap started; backend=" + forcedBackend +
                               "; ncnnUnit=" + ncnnGpu + "; lowMemory=" + lowMemory)
+                    appendLog(BugReport.memorySnapshot(applicationContext))
                 }
                 // Per-frame options onto the WARM pipeline, before the frame is swapped with
                 // them. No-ops when nothing is loaded or nothing changed; when the swapper
@@ -3704,12 +3720,42 @@ class MainActivity : ComponentActivity() {
                     pushLipSelection()
                 }
 
+                // The selected source is authoritative for a still image. Always reapply it
+                // at the native boundary, even when the model pipeline was already warm.
+                if (opts.swapsFace) {
+                    val nativeSourceCount = withContext(Dispatchers.Default) {
+                        NativePipe.sourceSlotCount()
+                    }
+                    val activeSource = NativeSourceSelectionPolicy.activeIndex(
+                        selectedIndex = swapSourceIndex,
+                        kotlinSlotCount = sources.size,
+                        nativeSlotCount = nativeSourceCount,
+                    )
+                    if (activeSource == null) {
+                        val reason = "selected source unavailable: selected=${swapSourceIndex + 1}; " +
+                            "Kotlin slots=${sources.size}; native slots=$nativeSourceCount"
+                        appendLog("still-image swap aborted; $reason")
+                        previewNote = "The selected source is unavailable. Re-select a source and retry."
+                        swappedFrame = null
+                        return@launch
+                    }
+                    withContext(Dispatchers.Default) {
+                        NativePipe.setActiveSource(activeSource)
+                    }
+                    if (performSwap) {
+                        appendLog("still-image source slot=${activeSource + 1}/$nativeSourceCount")
+                    }
+                }
+
                 if (!performSwap) {
                     swappedFrame = null
                     previewNote = "Faces ready. Review assignments, save them, then press Swap Now."
                     return@launch
                 }
                 val swapStartedAt = android.os.SystemClock.elapsedRealtime()
+                appendLog("native runtime: " + NativePipe.runtimeNote())
+                appendLog(BugReport.memorySnapshot(applicationContext))
+                withContext(Dispatchers.Default) { NativePipe.resetStats() }
                 appendLog("local still-image inference dispatched; frame=" +
                           frame.width + "x" + frame.height)
                 val out = previews.swap(frame, previewAtMs, voiceFile?.absolutePath)
@@ -3720,6 +3766,11 @@ class MainActivity : ComponentActivity() {
                           "; elapsed=" + swapElapsedMs + "ms; error=" +
                           (out.error ?: "none") +
                           (out.bitmap?.let { "; output=" + it.width + "x" + it.height } ?: ""))
+                val stageSummary = withContext(Dispatchers.Default) {
+                    NativePipe.stageMillis()
+                }
+                if (stageSummary.isNotBlank()) appendLog(stageSummary)
+                appendLog(BugReport.memorySnapshot(applicationContext))
                 when {
                     out.error != null -> { previewNote = out.error; swappedFrame = null }
                     out.faces == 0 -> {
