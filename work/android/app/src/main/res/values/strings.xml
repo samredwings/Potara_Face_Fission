@@ -589,7 +589,8 @@ Turning it off runs your own Swap settings instead. This is experimental: the en
     <string name="live_assign_kept">This person keeps their own face</string>
     <string name="swap_assign_on">Select a person, choose a source, then assign and save. Nothing swaps until Swap Now.</string>
     <string name="swap_assign_off">Every detected face uses the selected source unless you enable per-person assignments.</string>
-        <string name="swap_assign_hint">Select a person, choose a source, then tap Assign. Faces marked SKIP remain unchanged. You can save without assigning every detected face.</string>
+        <string name="swap_assign_hint">Select a person, then choose a source to assign it to them. You can also choose a source first and tap Assign. Faces marked SKIP remain unchanged.</string>
+    <string name="swap_assign_skip">Skip face recognition</string>
     <string name="swap_assign_apply">Assign selected</string>
     <string name="swap_assign_save">Save assignments</string>
     <string name="swap_assign_edit">Edit assignments</string>
