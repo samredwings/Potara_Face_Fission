@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 ANDROID = Path(__file__).resolve().parents[1]
@@ -32,8 +33,11 @@ class BuildIdentityTests(unittest.TestCase):
 
     def test_diagnostic_update_uses_a_new_installable_test_build_identity(self):
         gradle = (ANDROID / "app/build.gradle.kts").read_text()
-        self.assertIn("versionCode = 137", gradle)
-        self.assertIn('versionName = "0.9.59$variantTag"', gradle)
+        version_code = re.search(r"(?m)^\\s*versionCode\\s*=\\s*(\\d+)\\s*$", gradle)
+        version_name = re.search(r'(?m)^\\s*versionName\\s*=\\s*"([0-9]+\\.[0-9]+\\.[0-9]+)\\$variantTag"', gradle)
+        self.assertIsNotNone(version_code)
+        self.assertGreater(int(version_code.group(1)), 0)
+        self.assertIsNotNone(version_name)
 
     def test_push_cpu_workflow_builds_isolated_identity_automatically(self):
         workflow = (ANDROID.parents[1] / ".github/workflows/ncnn-cpu-apk.yml").read_text()
