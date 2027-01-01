@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 (versionCode 139) — 2027-01-01
+
+- Medium fix release: per-person assignment mode now overrides the global Largest face only selector across swap, enhancement, lip-sync and face-edit passes.
+- Changing the source chip while a person is highlighted now reassigns that selected person; the compact accessible X exits recognition mode.
+- Added a CI-enforced MAJOR.MINOR.PATCH policy and a one-step versionCode increment check for every new APK build.
+- Developer CPU APK identity: `0.10.0-dev-mic-debug`, versionCode `139`, package `com.facefusion.mobile.dev.debug`.
+
 ## 2027-01-01 — selected source reassignment and recognition skip
 
 - Changing the source chip while a person is highlighted in Swap now reassigns only that person to the newly selected source. Choosing a source with no person highlighted still changes the brush for the next explicit Assign action.
