@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Tuple
 
 GRADLE_PATH = "work/android/app/build.gradle.kts"
-VERSION_CODE_RE = re.compile(r"(?m)^\\s*versionCode\\s*=\\s*(\\d+)\\s*$")
+VERSION_CODE_RE = re.compile(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$")
 VERSION_NAME_RE = re.compile(
-    r'(?m)^\\s*versionName\\s*=\\s*"([0-9]+\\.[0-9]+\\.[0-9]+)\\$variantTag"'
+    r'(?m)^\s*versionName\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)\$variantTag"'
 )
 
 
