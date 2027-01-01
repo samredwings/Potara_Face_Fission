@@ -2,12 +2,12 @@
 
 **Repository:** https://github.com/samredwings/Potara_Face_Fission
 **Branch policy:** `main` only; no feature branches; no force-push.
-**Last committed source snapshot:** `9b1b700398a1dfb0434bdf2711d6aa6f823813ce` on `main` (`0.10.0`, versionCode `139`). The current uncommitted package migration targets `0.10.1`, versionCode `140`; that build is not CI-verified yet.
+**Last committed source snapshot:** `98fdfaaff80c72129e4f00fd0db7cd094028987f` on `main` (`0.10.2`, versionCode `141`). Android CPU/JVM, NCNN CPU APK and NCNN Vulkan APK workflows passed on this exact commit; generated debug APK identities and hashes are recorded in `TESTING_STRATEGY.md`.
 **January 1 audit baseline:** `08d667c7e2c54d55fc5fd1e480e1c6bf117f1634` introduced selected-source reassignment and multi-face assignment precedence.
-**Last committed app baseline:** `0.10.0`, versionCode `139`.
+**Last committed app baseline:** `0.10.2`, versionCode `141`.
 **Current package target:** `com.potara.facefission` (debug `.debug`, parallel developer `.dev.debug`). This is a new install identity; retain the old app and export/import model assets manually.
 **Workflow automation:** the existing `VideoJobAgent` covers one durable video job, not the planned file-defined continuous mixed-route loop. See [WORKFLOW_AUTOMATION_PLAN.md](WORKFLOW_AUTOMATION_PLAN.md); hosted-video implementation is gated on the user's exact Space URL.
-**Current worktree checks:** 244/244 Python regressions and version bump validation pass. Android Gradle unit/lint have not run successfully because the Android Gradle plugin could not be resolved in this environment.
+**Current source checks:** 245/245 Python regressions and version bump validation pass. Android Gradle tests/lint and CPU/Vulkan APK assembly passed in exact-commit GitHub Actions; the local environment still lacks Android SDK components for a reproducible local Gradle build.
 **Platform:** Android ARM64; Kotlin/Compose, JNI/C++, NCNN CPU/Vulkan and native Qualcomm QNN paths.
 **Status:** M1/M2 code paths and source-level regression coverage are present. M1 now has one centralized `DISABLED` / `EDITING` / `ASSIGNING` session owner; M2 now includes encoder EOS retry/drain and prompt input-Image closure. Target-device acceptance for M1/M2 remains open. This document is the active execution plan; older roadmap history is retained in `DEVELOPMENT_ROADMAP.md`.
 ---

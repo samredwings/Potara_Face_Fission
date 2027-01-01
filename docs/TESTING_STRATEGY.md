@@ -1,10 +1,20 @@
 # Testing strategy
 
-**Current status snapshot:** 2027-01-01; source snapshot `4bc93712b0053cb858edc86e68fbbdcdbe7be6f2`; app `0.10.1` / versionCode `140`. The audit's 2026-12 run records below are historical. Physical handset, quality and release gates remain open.
+**Current status snapshot:** 2027-01-01; source snapshot `98fdfaaff80c72129e4f00fd0db7cd094028987f`; app `0.10.2` / versionCode `141`. The audit's older run records below are historical. Physical handset, quality and release gates remain open.
 
-The current worktree changes the app namespace/identity to `com.potara.facefission` and targets `0.10.2` / versionCode `141`. Historical run records below retain their original package IDs and must not be used as evidence for the renamed build.
+The current app namespace/identity is `com.potara.facefission`. Historical run records below retain their original package IDs and must not be used as evidence for the renamed build.
 
-Worktree validation: **244/244 Python regressions** and the SemVer/versionCode gate pass. Android Gradle unit/lint validation is pending: the available environment could not resolve the Android Gradle plugin from configured repositories, so this is not reported as a successful build.
+Local source validation: **245 Python regressions** and the SemVer/versionCode gate pass. The local environment could not complete an Android Gradle build because Android SDK components were unavailable; the exact-commit GitHub Actions workflows provide the Android validation below.
+
+## Current-head CI verification — 2027-01-01
+
+The exact `98fdfaaff80c72129e4f00fd0db7cd094028987f` commit passed all three workflows:
+
+- Android CPU/JVM checks, run [`53171248029`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/53171248029): Python/source checks, native stub build, Gradle tests and lint passed.
+- NCNN CPU ARM64 debug APK, run [`53171260811`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/53171260811), artifact ID `18414850895`: `potara-face-fission-0.10.2-cpu-dev-debug.apk`, SHA-256 `dfab3bdf4ce321f417702bd1c355ebda7ec7835b5b3793d97b1331a54e651eed`.
+- NCNN Vulkan ARM64 debug APK, run [`53171267521`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/53171267521), artifact ID `18414910539`: `potara-face-fission-0.10.2-vulkan-dev-debug.apk`, SHA-256 `db6d64503427155e8a8daf8868e0b2bb2e8173a75d8a547f98571d4d89b2776e`.
+
+Both APKs have valid ZIP structure and the ARM64 native library; build metadata confirms the expected package/version and backend flags. This does not establish target-device inference, image/video quality, or signed-release readiness.
 
 ## 2027-01-01 verification snapshot
 

@@ -4,10 +4,10 @@ This is the physical-device gate for M1–M3. Host CI and emulator smoke do not 
 
 ## Build an install-safe CPU test APK
 
-The **Build NCNN CPU Debug APK** workflow now produces the isolated developer package automatically for pushes to `main` that touch the workflow or `work/android/**`. This is the preferred route; no manual dispatch is needed after a code/test push.
+The **Build NCNN CPU Debug APK** workflow is configured to produce the isolated developer package for pushes to `main` that touch the workflow or `work/android/**`. A push-triggered run can still end as `action_required` without starting jobs when GitHub requires approval; if that happens, use **Run workflow** on `main` and select the successful dispatched run instead.
 
 1. Open [the CPU APK workflow](https://github.com/samredwings/Potara_Face_Fission/actions/workflows/ncnn-cpu-apk.yml).
-2. Select the latest successful run on `main` whose commit contains the encoder fix and the current workflow.
+2. Select the latest successful run on `main` whose commit contains the changes being tested; if the push run says `action_required`, dispatch the workflow and select that successful run.
 3. Download the artifact named `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug`.
 4. Extract the ZIP and install the APK named in `build-info.txt`.
 
@@ -22,9 +22,11 @@ This first acceptance pass is CPU/NCNN ARM64: Vulkan OFF, OpenMP ON, QNN OFF. Do
 ## Current candidate policy
 
 - **Do not use a December 0.9.57 APK for the January 1 assignment pass.**
-- Preferred candidate: the latest successful CPU ARM64 push artifact on current `main`, package `com.potara.facefission.dev.debug`, verified in `build-info.txt`.
+- Preferred candidate: the latest successful CPU ARM64 artifact on current `main`, whether produced by a push or manual dispatch, package `com.potara.facefission.dev.debug`, verified in `build-info.txt`.
 - The audited January 1 CPU candidate was `08d667c7e2c54d55fc5fd1e480e1c6bf117f1634`, app `0.9.60-dev-mic-debug`, versionCode `138`, SHA-256 `251c4d3fafb0a919c900ead8abb5ee2e16dff4a484b6399b4b01701b9cb34ba6`, artifact ID `18378495719`.
-- The package-migration candidate is app `0.10.1-dev-mic-debug`, versionCode `140`; wait for its exact CI artifact ID and SHA-256, then record those values before handset testing. No new artifact is claimed until CI produces it.
+- Current CPU candidate: app `0.10.2-dev-mic-debug`, versionCode `141`, package `com.potara.facefission.dev.debug`, source `98fdfaaff80c72129e4f00fd0db7cd094028987f`, artifact ID `18414850895`, SHA-256 `dfab3bdf4ce321f417702bd1c355ebda7ec7835b5b3793d97b1331a54e651eed`.
+- Optional Vulkan candidate: app `0.10.2-dev-mic-debug`, versionCode `141`, package `com.potara.facefission.dev.debug`, artifact ID `18414910539`, SHA-256 `db6d64503427155e8a8daf8868e0b2bb2e8173a75d8a547f98571d4d89b2776e`.
+- Both exact-commit artifacts exist and passed workflow/package checks; these values are build evidence only, not physical-device acceptance.
 - Build: NCNN ARM64 CPU, OpenMP ON, Vulkan OFF, QNN OFF.
 - These values are CI/build evidence only; they do not close the physical-device gate.
 

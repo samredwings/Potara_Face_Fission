@@ -43,12 +43,13 @@ the parallel developer debug package is `com.potara.facefission.dev.debug`.
 This is a new Android application identity relative to historical `com.facefusion.mobile`
 builds, so in-place upgrade and private-data migration are not supported.
 
-The current package migration and build-number hardening target:
+Current committed identity on `main`:
 
-- Previous committed: `0.10.1`, versionCode `140`
-- Target: `0.10.2`, versionCode `141`
-- Target developer debug versionName: `0.10.2-dev-mic-debug`
-- Target developer package ID: `com.potara.facefission.dev.debug`
+- Version: `0.10.2`, versionCode `141`
+- Developer debug versionName: `0.10.2-dev-mic-debug`
+- Developer package ID: `com.potara.facefission.dev.debug`
+- Exact source commit: `98fdfaaff80c72129e4f00fd0db7cd094028987f`
+- Android CPU/JVM, CPU APK, and Vulkan APK workflows passed on this commit; see [testing strategy](TESTING_STRATEGY.md) for run IDs and artifact checksums.
 
-The January 1 audit APK remains historical: `0.9.60-dev-mic-debug`, versionCode `138`,
+Earlier January 1 audit APKs remain historical: `0.9.60-dev-mic-debug`, versionCode `138`,
 package `com.facefusion.mobile.dev.debug`.
