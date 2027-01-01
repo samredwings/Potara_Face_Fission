@@ -159,9 +159,15 @@ jobs:
           cp "$APK" ../../artifacts/
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/apk-check/badging.txt"
           grep -F "package: name='$EXPECTED_APP_ID'" "$RUNNER_TEMP/apk-check/badging.txt"
+          VERSION_CODE="$(sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" "$RUNNER_TEMP/apk-check/badging.txt")"
+          VERSION_NAME="$(sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" "$RUNNER_TEMP/apk-check/badging.txt")"
+          test -n "$VERSION_CODE"
+          test -n "$VERSION_NAME"
           {
             echo "APK=$(basename "$APK")"
             echo "APPLICATION_ID=$EXPECTED_APP_ID"
+            echo "VERSION_NAME=$VERSION_NAME"
+            echo "VERSION_CODE=$VERSION_CODE"
             echo "PARALLEL_INSTALL=$PARALLEL_INSTALL"
             echo "COMMIT=$GITHUB_SHA"
             echo "BACKEND=NCNN"
