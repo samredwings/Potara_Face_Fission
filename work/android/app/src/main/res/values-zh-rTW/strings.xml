@@ -592,6 +592,7 @@
     <string name="bfs_base_mode_title">高品質 / Base · Qwen-Image-2.1</string>
 
     <!-- Explicit per-person assignment workflow -->
+    <string name="swap_assign_skip">略過人臉辨識</string>
     <string name="swap_assign_apply">指派給選取人物</string>
     <string name="swap_assign_save">儲存指派</string>
     <string name="swap_assign_edit">編輯指派</string>
