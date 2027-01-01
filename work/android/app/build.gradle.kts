@@ -566,8 +566,9 @@ android {
         // 140 = 0.10.1 (2027-01-01): CPU/offline build hardening, hosted-route blocking
         //        and CPU-mode defaults for NCNN-only APKs.
         // 141 = 0.10.2 (2027-01-01): Maven resolution and release-workflow hardening.
-        versionCode = 141
-        versionName = "0.10.2$variantTag"    // "-dev" marks the explicit developer identity
+        // 142 = 0.10.3 (2027-01-02): source browsing no longer mutates a completed face assignment.
+        versionCode = 142
+        versionName = "0.10.3$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }

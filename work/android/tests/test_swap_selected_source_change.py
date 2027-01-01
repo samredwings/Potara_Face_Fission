@@ -6,17 +6,15 @@ JAVA = ROOT / "app/src/main/java/com/potara/facefission"
 
 
 class SwapSelectedSourceChangeTests(unittest.TestCase):
-    def test_changing_source_reassigns_the_highlighted_person(self):
+    def test_changing_source_only_moves_the_brush_without_reassigning_a_person(self):
         activity = (JAVA / "MainActivity.kt").read_text(encoding="utf-8")
         handler = activity.split("private fun selectSwapSource(", 1)[1].split(
             "private fun selectSwapKeepOriginal(", 1
         )[0]
-        self.assertIn("swapAssignMode && swapSelectedPerson >= 0", handler)
-        self.assertIn(
-            "assignSwapPerson(swapSelectedPerson, index, keepOriginal = false)",
-            handler,
-        )
-        self.assertIn("!savedAssignmentsCurrent", handler)
+        self.assertIn("FaceAssignmentSessionPolicy.selectSource(", handler)
+        self.assertIn("NativePipe.setActiveSource(index)", handler)
+        self.assertIn("previewOptionsChanged(reloads = false)", handler)
+        self.assertNotIn("assignSwapPerson(", handler)
 
     def test_assignment_mode_has_an_accessible_compact_skip_control(self):
         screen = (JAVA / "ui/SwapScreen.kt").read_text(encoding="utf-8")

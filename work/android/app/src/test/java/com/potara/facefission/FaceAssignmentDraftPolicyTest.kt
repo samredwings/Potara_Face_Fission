@@ -33,6 +33,20 @@ class FaceAssignmentDraftPolicyTest {
         assertFalse(selected.keepOriginalBrush)
     }
 
+    @Test fun selectingASourceWhileAPersonIsHighlightedDoesNotChangeAnyAssignment() {
+        val before = original.copy(
+            selectedPerson = 1,
+            assignments = mapOf(0 to 1),
+        )
+
+        val selected = FaceAssignmentDraftPolicy.selectSource(before, source = 2, sourceCount = 3)
+
+        assertNotNull(selected)
+        assertEquals(1, selected!!.selectedPerson)
+        assertEquals(2, selected.activeSource)
+        assertEquals(mapOf(0 to 1), selected.assignments)
+    }
+
     @Test fun explicitAssignChangesOnlyTheRequestedPerson() {
         val selected = original.copy(selectedPerson = 2)
         val assigned = FaceAssignmentDraftPolicy.assignPerson(

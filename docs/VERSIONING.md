@@ -45,8 +45,8 @@ builds, so in-place upgrade and private-data migration are not supported.
 
 Current committed identity on `main`:
 
-- Version: `0.10.2`, versionCode `141`
-- Developer debug versionName: `0.10.2-dev-mic-debug`
+- Version: `0.10.3`, versionCode `142`
+- Developer debug versionName: `0.10.3-dev-mic-debug`
 - Developer package ID: `com.potara.facefission.dev.debug`
 - Exact source commit: `98fdfaaff80c72129e4f00fd0db7cd094028987f`
 - Android CPU/JVM, CPU APK, and Vulkan APK workflows passed on this commit; see [testing strategy](TESTING_STRATEGY.md) for run IDs and artifact checksums.

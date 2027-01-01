@@ -113,6 +113,39 @@ class FaceAssignmentSessionPolicyTest {
         assertNull(cleared.identityCache)
     }
 
+    @Test fun changingSourceAfterAssignmentCannotRetagThePreviouslyAssignedPerson() {
+        val editing = enabledSession()
+        val personOne = FaceAssignmentSessionPolicy.selectPerson(editing, 0, 2)!!
+        val assigningPersonOne = FaceAssignmentSessionPolicy.beginAssignment(personOne)!!
+        val personOneDraft = FaceAssignmentDraftPolicy.assignPerson(
+            assigningPersonOne.draft, person = 0, source = 1, keepOriginal = false,
+            personCount = 2, sourceCount = 2,
+        )!!
+        val afterFirstAssignment = FaceAssignmentSessionPolicy.completeAssignment(
+            assigningPersonOne, personOneDraft, FloatArray(512) { 1f },
+        )!!
+
+        val afterChangingSource = FaceAssignmentSessionPolicy.selectSource(
+            afterFirstAssignment, source = 0, sourceCount = 2,
+        )!!
+
+        assertEquals(mapOf(0 to 1), afterChangingSource.draft.assignments)
+        assertEquals(0, afterChangingSource.draft.activeSource)
+
+        val personTwo = FaceAssignmentSessionPolicy.selectPerson(afterChangingSource, 1, 2)!!
+        val assigningPersonTwo = FaceAssignmentSessionPolicy.beginAssignment(personTwo)!!
+        val personTwoDraft = FaceAssignmentDraftPolicy.assignPerson(
+            assigningPersonTwo.draft, person = 1, source = 0, keepOriginal = false,
+            personCount = 2, sourceCount = 2,
+        )!!
+        val completed = FaceAssignmentSessionPolicy.completeAssignment(
+            assigningPersonTwo, personTwoDraft, FloatArray(512) { 2f },
+        )!!
+
+        assertEquals(mapOf(0 to 1, 1 to 0), completed.draft.assignments)
+        assertEquals(listOf(1f, 1f), completed.identities[0]!!.take(2))
+    }
+
     @Test fun sourceCursorChangesDoNotUnlockSavedAssignments() {
         val editing = FaceAssignmentSessionPolicy.withIdentities(
             FaceAssignmentSessionPolicy.updateDraft(
