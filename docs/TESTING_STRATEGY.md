@@ -1,5 +1,23 @@
 # Testing strategy
 
+**Current status snapshot:** 2027-01-01; source snapshot `9b1b700398a1dfb0434bdf2711d6aa6f823813ce`; app `0.10.0` / versionCode `139`. The audit's 2026-12 run records below are historical. Physical handset, quality and release gates remain open.
+
+The current worktree changes the app namespace/identity to `com.potara.facefission` and targets `0.10.1` / versionCode `140`. Historical run records below retain their original package IDs and must not be used as evidence for the renamed build.
+
+Worktree validation: **244/244 Python regressions** and the SemVer/versionCode gate pass. Android Gradle unit/lint validation is pending: the available environment could not resolve the Android Gradle plugin from configured repositories, so this is not reported as a successful build.
+
+## 2027-01-01 verification snapshot
+
+| Check | Exact result |
+|---|---|
+| Audit baseline | `08d667c7e2c54d55fc5fd1e480e1c6bf117f1634`; app `0.9.60` / versionCode `138` |
+| January 1 CPU/JVM CI | 233 Python regressions and Kotlin/Robolectric/lint/Release Kotlin checks passed in run `53080562318` |
+| January 1 CPU APK CI | Run `53080562343` passed; `com.facefusion.mobile.dev.debug`, `0.9.60-dev-mic-debug`, versionCode `138`, SHA-256 `251c4d3fafb0a919c900ead8abb5ee2e16dff4a484b6399b4b01701b9cb34ba6`, artifact ID `18378495719` |
+| January 1 Vulkan CI | Run `53080562317` completed native build, Gradle tests/lint/APK assembly, but the former stable-certificate gate rejected the isolated debug signer and skipped upload |
+| January 1 Vulkan policy | Changed to parallel-install `com.potara.facefission.dev.debug` identity; this change is source-tested but is not itself a successful CI artifact |
+| Current local source suite | 241 Python regressions pass after the Vulkan identity and signer-policy patch |
+| Physical acceptance | Open: RMX5303 still/video, quality, Live, batch, memory/thermal, model recovery and signed release |
+
 ## Automated layers
 
 | Layer | Current result | Coverage |
@@ -30,9 +48,9 @@ The new encoder input-Image close-before-queue regression is included in the Kot
 
 ## RMX5303 test install and hardware acceptance
 
-The **Build NCNN CPU Debug APK** workflow now defaults pushes to `main` to the isolated developer identity: it sets `-PdevBuild=true`, verifies application ID `com.facefusion.mobile.dev.debug`, and uploads `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug`. Manual dispatch also defaults `parallel_install=true`; explicitly setting it false builds the ordinary `com.facefusion.mobile.debug` identity. See [DEVICE_ACCEPTANCE.md](DEVICE_ACCEPTANCE.md) for installation and handset procedure.
+The **Build NCNN CPU Debug APK** workflow defaults pushes to `main` to the isolated developer identity: it sets `-PdevBuild=true`, verifies application ID `com.potara.facefission.dev.debug`, and uploads `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug`. Manual dispatch also defaults `parallel_install=true`; explicitly setting it false builds `com.potara.facefission.debug`. See [DEVICE_ACCEPTANCE.md](DEVICE_ACCEPTANCE.md) for installation and handset procedure.
 
-This developer-debug package is distinct from the existing `com.facefusion.mobile.debug` install. Keep the existing app installed; do not uninstall it to replace it with an ephemeral-runner debug-signed APK. The parallel app has its own private storage and may need to download models again. The build is ARM64 NCNN CPU (Vulkan OFF, OpenMP ON, QNN OFF), intended as the first RMX5303 encoder/reliability pass.
+This developer-debug package is distinct from the legacy `com.facefusion.mobile.debug` install. Keep the legacy app installed; export/import model files using the app's supported model backup flow and verify the imported inventory. The new package's preferences and job history do not migrate. The build is ARM64 NCNN CPU (Vulkan OFF, OpenMP ON, QNN OFF), intended as the first RMX5303 encoder/reliability pass.
 
 Follow [DEVICE_ACCEPTANCE.md](DEVICE_ACCEPTANCE.md) for the full procedure, test order and acceptance criteria. M1–M3 remain **open** until still assignment, the formerly failing long-video finalization, Pause/Resume, hard Cancel, partial-output cleanup and the next-job recovery are verified on the physical RMX5303. Host CI does not close this gate.
 

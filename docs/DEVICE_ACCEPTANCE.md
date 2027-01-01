@@ -11,24 +11,22 @@ The **Build NCNN CPU Debug APK** workflow now produces the isolated developer pa
 3. Download the artifact named `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug`.
 4. Extract the ZIP and install the APK named in `build-info.txt`.
 
-The automatic push build sets `PARALLEL_INSTALL=true`, adds `-PdevBuild=true`, and verifies application ID `com.facefusion.mobile.dev.debug` before upload. A manual **Run workflow** dispatch also defaults `parallel_install=true`; explicitly turning it off builds the ordinary `com.facefusion.mobile.debug` identity instead.
+The automatic push build sets `PARALLEL_INSTALL=true`, adds `-PdevBuild=true`, and verifies application ID `com.potara.facefission.dev.debug` before upload. A manual **Run workflow** dispatch also defaults `parallel_install=true`; explicitly turning it off builds `com.potara.facefission.debug`.
 
-The existing debug app uses application ID `com.facefusion.mobile.debug`. Install the parallel developer build alongside it. **Do not uninstall the existing app** to install this test build.
+Legacy builds used application ID `com.facefusion.mobile.debug`; the renamed app uses `com.potara.facefission.debug`. The package migration creates a separate app identity. Export/import models and retain the legacy app until the new package has verified local models and settings.
 
 The debug workflow does not use the persistent release keystore. Treat its APK as an independent test install, not as an update to another installation with the same package ID. The separate developer package preserves the existing app's private model files and settings. The new app has its own private storage, so it may need to download its model files again; ensure enough free storage and use Wi-Fi.
 
 This first acceptance pass is CPU/NCNN ARM64: Vulkan OFF, OpenMP ON, QNN OFF. Do not interpret it as QNN or Vulkan validation.
 
-## Current verified CPU candidate (2026-12-27)
+## Current candidate policy
 
-- Source commit: `c9c925d57bd88603d859ee45b192f96ef588edec`
-- Artifact: `potara-face-fission-ncnn-cpu-arm64-parallel-device-debug` (ID `17933822754`)
-- APK: `potara-face-fission-0.9.57-dev-debug.apk`
-- Package: `com.facefusion.mobile.dev.debug` (safe to install alongside `com.facefusion.mobile.debug`)
-- APK SHA-256: `7457bf0b808df1006fea0c2f75d5695990b9faf80fbf33736b38abf495df73cf`
-- Artifact ZIP SHA-256: `4db51da8b549342f6909e9251f757764540fec958df23bd1f4b4db33f900cff9`
+- **Do not use a December 0.9.57 APK for the January 1 assignment pass.**
+- Preferred candidate: the latest successful CPU ARM64 push artifact on current `main`, package `com.potara.facefission.dev.debug`, verified in `build-info.txt`.
+- The audited January 1 CPU candidate was `08d667c7e2c54d55fc5fd1e480e1c6bf117f1634`, app `0.9.60-dev-mic-debug`, versionCode `138`, SHA-256 `251c4d3fafb0a919c900ead8abb5ee2e16dff4a484b6399b4b01701b9cb34ba6`, artifact ID `18378495719`.
+- The package-migration candidate is app `0.10.1-dev-mic-debug`, versionCode `140`; wait for its exact CI artifact ID and SHA-256, then record those values before handset testing. No new artifact is claimed until CI produces it.
 - Build: NCNN ARM64 CPU, OpenMP ON, Vulkan OFF, QNN OFF.
-- These values were cross-checked against the GitHub Actions verification log and downloaded artifact. They do not close the physical-device gate.
+- These values are CI/build evidence only; they do not close the physical-device gate.
 
 ## Record the test environment
 

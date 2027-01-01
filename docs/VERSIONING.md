@@ -38,9 +38,17 @@ becomes `0.10.0`, not `0.10.60`.
 
 ## Current identity
 
-The 2027-01-01 multi-face assignment fixes are classified as a medium fix:
+Current namespace/application ID: `com.potara.facefission`. Debug IDs append `.debug`;
+the parallel developer debug package is `com.potara.facefission.dev.debug`.
+This is a new Android application identity relative to historical `com.facefusion.mobile`
+builds, so in-place upgrade and private-data migration are not supported.
 
-- Previous: `0.9.60`, versionCode `138`
-- Current: `0.10.0`, versionCode `139`
-- Developer debug versionName: `0.10.0-dev-mic-debug`
-- Developer package ID: `com.facefusion.mobile.dev.debug`
+The active uncommitted package migration and CPU/offline behavior target:
+
+- Previous committed: `0.10.0`, versionCode `139`
+- Target: `0.10.1`, versionCode `140`
+- Target developer debug versionName: `0.10.1-dev-mic-debug`
+- Target developer package ID: `com.potara.facefission.dev.debug`
+
+The January 1 audit APK remains historical: `0.9.60-dev-mic-debug`, versionCode `138`,
+package `com.facefusion.mobile.dev.debug`.

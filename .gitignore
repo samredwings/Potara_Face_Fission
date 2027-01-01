@@ -97,6 +97,10 @@ work/qnn/htp_backend_*.json
 
 # Release signing. The keystore is NOT recoverable -- back it up somewhere safe. If it is
 # lost, no future build can ever update an already-installed app.
+*.keystore
+*.jks
+keystore.properties
+**/keystore.properties
 work/android/*.jks
 work/android/keystore.properties
 

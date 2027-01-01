@@ -6,7 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CPP = ROOT / "app/src/main/cpp"
-JAVA = ROOT / "app/src/main/java/com/facefusion/mobile"
+JAVA = ROOT / "app/src/main/java/com/potara/facefission"
 UI = JAVA / "ui/SwapScreen.kt"
 
 
@@ -49,7 +49,7 @@ class AuditRemediationTests(unittest.TestCase):
 
     def test_i420_conversion_rejects_odd_or_overflowing_dimensions_before_allocation(self):
         source = read(CPP / "ffjni.cpp")
-        body = source.split("Java_com_facefusion_mobile_NativePipe_bgrToI420", 1)[1]
+        body = source.split("Java_com_potara_facefission_NativePipe_bgrToI420", 1)[1]
         body = body.split("}  // extern", 1)[0]
         self.assertIn("checkedI420ByteCount", body)
         self.assertLess(body.index("checkedI420ByteCount"), body.index("std::vector<uint8_t> bgr"))
@@ -159,12 +159,12 @@ class AuditRemediationTests(unittest.TestCase):
         source = read(CPP / "ffjni.cpp")
         for symbol in ("assignFaceAt", "contentScore", "detectFaces", "setReferenceFaceAt",
                        "addLipReferenceFaceAt", "resizeBgr", "rotateBgr"):
-            block = source.split("Java_com_facefusion_mobile_NativePipe_" + symbol, 1)[1]
+            block = source.split("Java_com_potara_facefission_NativePipe_" + symbol, 1)[1]
             block = block.split("JNIEXPORT", 1)[0]
             self.assertIn("checkBgrArray", block, symbol)
-        yuv = source.split("Java_com_facefusion_mobile_NativePipe_yuvToBgr", 1)[1]
+        yuv = source.split("Java_com_potara_facefission_NativePipe_yuvToBgr", 1)[1]
         self.assertIn("checkedPlaneSpan", yuv)
-        live = source.split("Java_com_facefusion_mobile_NativePipe_liveFrame", 1)[1]
+        live = source.split("Java_com_potara_facefission_NativePipe_liveFrame", 1)[1]
         self.assertIn("checkedPlaneSpan", live)
 
     def test_native_pipeline_checks_every_model_output_shape_before_indexing(self):
@@ -224,11 +224,11 @@ class ProcessingConsentSourceTests(unittest.TestCase):
         for phrase in ("generative full-image edit", "body proportions", "background",
                        "on-device Hyperswap", "bfs_hosted_complete_warning"):
             self.assertIn(phrase, strings)
-        source = read(ROOT / "app/src/main/java/com/facefusion/mobile/BfsHosted.kt")
+        source = read(ROOT / "app/src/main/java/com/potara/facefission/BfsHosted.kt")
         for phrase in ("exact body proportions", "legs", "furniture", "background",
                        "same position and scale"):
             self.assertIn(phrase, source)
-        main = read(ROOT / "app/src/main/java/com/facefusion/mobile/MainActivity.kt")
+        main = read(ROOT / "app/src/main/java/com/potara/facefission/MainActivity.kt")
         self.assertIn("bfs_hosted_complete_warning", main)
 
     def test_hosted_upload_keeps_its_separate_consent_notice(self):
@@ -240,7 +240,7 @@ class ProcessingConsentSourceTests(unittest.TestCase):
     def test_headless_selftest_intent_is_consumed_and_requires_processing_consent(self):
         main = read(JAVA / "MainActivity.kt")
         selftest = main.split('if (intent?.getStringExtra("selftest") != null) {', 1)[1].split(
-            "// adb: am start -n com.facefusion.mobile/.MainActivity --es api start", 1
+            "// adb: am start -n com.potara.facefission/.MainActivity --es api start", 1
         )[0]
         self.assertIn('intent?.removeExtra("selftest")', selftest)
         self.assertIn("runWithProcessingConsent {", selftest)

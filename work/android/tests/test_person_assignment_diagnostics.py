@@ -19,7 +19,7 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         self.assertIn("return false;", body[body.index("if (!chosen)"): ])
 
     def test_swap_person_assignment_serializes_native_pipeline_access(self):
-        source = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
+        source = (ROOT / "work/android/app/src/main/java/com/potara/facefission/MainActivity.kt").read_text(encoding="utf-8")
         start = source.index("private fun assignSwapPerson(")
         end = source.index("\n    private fun selectSwapPerson(", start)
         body = source[start:end]
@@ -43,8 +43,8 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         self.assertIn("sourceListRevision == sourceRevision", body)
 
     def test_native_source_count_is_checked_before_assigning(self):
-        kotlin = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/NativePipe.kt").read_text(encoding="utf-8")
-        preview = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/PreviewEngine.kt").read_text(encoding="utf-8")
+        kotlin = (ROOT / "work/android/app/src/main/java/com/potara/facefission/NativePipe.kt").read_text(encoding="utf-8")
+        preview = (ROOT / "work/android/app/src/main/java/com/potara/facefission/PreviewEngine.kt").read_text(encoding="utf-8")
         header = (ROOT / "work/android/app/src/main/cpp/ffpipe.h").read_text(encoding="utf-8")
         cpp = FFPIPE.read_text(encoding="utf-8")
         jni = (ROOT / "work/android/app/src/main/cpp/ffjni.cpp").read_text(encoding="utf-8")
@@ -55,12 +55,12 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         self.assertIn("NativePipe_sourceSlotCount", jni)
 
     def test_source_list_mutations_advance_assignment_generation(self):
-        source = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
+        source = (ROOT / "work/android/app/src/main/java/com/potara/facefission/MainActivity.kt").read_text(encoding="utf-8")
         self.assertIn("@Volatile private var sourceListRevision = 0", source)
         self.assertEqual(source.count("sourceListRevision++"), 4)
 
     def test_swap_face_detection_serializes_shared_native_pipeline_access(self):
-        source = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
+        source = (ROOT / "work/android/app/src/main/java/com/potara/facefission/MainActivity.kt").read_text(encoding="utf-8")
         start = source.index("LaunchedEffect(originalFrame, showFaceBoxes, swapAssignMode, previewWarm,")
         end = source.index("\n                LaunchedEffect(sourceUri, targetVersion", start)
         body = source[start:end]
@@ -75,7 +75,7 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
 
 
     def test_swap_mode_toggle_restores_skip_unassigned_semantics(self):
-        source = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
+        source = (ROOT / "work/android/app/src/main/java/com/potara/facefission/MainActivity.kt").read_text(encoding="utf-8")
         toggle = source.split("private fun toggleSwapAssign()", 1)[1].split(
             "private fun clearSwapAssignments()", 1
         )[0]
@@ -89,7 +89,7 @@ class PersonAssignmentDiagnosticsTests(unittest.TestCase):
         self.assertIn("NativePipe.setFaceAssignUnassignedSkip(swapAssignMode)", register)
 
     def test_video_swap_completion_rewarms_preview_and_face_detection(self):
-        source = (ROOT / "work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
+        source = (ROOT / "work/android/app/src/main/java/com/potara/facefission/MainActivity.kt").read_text(encoding="utf-8")
         start = source.index("LaunchedEffect(sourceUri, targetVersion, modelsMissing, opts.swapsFace")
         end = source.index("\n                AppScaffold(", start)
         body = source[start:end]

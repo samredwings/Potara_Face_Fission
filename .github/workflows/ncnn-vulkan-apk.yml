@@ -101,6 +101,7 @@ jobs:
               :app:lintDebug \
               :app:assembleDebug \
               -PncnnOnly=true \
+              -PdevBuild=true \
               --no-daemon 2>&1 | tee "$LOG_FILE"
             GRADLE_STATUS=${PIPESTATUS[0]}
             set -e
@@ -125,21 +126,13 @@ jobs:
           test -n "$APK"
           test -s "$APK"
 
-          # Never publish a debug APK that cannot update the established 0.9.56 install.
-          # This fingerprint is taken from the user's known-good 0.9.56-mic-debug.apk.
-          EXPECTED_CERT_SHA256=26e42fd0b5a7a615289a50c34ca5af2b26ca8a2ec1eba4e9919e755b77da7eb2
           APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/apk-check-signature.txt" 2>&1
           ACTUAL_CERT_SHA256="$(sed -n 's/.*certificate SHA-256 digest: //Ip' "$RUNNER_TEMP/apk-check-signature.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          if [ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "Refusing to publish: APK signing certificate does not match installed 0.9.56." >&2
-            echo "Expected: $EXPECTED_CERT_SHA256" >&2
-            echo "Actual:   ${ACTUAL_CERT_SHA256:-not found}" >&2
-            echo "Restore the original private signing key before building an update." >&2
-            exit 1
-          fi
-          echo "Verified update-compatible signing certificate: $ACTUAL_CERT_SHA256"
+          test -n "$ACTUAL_CERT_SHA256"
+          echo "Verified Vulkan debug signing certificate: $ACTUAL_CERT_SHA256"
+          echo "Identity policy: isolated com.potara.facefission.dev.debug; not an update to 0.9.56"
 
           CACHE="$(find app/.cxx -type f -name CMakeCache.txt -print -quit)"
           test -n "$CACHE"
@@ -168,7 +161,8 @@ jobs:
           {
             echo "APK=$(basename "$APK")"
             echo "COMMIT=$GITHUB_SHA"
-            echo "APPLICATION_ID=com.facefusion.mobile.debug"
+            echo "APPLICATION_ID=com.potara.facefission.dev.debug"
+            echo "PARALLEL_INSTALL=true"
             echo "SIGNING_CERT_SHA256=$ACTUAL_CERT_SHA256"
             echo "BACKEND=NCNN"
             echo "NCNN_COMMIT=e8a008917ed6e477b14abf48ccb3a95fe6a778f6"
@@ -182,13 +176,13 @@ jobs:
           } > ../../artifacts/build-info.txt
           cat ../../artifacts/build-info.txt
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/apk-check/badging.txt"
-          grep -F "package: name='com.facefusion.mobile.debug'" "$RUNNER_TEMP/apk-check/badging.txt"
+          grep -F "package: name='com.potara.facefission.dev.debug'" "$RUNNER_TEMP/apk-check/badging.txt"
           sed -n '1,5p' "$RUNNER_TEMP/apk-check/badging.txt"
 
       - name: Upload verified Vulkan APK
         uses: actions/upload-artifact@v4
         with:
-          name: potara-face-fission-ncnn-vulkan-arm64-debug
+          name: potara-face-fission-ncnn-vulkan-arm64-parallel-device-debug
           path: artifacts/*
           if-no-files-found: error
           retention-days: 14

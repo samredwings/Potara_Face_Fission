@@ -2,7 +2,7 @@ from pathlib import Path
 import unittest
 
 
-SOURCE = Path(__file__).parents[1] / "app/src/main/java/com/facefusion/mobile/BfsHosted.kt"
+SOURCE = Path(__file__).parents[1] / "app/src/main/java/com/potara/facefission/BfsHosted.kt"
 
 
 class HostedBfsSafetyTests(unittest.TestCase):
@@ -85,7 +85,7 @@ class HostedBfsSafetyTests(unittest.TestCase):
         self.assertIn("Quality / Base · Qwen-Image-2.1", self.code +
                       (Path(__file__).parents[1] / "app/src/main/res/values/strings.xml").read_text())
         self.assertIn("seed=${hosted.seedUsed}", self.main if hasattr(self, "main") else
-                      (Path(__file__).parents[1] / "app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text())
+                      (Path(__file__).parents[1] / "app/src/main/java/com/potara/facefission/MainActivity.kt").read_text())
 
     def test_result_bitmap_decode_samples_before_pixel_allocation(self):
         self.assertIn('ResultImagePolicy.sampleSize(bounds.outWidth, bounds.outHeight)', self.code)
@@ -126,7 +126,7 @@ class HostedBfsMemoryLifecycleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.main = (Path(__file__).parents[1] /
-                    "app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
+                    "app/src/main/java/com/potara/facefission/MainActivity.kt").read_text(encoding="utf-8")
         cls.route = cls.main.split("private fun runBfsHosted(options: BfsHosted.Options)", 1)[1].split("private fun runSwap()", 1)[0]
         cls.release = cls.main.split("private suspend fun releaseNativePipelineForHostedSwap()", 1)[1].split("private fun runBfsHosted(options: BfsHosted.Options)", 1)[0]
 

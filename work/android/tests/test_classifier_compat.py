@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-JAVA = ROOT / "app/src/main/java/com/facefusion/mobile"
+JAVA = ROOT / "app/src/main/java/com/potara/facefission"
 
 
 class ClassifierCompatibilityTests(unittest.TestCase):

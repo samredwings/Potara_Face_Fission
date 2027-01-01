@@ -101,32 +101,32 @@ class JniExceptionGuardTests(unittest.TestCase):
         source = CPP.read_text(encoding="utf-8")
         exports = dict(jni_export_bodies(source))
         expected = {
-            "Java_com_facefusion_mobile_NativePipe_setSource": [
+            "Java_com_potara_facefission_NativePipe_setSource": [
                 ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "ffcv::Image img"),
             ],
-            "Java_com_facefusion_mobile_NativePipe_addSource": [
+            "Java_com_potara_facefission_NativePipe_addSource": [
                 ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "ffcv::Image img"),
             ],
-            "Java_com_facefusion_mobile_NativePipe_setPortrait": [
+            "Java_com_potara_facefission_NativePipe_setPortrait": [
                 ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "ffcv::Image img"),
             ],
-            "Java_com_facefusion_mobile_NativePipe_portraitFrame": [
+            "Java_com_potara_facefission_NativePipe_portraitFrame": [
                 ("checkBgrArray(env, jFrame", "GetByteArrayRegion(jFrame", "ffcv::Image img"),
                 ("checkBgrArray(env, jDriver", "GetByteArrayRegion(jDriver", "ffcv::Image d"),
             ],
-            "Java_com_facefusion_mobile_NativePipe_processFrame": [
+            "Java_com_potara_facefission_NativePipe_processFrame": [
                 ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "ffcv::Image img"),
             ],
-            "Java_com_facefusion_mobile_NativePipe_processFrameAt": [
+            "Java_com_potara_facefission_NativePipe_processFrameAt": [
                 ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "ffcv::Image img"),
             ],
-            "Java_com_facefusion_mobile_NativePipe_argbToBgr": [
+            "Java_com_potara_facefission_NativePipe_argbToBgr": [
                 ("checkArrayLength(env, jArgb", "GetIntArrayRegion(jArgb", "std::vector<int32_t> px"),
             ],
-            "Java_com_facefusion_mobile_NativePipe_bgrToArgb": [
+            "Java_com_potara_facefission_NativePipe_bgrToArgb": [
                 ("checkArrayLength(env, jBgr", "GetByteArrayRegion(jBgr", "std::vector<uint8_t> bgr"),
             ],
-            "Java_com_facefusion_mobile_NativePipe_bgrToImagePlanes": [
+            "Java_com_potara_facefission_NativePipe_bgrToImagePlanes": [
                 ("checkBgrArray(env, jBgr", "GetByteArrayRegion(jBgr", "std::vector<uint8_t> bgr"),
             ],
         }
@@ -170,11 +170,11 @@ class JniExceptionGuardTests(unittest.TestCase):
         source = CPP.read_text(encoding="utf-8")
         exports = dict(jni_export_bodies(source))
         cases = {
-            "Java_com_facefusion_mobile_NativePipe_argbToBgr": (
+            "Java_com_potara_facefission_NativePipe_argbToBgr": (
                 "checkedFramePixelCount(w, h",
                 ["GetIntArrayRegion(jArgb", "std::vector<int32_t> px"],
             ),
-            "Java_com_facefusion_mobile_NativePipe_bgrToArgb": (
+            "Java_com_potara_facefission_NativePipe_bgrToArgb": (
                 "checkedFramePixelCount(w, h",
                 ["GetByteArrayRegion(jBgr", "std::vector<uint8_t> bgr"],
             ),
@@ -185,7 +185,7 @@ class JniExceptionGuardTests(unittest.TestCase):
                 check_at = body.index(dimension_check)
                 for token in dependent_work:
                     self.assertGreater(body.index(token), check_at, f"{name}: {token} precedes the size check")
-        output_body = exports["Java_com_facefusion_mobile_NativePipe_bgrToArgb"]
+        output_body = exports["Java_com_potara_facefission_NativePipe_bgrToArgb"]
         self.assertLess(
             output_body.index("checkedFramePixelCount(dstW, dstH"),
             output_body.index("std::vector<int32_t> out"),
@@ -248,7 +248,7 @@ class JniExceptionGuardTests(unittest.TestCase):
 
     def test_lip_reference_count_is_bounded_before_multiplication_or_allocation(self):
         source = CPP.read_text(encoding="utf-8")
-        body = source.split("Java_com_facefusion_mobile_NativePipe_setLipReferences", 1)[1]
+        body = source.split("Java_com_potara_facefission_NativePipe_setLipReferences", 1)[1]
         body = body.split("}, [&]() -> jboolean", 1)[0]
         bound = body.index("n > std::numeric_limits<jsize>::max() / 512")
         multiply = body.index("static_cast<size_t>(n) * 512")
@@ -262,9 +262,9 @@ class JniExceptionGuardTests(unittest.TestCase):
         for name in ("jPadding", "jSliders", "jPcm", "jY", "jU", "jV",
                      "jOriginalBgrOut", "jFaceBoxesOut", "jBgrOut"):
             self.assertIn("checkedArrayLength(env, " + name, source)
-        kotlin = (ROOT / "app/src/main/java/com/facefusion/mobile/NativePipe.kt").read_text(encoding="utf-8")
+        kotlin = (ROOT / "app/src/main/java/com/potara/facefission/NativePipe.kt").read_text(encoding="utf-8")
         native_exports = re.findall(
-            r"JNIEXPORT\s+\w+\s+JNICALL\s+Java_com_facefusion_mobile_NativePipe_(\w+)\s*\(",
+            r"JNIEXPORT\s+\w+\s+JNICALL\s+Java_com_potara_facefission_NativePipe_(\w+)\s*\(",
             source,
         )
         kotlin_exports = re.findall(r"\bexternal\s+fun\s+(\w+)\s*\(", kotlin)

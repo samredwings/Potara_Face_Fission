@@ -103,7 +103,7 @@
     <string name="swap_share">Share</string>
 
     <string name="swap_advanced">Advanced</string>
-    <string name="swap_defaults">FaceFusion defaults</string>
+    <string name="swap_defaults">Potara defaults</string>
     <!-- %1$s weight, %2$s pixel boost label, %3$s mask blur -->
     <string name="swap_advanced_summary">weight %1$s   %2$s   blur %3$s</string>
     <string name="swap_reset_defaults">Reset to defaults</string>
@@ -334,7 +334,7 @@
     <string name="set_about">About</string>
     <!-- %1$s is the version name, %2$d the version code -->
     <string name="set_about_version">Version %1$s (build %2$d)</string>
-    <string name="set_about_body">Potara Face Fission is an offline port of FaceFusion\'s default face-swap path to the Qualcomm Hexagon NPU. The pipeline, the models, the option names, defaults and ranges are all FaceFusion\'s.</string>
+    <string name="set_about_body">Potara Face Fission is a CPU-first Android app based on FaceFusion\'s face-swap pipeline. Local processing runs on the device; optional hosted services require a network connection and explicit consent. Processing is subject to the upstream model terms.</string>
     <string name="set_about_author">Created by Henry Ruhs.</string>
     <string name="set_link_project">This project on GitHub</string>
     <string name="set_link_upstream">FaceFusion (original) on GitHub</string>

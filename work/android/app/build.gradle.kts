@@ -41,6 +41,9 @@ val ncnnDir = file("../ncnn")
 val hasNcnn = File(ncnnDir, "lib/libncnn.a").exists()
 val cpuOnlyBuild = providers.gradleProperty("cpuOnly").orNull?.equals("true", ignoreCase = true) == true
 val ncnnOnlyBuild = providers.gradleProperty("ncnnOnly").orNull?.equals("true", ignoreCase = true) == true
+val offlineOnlyBuild = providers.gradleProperty("offlineOnly").orNull?.let {
+    it.toBooleanStrictOrNull() ?: throw GradleException("-PofflineOnly must be true or false")
+} ?: false
 require(!(cpuOnlyBuild && ncnnOnlyBuild)) {
     "-PcpuOnly=true and -PncnnOnly=true are mutually exclusive build profiles."
 }
@@ -155,7 +158,7 @@ android {
         abortOnError = true
     }
 
-    namespace = "com.facefusion.mobile"
+    namespace = "com.potara.facefission"
     // ⚠ compileSdk tracks targetSdk (35), which is what the manifest and the behaviour
     // changes are written against.  It was moved DOWN to 34 in #3 because that PR's build
     // container only had platform 34 -- "sufficient for compilation" is true and is not the
@@ -164,8 +167,10 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.facefusion.mobile$idSuffix"
+        applicationId = "com.potara.facefission$idSuffix"
         buildConfigField("boolean", "DEV_BUILD", devBuild.toString())
+        buildConfigField("boolean", "CPU_ONLY", cpuOnlyBuild.toString())
+        buildConfigField("boolean", "OFFLINE_ONLY", offlineOnlyBuild.toString())
         minSdk = 31                 // SM8750 / HTP v79 is far above this
         targetSdk = 35
         // ⚠ 0.1.1 IS SIGNED WITH A DIFFERENT KEY THAN 0.1.0.  The 0.1.0 keystore was lost,
@@ -558,8 +563,10 @@ android {
         //        and exact detected target/source counts, rejecting stale snapshots.
         // 139 = 0.10.0 (2027-01-01): multi-face selector precedence, selected source
         //        reassignment and accessible recognition exit.
-        versionCode = 139
-        versionName = "0.10.0$variantTag"    // "-dev" marks the explicit developer identity
+        // 140 = 0.10.1 (2027-01-01): CPU/offline build hardening, hosted-route blocking
+        //        and CPU-mode defaults for NCNN-only APKs.
+        versionCode = 140
+        versionName = "0.10.1$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }

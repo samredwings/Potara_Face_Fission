@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCREEN = ROOT / "app/src/main/java/com/facefusion/mobile/ui/SwapScreen.kt"
+SCREEN = ROOT / "app/src/main/java/com/potara/facefission/ui/SwapScreen.kt"
 
 
 class SwapAssignmentRunGuardTests(unittest.TestCase):

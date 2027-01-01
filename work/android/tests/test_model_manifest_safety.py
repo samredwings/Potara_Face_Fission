@@ -2,8 +2,8 @@ from pathlib import Path
 import unittest
 
 
-SOURCE = Path(__file__).parents[1] / "app/src/main/java/com/facefusion/mobile/ModelDownload.kt"
-POLICY = Path(__file__).parents[1] / "app/src/main/java/com/facefusion/mobile/ModelManifestPolicy.kt"
+SOURCE = Path(__file__).parents[1] / "app/src/main/java/com/potara/facefission/ModelDownload.kt"
+POLICY = Path(__file__).parents[1] / "app/src/main/java/com/potara/facefission/ModelManifestPolicy.kt"
 
 
 class ModelManifestSafetyTests(unittest.TestCase):
@@ -90,7 +90,7 @@ class ModelDownloadCancellationSafetyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = (Path(__file__).parents[1] /
-                      "app/src/main/java/com/facefusion/mobile/ModelDownload.kt").read_text(encoding="utf-8")
+                      "app/src/main/java/com/potara/facefission/ModelDownload.kt").read_text(encoding="utf-8")
 
     def test_cancel_disconnects_the_active_manifest_or_model_http_connection(self):
         self.assertIn("activeConnection?.disconnect()", self.source)

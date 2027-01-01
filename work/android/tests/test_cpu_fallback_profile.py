@@ -4,7 +4,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CPP = ROOT / "app/src/main/cpp/ffnn_ncnn.cpp"
-MODEL_PATHS = ROOT / "app/src/main/java/com/facefusion/mobile/ModelPaths.kt"
+MODEL_PATHS = ROOT / "app/src/main/java/com/potara/facefission/ModelPaths.kt"
 
 
 class CpuFallbackProfileTests(unittest.TestCase):
