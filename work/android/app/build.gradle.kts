@@ -549,12 +549,17 @@ android {
         //               self-tests; bind model manifest variants to explicit QNN/NCNN backends;
         //               pin the model inventory and upstream weights, and add P0 safety coverage.
         // Every changed install-test APK receives a fresh version name and code.
+        // Version format: MAJOR.MINOR.PATCH. Small fix = patch +1; medium fix = minor +1
+        // and reset patch; major change = major +1 and reset minor/patch. CI enforces a
+        // one-step SemVer bump and versionCode +1 against the parent commit.
         // 136 = 0.9.58 (2026-12-28): encoder Image lifecycle fix test build.
         // 137 = 0.9.59 (2026-12-31): prefer the durable timestamped diagnostic run log.
         // 138 = 0.9.60 (2026-12-31): bind saved face assignments to both face-list revisions
         //        and exact detected target/source counts, rejecting stale snapshots.
-        versionCode = 138
-        versionName = "0.9.60$variantTag"    // "-dev" marks the explicit developer identity
+        // 139 = 0.10.0 (2027-01-01): multi-face selector precedence, selected source
+        //        reassignment and accessible recognition exit.
+        versionCode = 139
+        versionName = "0.10.0$variantTag"    // "-dev" marks the explicit developer identity
         setProperty("archivesBaseName", "potara-face-fission-$versionName")
         manifestPlaceholders["appLabel"] = appLabel
         ndk { abiFilters += "arm64-v8a" }
