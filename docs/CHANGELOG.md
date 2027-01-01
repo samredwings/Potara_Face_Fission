@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2 (versionCode 141) — 2027-01-01
+
+- Added a Maven Central mirror fallback for Gradle dependency resolution and longer, bounded 429 retries in CPU, Vulkan and signed-release workflows.
+- Added the signed CPU release workflow's SemVer/versionCode bump gate.
+
 ## 0.10.1 (versionCode 140) — 2027-01-01
 
 - Added an explicit `-PofflineOnly=true` build mode; CPU builds remain hybrid-online-capable by default.

@@ -71,6 +71,11 @@ class BuildIdentityTests(unittest.TestCase):
     def test_signed_release_verifies_the_new_stable_package_id(self):
         workflow = (ANDROID.parents[1] / ".github/workflows/signed-cpu-release.yml").read_text()
         self.assertIn("package: name='com.potara.facefission'", workflow)
+        self.assertIn("check_version_bump.py --base-ref HEAD^", workflow)
+
+    def test_maven_central_mirror_fallback_is_configured_for_ci_rate_limits(self):
+        settings = (ANDROID / "settings.gradle.kts").read_text()
+        self.assertIn("maven-central.storage-download.googleapis.com/maven2", settings)
 
 
 if __name__ == "__main__":

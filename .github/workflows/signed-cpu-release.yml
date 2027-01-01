@@ -109,6 +109,9 @@ jobs:
       - name: Python regressions
         run: python3 -m unittest discover -s work/android/tests -p 'test_*.py' -v
 
+      - name: Enforce SemVer and Android build-number bump
+        run: python3 work/android/tests/check_version_bump.py --base-ref HEAD^
+
       - name: Build release APK
         shell: bash
         working-directory: work/android

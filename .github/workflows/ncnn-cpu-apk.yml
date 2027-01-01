@@ -102,7 +102,7 @@ jobs:
           if [ "$PARALLEL_INSTALL" = "true" ]; then
             GRADLE_FLAGS+=("-PdevBuild=true")
           fi
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4 5; do
             LOG_FILE="$RUNNER_TEMP/gradle-cpu-${GITHUB_RUN_ID}.log"
             set +e
             ./gradlew \
@@ -116,9 +116,9 @@ jobs:
             if [ "$GRADLE_STATUS" -eq 0 ]; then
               exit 0
             fi
-            if grep -Eq 'HTTP 429|status code 429|Too Many Requests' "$LOG_FILE" && [ "$attempt" -lt 3 ]; then
+            if grep -Eq 'HTTP 429|status code 429|Too Many Requests' "$LOG_FILE" && [ "$attempt" -lt 5 ]; then
               echo "Maven Central rate-limited this Gradle attempt (HTTP 429); retrying after backoff."
-              sleep "$((attempt * 30))"
+              sleep "$((attempt * 60))"
             else
               exit "$GRADLE_STATUS"
             fi

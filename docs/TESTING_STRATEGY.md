@@ -1,8 +1,8 @@
 # Testing strategy
 
-**Current status snapshot:** 2027-01-01; source snapshot `9b1b700398a1dfb0434bdf2711d6aa6f823813ce`; app `0.10.0` / versionCode `139`. The audit's 2026-12 run records below are historical. Physical handset, quality and release gates remain open.
+**Current status snapshot:** 2027-01-01; source snapshot `4bc93712b0053cb858edc86e68fbbdcdbe7be6f2`; app `0.10.1` / versionCode `140`. The audit's 2026-12 run records below are historical. Physical handset, quality and release gates remain open.
 
-The current worktree changes the app namespace/identity to `com.potara.facefission` and targets `0.10.1` / versionCode `140`. Historical run records below retain their original package IDs and must not be used as evidence for the renamed build.
+The current worktree changes the app namespace/identity to `com.potara.facefission` and targets `0.10.2` / versionCode `141`. Historical run records below retain their original package IDs and must not be used as evidence for the renamed build.
 
 Worktree validation: **244/244 Python regressions** and the SemVer/versionCode gate pass. Android Gradle unit/lint validation is pending: the available environment could not resolve the Android Gradle plugin from configured repositories, so this is not reported as a successful build.
 
@@ -15,7 +15,7 @@ Worktree validation: **244/244 Python regressions** and the SemVer/versionCode g
 | January 1 CPU APK CI | Run `53080562343` passed; `com.facefusion.mobile.dev.debug`, `0.9.60-dev-mic-debug`, versionCode `138`, SHA-256 `251c4d3fafb0a919c900ead8abb5ee2e16dff4a484b6399b4b01701b9cb34ba6`, artifact ID `18378495719` |
 | January 1 Vulkan CI | Run `53080562317` completed native build, Gradle tests/lint/APK assembly, but the former stable-certificate gate rejected the isolated debug signer and skipped upload |
 | January 1 Vulkan policy | Changed to parallel-install `com.potara.facefission.dev.debug` identity; this change is source-tested but is not itself a successful CI artifact |
-| Current local source suite | 241 Python regressions pass after the Vulkan identity and signer-policy patch |
+| Current local source suite | 244 Python regressions pass after the package migration and build identity patch |
 | Physical acceptance | Open: RMX5303 still/video, quality, Live, batch, memory/thermal, model recovery and signed release |
 
 ## Automated layers

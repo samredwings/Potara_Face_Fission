@@ -12,7 +12,7 @@ Potara Face Fission is an Android on-device face-swapping application based on
   of the core face-processing pipeline. See
   [content-classification removal](docs/CONTENT_GATE_REMOVAL.md).
 - Kotlin/JNI compatibility seams remain so existing app paths keep their interfaces.
-- The last committed `main` snapshot is `9b1b700398a1dfb0434bdf2711d6aa6f823813ce` (`0.10.0`, versionCode `139`). The current worktree targets `0.10.1` / 140; it has not yet passed CI.
+- The current `main` snapshot is `4bc93712b0053cb858edc86e68fbbdcdbe7be6f2` (`0.10.1`, versionCode `140`). The CPU APK and Android CPU/JVM workflows passed on that exact commit; the Vulkan APK workflow requires its observed Maven Central 429 retry to be hardened before it can be claimed green.
 - The NCNN CPU APK workflow is CPU-only and hybrid-online-capable. `-PofflineOnly=true` explicitly disables hosted processing and LAN access; CPU inference does not imply the network features are closed.
 - The Android application ID and source namespace are now `com.potara.facefission`; this identity will install separately from legacy `com.facefusion.mobile` apps, whose private data does not transfer automatically.
 - The [local workflow automation plan](docs/WORKFLOW_AUTOMATION_PLAN.md) records the current VideoJobAgent/batch gaps, the intended file-driven CPU/hosted coordinator, and the Hugging Face video integration gate.

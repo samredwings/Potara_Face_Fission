@@ -82,8 +82,9 @@ cd work/android
 
 `stage_ncnn.sh` copies the static archive and both ncnn header roots to the ignored
 `work/android/ncnn/` staging directory. Gradle checks the staged metadata before accepting
-`-PcpuOnly=true`; it rejects Vulkan-enabled or non-OpenMP archives. The generated APK is
-`app/build/outputs/apk/debug/facefusion-mobile-0.9.41-debug.apk`.
+`-PcpuOnly=true`; it rejects Vulkan-enabled or non-OpenMP archives. The generated CPU debug
+APK is named `potara-face-fission-<version>-debug.apk` under
+`app/build/outputs/apk/debug/`.
 
 The CPU-only build keeps the same JNI and face-processing pipeline. QNN probe functions
 remain ABI-compatible but report that QNN is disabled; automatic backend selection then
