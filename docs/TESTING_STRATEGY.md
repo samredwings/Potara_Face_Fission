@@ -1,10 +1,22 @@
 # Testing strategy
 
-**Current status snapshot:** 2027-01-01; source snapshot `98fdfaaff80c72129e4f00fd0db7cd094028987f`; app `0.10.2` / versionCode `141`. The audit's older run records below are historical. Physical handset, quality and release gates remain open.
+**Current status snapshot:** 2027-01-02; source snapshot `7261d5f88066da3c7ac258144cbd9d75b0642f79`; app `0.10.3` / versionCode `142`. The older run records below are historical. Realme RMX5303 device acceptance, image-quality acceptance and signed-release gates remain open.
 
 The current app namespace/identity is `com.potara.facefission`. Historical run records below retain their original package IDs and must not be used as evidence for the renamed build.
 
-Local source validation: **245 Python regressions** and the SemVer/versionCode gate pass. The local environment could not complete an Android Gradle build because Android SDK components were unavailable; the exact-commit GitHub Actions workflows provide the Android validation below.
+Local source validation: **245 Python regressions** and the SemVer/versionCode gate pass. The local Gradle attempt could not download Gradle 8.13 because the runner's connection to services.gradle.org timed out; exact-commit GitHub Actions completed the Android build/test checks successfully.
+
+## Exact-commit validation — 2027-01-02
+
+All three workflows passed on `7261d5f88066da3c7ac258144cbd9d75b0642f79`:
+
+- Android CPU/JVM checks, run [`53210653998`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/53210653998): Python regressions, ARM64 native C++ compile with backend stubs, Kotlin/Robolectric tests, Android lint and Release Kotlin compilation passed.
+- NCNN CPU ARM64 debug APK, run [`53210653950`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/53210653950), artifact ID `18429129639`, artifact ZIP SHA-256 `ec62b0f5a88815d737ffcadb53dd79d968a40b541517606a6d5ee80f86c6a7e9`. CI APK SHA-256 `835fcf15bee0a167aae4a8b5cf5cd73faf40aca7b838317d99571ffc6fade968`; NCNN revision `e8a008917ed6e477b14abf48ccb3a95fe6a778f6`; ARM64; Vulkan OFF; OpenMP ON; QNN OFF.
+- NCNN Vulkan ARM64 debug APK, run [`53210653951`](https://github.com/samredwings/Potara_Face_Fission/actions/runs/53210653951), artifact ID `18430311445`, artifact ZIP SHA-256 `d3e147b36718d5a741d4edf0a2d43e822e7b3e5805402d20bb266532da24280e`. CI APK SHA-256 `4ad262a3d6b812209f7e4e5556a07204b6a840f5c8c7acc78864ffd8e0841fb2`; NCNN revision `e8a008917ed6e477b14abf48ccb3a95fe6a778f6`; ARM64; Vulkan/SimpleVK ON; OpenMP ON; QNN OFF.
+
+Both packages were verified by CI as `com.potara.facefission.dev.debug`, versionName `0.10.3-dev-mic-debug`, versionCode `142`. Both APK payloads were then locally re-signed using the separately supplied private debug keystore (the key itself is not stored in this repository); the re-signed APKs passed JAR signature verification and ZIP CRC checks. Final local signed APK SHA-256 values: CPU `2ebd50bb554643d8aa17c29bcd446aceb706c07a1fba7191af9770dfbdfc4708`; Vulkan `e4f2157e6e33929207f1c855e058f63a0113cdb218084880e6d8858ac2a56681`. The local signing output uses JAR/V1 signing; the CI artifacts before this local signing step used the CI-provided debug signer. The supplied key's certificate must match the certificate on the installed app for an in-place update.
+
+This proves code/test/build/package correctness on CI and APK signature integrity against the supplied key. It does **not** prove the bug is fixed on the physical handset. RMX5303 acceptance must still confirm that assigning Person 1 to S2, changing the source selection, then assigning Person 2 to S1 leaves Person 1 tagged S2 and Person 2 tagged S1. No real-device test or image-quality improvement is claimed yet.
 
 ## Current-head CI verification — 2027-01-01
 

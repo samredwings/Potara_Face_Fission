@@ -5,7 +5,7 @@
 - Fixed Swap per-person wrong_swap: changing the active source chip now changes only the source brush/cursor. It no longer triggers an implicit reassignment of the highlighted person, so completed face tags remain stable when browsing sources.
 - Kept assignment mutation behind the explicit Assign selected action; the Live screen's existing select-person-then-change-source behavior is unchanged.
 - Added regressions for source selection after a completed assignment, preserving Person 1's mapping while assigning Person 2, and ensuring the Swap source-click handler cannot call the assignment routine.
-- Android CPU/JVM, NCNN CPU APK, and NCNN Vulkan APK workflows plus RMX5303 device acceptance are required before the build is treated as verified.
+- Exact-commit Android CPU/JVM, NCNN CPU APK, and NCNN Vulkan APK workflows all passed on 2027-01-02 (see Testing Strategy). Realme RMX5303 device acceptance remains open; no handset validation or image-quality improvement is claimed.
 
 ## 0.10.2 (versionCode 141) — 2027-01-01
 

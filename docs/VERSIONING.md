@@ -48,8 +48,8 @@ Current committed identity on `main`:
 - Version: `0.10.3`, versionCode `142`
 - Developer debug versionName: `0.10.3-dev-mic-debug`
 - Developer package ID: `com.potara.facefission.dev.debug`
-- Exact source commit: `98fdfaaff80c72129e4f00fd0db7cd094028987f`
-- Android CPU/JVM, CPU APK, and Vulkan APK workflows passed on this commit; see [testing strategy](TESTING_STRATEGY.md) for run IDs and artifact checksums.
+- Exact source commit: `7261d5f88066da3c7ac258144cbd9d75b0642f79`
+- Android CPU/JVM, NCNN CPU APK, and NCNN Vulkan APK workflows passed on this commit; see [testing strategy](TESTING_STRATEGY.md) for run IDs, artifact checksums, package identity and handset-acceptance status.
 
 Earlier January 1 audit APKs remain historical: `0.9.60-dev-mic-debug`, versionCode `138`,
 package `com.facefusion.mobile.dev.debug`.
