@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout Potara
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -83,6 +85,9 @@ jobs:
           grep -q '^NCNN_OPENMP:BOOL=ON$' work/android/ncnn/STAGED.txt
           test -s work/android/ncnn/lib/libncnn.a
           test -s work/android/ncnn/include/net.h
+
+      - name: Enforce SemVer and Android build-number bump
+        run: python3 work/android/tests/check_version_bump.py --base-ref HEAD^
 
       - name: Python source regressions
         run: python3 -m unittest discover -s work/android/tests -p 'test_*.py' -v
