@@ -5,10 +5,17 @@ import unittest
 TEST_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TEST_DIR))
 
-from check_version_bump import validate_bump
+from check_version_bump import parse_identity, validate_bump
 
 
 class VersionBumpTests(unittest.TestCase):
+    def test_parses_gradle_identity(self):
+        gradle = '''
+        versionCode = 138
+        versionName = "0.9.60$variantTag"
+        '''
+        self.assertEqual(parse_identity(gradle), ((0, 9, 60), 138))
+
     def test_patch_bump_for_small_fix(self):
         validate_bump((0, 9, 60), 138, (0, 9, 61), 139)
 
