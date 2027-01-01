@@ -589,6 +589,7 @@
     <string name="bfs_base_mode_title">高质量 / Base · Qwen-Image-2.1</string>
 
     <!-- Explicit per-person assignment workflow -->
+    <string name="swap_assign_skip">跳过人脸识别</string>
     <string name="swap_assign_apply">分配给所选人物</string>
     <string name="swap_assign_save">保存分配</string>
     <string name="swap_assign_edit">编辑分配</string>
