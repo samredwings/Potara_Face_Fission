@@ -413,3 +413,17 @@ the original long video that previously timed out during encoder finalization,
 MP4 playback/probing after completion, pause/resume, cancellation, and recovery
 by starting a subsequent job. Capture and share the app's bug report if any
 stage fails. CI packaging does not replace this physical-device acceptance test.
+
+## Multi-person Swap assignment acceptance (2027-01-01)
+
+- In per-person assignment mode, every detected target face must reach the identity-based
+  assignment resolver. The general **Largest face only** preference must not filter out
+  assigned people; unassigned people remain unchanged.
+- The same precedence applies to swap, enhancement, lip-sync, and face-edit passes.
+- Changing the source chip while a person is highlighted reassigns that person's saved
+  identity mapping. The compact X exits face recognition without changing the source list.
+- Source regressions cover selector precedence, mode-toggle skip semantics, selected-person
+  source reassignment, and the accessible X control.
+- The current-main CPU debug workflow builds an isolated `.dev.debug` package so it can be
+  installed alongside the existing app. It is not an update to the regular package or a
+  substitute for realme RMX5303 handset acceptance.
