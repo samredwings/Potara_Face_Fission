@@ -1,5 +1,11 @@
 # Android build instructions
 
+APK releases and install-test builds follow [the Potara versioning policy](VERSIONING.md):
+small fixes bump PATCH, medium fixes bump MINOR (resetting PATCH), and major changes
+bump MAJOR (resetting MINOR and PATCH). Every new APK identity also increments Android
+`versionCode` by exactly one. The NCNN CPU APK workflow enforces this rule against the
+previous commit and records the actual manifest version in `build-info.txt`.
+
 The complete application source is in [`../work/android/`](../work/android/). The
 source-specific build notes are in [`work/android/BUILDING.md`](../work/android/BUILDING.md).
 
