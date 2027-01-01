@@ -3,7 +3,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "app/src/main/java/com/facefusion/mobile/MainActivity.kt"
+MAIN = ROOT / "app/src/main/java/com/potara/facefission/MainActivity.kt"
 
 
 class NativeImageSmokeTests(unittest.TestCase):

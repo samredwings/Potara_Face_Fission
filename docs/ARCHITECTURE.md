@@ -5,13 +5,13 @@
 - `MainActivity` owns navigation, source/target selection, pipeline options and foreground API toggling. Source slots are shared with preview/live surfaces.
 - `SwapScreen`, `PlayerOverlay` and `SettingsScreen` render UI state; they do not own native inference.
 - `LiveEngine` owns CameraX frame analysis, preview/recording cadence and its `PipeGuard` lease. `VideoSwapper` and `VideoFrames` handle file decode, frame processing and muxing.
-- `Batch` and `BatchService` own queued processing and per-item outcomes. Batch work currently remains Activity-owned; the service keeps the process alive and reports/cancels the run but does not make it survive Activity destruction.
+- `VideoJobService`/`VideoJobAgent` own the durable single-video job-ID lifecycle and segmented resume. `BatchService` owns a service coroutine and persists the queue, but it receives a compatibility callback from `MainActivity`; after process death it restarts the interrupted current clip from frame zero rather than from a segment checkpoint. Library reads both `VideoJobStore` and `BatchJobStore`.
 
 ## Inference boundary
 
 `ModelPaths` resolves the selected backend and model files. `NativePipe` is the Kotlin wrapper around `libffnative.so`; `ffjni.cpp` is the JNI boundary and `ffpipe.cpp` contains the native pipeline. NCNN is the CPU fallback. QNN support is an optional proprietary-SDK build path and still requires physical Qualcomm/HTP validation.
 
-The pipeline uses face detector, landmark, identity and swap components described in `LICENSE_AUDIT.md`. The Android model downloader verifies an APK-pinned SHA-256 for the model manifest, then verifies every downloaded file against the manifest's own byte count and SHA-256. No content classifier is active: `ContentGate.kt` and native `checkContent` are compatibility seams that return ALLOW.
+The pipeline uses face detector, landmark, identity and swap components described in `LICENSE_AUDIT.md`. The Android model downloader verifies an APK-pinned SHA-256 for the model manifest, then verifies every downloaded file against the manifest's own byte count and SHA-256. No content classifier or `ContentGate` source path is active.
 
 ## Network boundaries
 

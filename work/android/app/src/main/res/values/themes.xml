@@ -12,7 +12,7 @@
     none, and adding one would pull a fetch we cannot rely on.
 -->
 <resources>
-    <style name="Theme.FaceFusion" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Theme.Potara" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ff_background</item>
         <!-- The top bar follows the theme background (day #F7F8FA / night #121212), so the
              status bar is painted the same colour and its icons are dark on the light

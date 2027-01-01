@@ -3,9 +3,9 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "app/src/main/java/com/facefusion/mobile/MainActivity.kt"
-PLAYER = ROOT / "app/src/main/java/com/facefusion/mobile/LivePlayer.kt"
-MODEL_PATHS = ROOT / "app/src/main/java/com/facefusion/mobile/ModelPaths.kt"
+MAIN = ROOT / "app/src/main/java/com/potara/facefission/MainActivity.kt"
+PLAYER = ROOT / "app/src/main/java/com/potara/facefission/LivePlayer.kt"
+MODEL_PATHS = ROOT / "app/src/main/java/com/potara/facefission/ModelPaths.kt"
 
 
 class PipeGuardLifecycleTests(unittest.TestCase):

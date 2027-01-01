@@ -299,7 +299,7 @@ arcface_w600k_r50_b1, and hyperswap_1a_256_fp32.
 
 Run:
 
-    adb shell am start -n com.facefusion.mobile.debug/com.facefusion.mobile.MainActivity --es selftest 1 --es image 1 --es swap 1
+    adb shell am start -n com.potara.facefission.debug/com.potara.facefission.MainActivity --es selftest 1 --es image 1 --es swap 1
     adb logcat -s ffselftest
 
 The diagnostic calls the same NativePipe.processFrame path as preview/video, caps both
@@ -318,7 +318,7 @@ Verified result on the 4.01 GB profile:
 
 Place a short H.264 clip at ff_target.mp4 beside ff_source.jpg, then run:
 
-    adb shell am start -n com.facefusion.mobile.debug/com.facefusion.mobile.MainActivity --es selftest 1 --es swap 1
+    adb shell am start -n com.potara.facefission.debug/com.potara.facefission.MainActivity --es selftest 1 --es swap 1
     adb logcat -s ffselftest
 
 A 2-second, four-frame, 320 x 400, 2 fps clip completed through VideoSwapper. The output
@@ -362,11 +362,12 @@ attached for this run; this is not device acceptance.
 ## API exposure decision (2026-12-04)
 
 The local API binds to loopback by default. LAN binding remains a deliberate Settings opt-in
-and is **unauthenticated** (no bearer token); the LAN warning now explicitly says that any
-reachable peer can invoke face processing and should only be enabled on a trusted network.
-The streamed video request cap was reduced from 512 MiB to 256 MiB. This is a mitigation,
-not a substitute for token authentication; adding a credential lifecycle remains a future
-security improvement if LAN API use is required beyond trusted environments.
+and uses a random per-start bearer token for protected routes. Host authorities are
+allow-listed and POST Origin headers must match. The landing page and minimal liveness
+response remain public. LAN mode uses cleartext HTTP rather than TLS, so the application
+must be enabled only on a trusted network and stopped when finished. The token and
+Host/Origin checks do not protect traffic from an on-path observer.
+The streamed video request cap is 256 MiB.
 
 
 ## CPU-only Release packaging (2026-12-04)
@@ -402,6 +403,10 @@ Full `:app:lintDebug -PcpuOnly=true` now passes with **0 errors and 72 warnings*
   states that exported=false is not socket authentication; no bearer token is implemented.
 
 ## 0.9.58 device acceptance build (2026-12-28)
+
+The package/version details in this historical section refer to pre-migration artifacts.
+Current builds use `com.potara.facefission` (debug `.debug`, developer debug `.dev.debug`)
+and `PotaraTheme`; do not use the historical `adb` component names above with current APKs.
 
 The encoder Image lifecycle test build uses **versionCode 136** and
 **versionName 0.9.58-dev-mic-debug** for the isolated developer CPU APK. Its

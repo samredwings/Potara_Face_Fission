@@ -1,6 +1,8 @@
 # Signed release procedure
 
-A manual GitHub Actions workflow is provided at `.github/workflows/signed-cpu-release.yml`. It builds the stable `com.facefusion.mobile` ARM64 NCNN CPU release, signs it with a repository-controlled Android upload key, verifies alignment and APK signature, records the certificate and APK SHA-256, and uploads the signed artifact. It does not publish a GitHub Release or Play Store listing.
+A manual GitHub Actions workflow is provided at `.github/workflows/signed-cpu-release.yml`. It builds the stable `com.potara.facefission` ARM64 NCNN CPU release, signs it with a repository-controlled Android upload key, verifies alignment and APK signature, records the certificate and APK SHA-256, and uploads the signed artifact. It does not publish a GitHub Release or Play Store listing.
+
+The package identity has changed from `com.facefusion.mobile`. Android treats the new package as a separate application; private model files, preferences and jobs are not transferred automatically. Keep the legacy installation until the new package's model inventory and exported user data have been verified.
 
 ## Required setup
 

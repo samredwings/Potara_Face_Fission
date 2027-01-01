@@ -12,10 +12,10 @@ class Agent3LibraryContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.manifest = ET.parse(MAIN / "AndroidManifest.xml").getroot()
-        cls.library = (MAIN / "java/com/facefusion/mobile/ui/LibraryScreen.kt").read_text()
-        cls.icons = (MAIN / "java/com/facefusion/mobile/ui/LauncherIconManager.kt").read_text()
-        cls.settings = (MAIN / "java/com/facefusion/mobile/ui/SettingsScreen.kt").read_text()
-        cls.scaffold = (MAIN / "java/com/facefusion/mobile/ui/AppScaffold.kt").read_text()
+        cls.library = (MAIN / "java/com/potara/facefission/ui/LibraryScreen.kt").read_text()
+        cls.icons = (MAIN / "java/com/potara/facefission/ui/LauncherIconManager.kt").read_text()
+        cls.settings = (MAIN / "java/com/potara/facefission/ui/SettingsScreen.kt").read_text()
+        cls.scaffold = (MAIN / "java/com/potara/facefission/ui/AppScaffold.kt").read_text()
 
     def test_main_activity_is_not_a_second_launcher_entry(self):
         activity = next(x for x in self.manifest.findall("application/activity")
@@ -51,9 +51,9 @@ class Agent3LibraryContractTest(unittest.TestCase):
             self.icons.index("COMPONENT_ENABLED_STATE_ENABLED"),
             self.icons.index("COMPONENT_ENABLED_STATE_DISABLED"),
         )
-        self.assertNotIn("com.potara.facefission", self.icons)
+        self.assertNotIn("com.facefusion.mobile", self.icons)
         self.assertIn('ComponentName(context.packageName, "$COMPONENT_NAMESPACE.$alias")', self.icons)
-        self.assertIn('COMPONENT_NAMESPACE = "com.facefusion.mobile"', self.icons)
+        self.assertIn('COMPONENT_NAMESPACE = "com.potara.facefission"', self.icons)
         self.assertNotIn('ComponentName(context, "${context.packageName}.', self.icons)
 
     def test_library_reads_app_media_and_both_job_stores(self):

@@ -2,8 +2,8 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).parents[1]
-MAIN = (ROOT / "app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text(encoding="utf-8")
-LIVE = (ROOT / "app/src/main/java/com/facefusion/mobile/ui/LiveScreen.kt").read_text(encoding="utf-8")
+MAIN = (ROOT / "app/src/main/java/com/potara/facefission/MainActivity.kt").read_text(encoding="utf-8")
+LIVE = (ROOT / "app/src/main/java/com/potara/facefission/ui/LiveScreen.kt").read_text(encoding="utf-8")
 STRINGS = (ROOT / "app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
 
 

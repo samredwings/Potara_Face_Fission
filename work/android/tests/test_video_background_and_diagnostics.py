@@ -3,10 +3,10 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "app/src/main/java/com/facefusion/mobile/MainActivity.kt"
-BUG = ROOT / "app/src/main/java/com/facefusion/mobile/BugReport.kt"
-VIDEO = ROOT / "app/src/main/java/com/facefusion/mobile/VideoSwapper.kt"
-SCREEN = ROOT / "app/src/main/java/com/facefusion/mobile/ui/SwapScreen.kt"
+MAIN = ROOT / "app/src/main/java/com/potara/facefission/MainActivity.kt"
+BUG = ROOT / "app/src/main/java/com/potara/facefission/BugReport.kt"
+VIDEO = ROOT / "app/src/main/java/com/potara/facefission/VideoSwapper.kt"
+SCREEN = ROOT / "app/src/main/java/com/potara/facefission/ui/SwapScreen.kt"
 
 
 class VideoBackgroundAndDiagnosticsTests(unittest.TestCase):

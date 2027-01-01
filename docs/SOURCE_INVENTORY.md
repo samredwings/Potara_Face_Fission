@@ -23,8 +23,10 @@ Model weights and proprietary QNN SDK headers/runtime libraries are not included
 ## Dropbox `/faceswap` snapshot
 
 The Dropbox folder contains a partial source snapshot, not a complete Android project.
-The 17-file snapshot contains Kotlin/C++ source and translated strings only; it has no staged ncnn archive, converted ncnn model pairs, model weights, or Qualcomm SDK payloads. The CPU build therefore uses the public `ncnn_preview` model manifest and a locally built ncnn library rather than expecting those binary dependencies in Dropbox.
-It contains 17 files, including `MainActivity.kt`, `ffjni.cpp`, `ffpipe.cpp`,
+The earlier documented snapshot contained 17 files; a later live listing surfaced 15 items.
+Treat either count as historical inventory, not a substitute for the GitHub source tree.
+The snapshot contains Kotlin/C++ source and translated strings only; it has no staged ncnn archive, converted ncnn model pairs, model weights, or Qualcomm SDK payloads. The CPU build therefore uses the public `ncnn_preview` model manifest and a locally built ncnn library rather than expecting those binary dependencies in Dropbox.
+The 17-file historical list included `MainActivity.kt`, `ffjni.cpp`, `ffpipe.cpp`,
 `ffpipe.h`, `ApiServer.kt`, `NativePipe.kt`, `PreviewEngine.kt`, `LiveEngine.kt`,
 `ModelPaths.kt`, two `ModelDownload` variants, two `ContentGate` variants, and
 several translated `strings.xml` files.
@@ -40,10 +42,10 @@ Comparison findings:
 - Dropbox `ModelDownload_1.kt` is an older 16 KB tier downloader. The imported upstream
   `ModelDownload.kt` is the current 20 KB implementation with resumable transfers and
   checksum verification; it was retained as the base and updated for this fork.
-- Dropbox `ContentGate.kt` is an inert stub, but it omits `THRESHOLD` and
-  `QUANTISED_BIAS`, which the existing MainActivity references. A compatible inert
-  implementation was created with those constants and the existing result/message API.
-- `ContentGate_1.kt` is a duplicate object definition and was not imported as an
+- Dropbox `ContentGate.kt` and `ContentGate_1.kt` are historical partial-snapshot
+  artifacts. Neither file is present in the current application source tree, and neither
+  is an active content-classification dependency.
+- `ContentGate_1.kt` was a duplicate object definition and was not imported as an
   application source file.
 - The full upstream Android project was used for missing build files, resources, and
   Kotlin/native components. The Dropbox snapshot was not allowed to overwrite the

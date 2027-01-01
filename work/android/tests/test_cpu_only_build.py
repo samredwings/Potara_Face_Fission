@@ -3,7 +3,7 @@ import unittest
 
 ANDROID = Path(__file__).resolve().parents[1]
 CPP = ANDROID / "app/src/main/cpp"
-JAVA = ANDROID / "app/src/main/java/com/facefusion/mobile"
+JAVA = ANDROID / "app/src/main/java/com/potara/facefission"
 
 
 class CpuOnlyBuildTests(unittest.TestCase):
@@ -134,6 +134,9 @@ class CpuOnlyBuildTests(unittest.TestCase):
         self.assertIn("ANDROID_PLATFORM=android-24", workflow)
         self.assertIn("submodule update --init", workflow)
         self.assertIn("-PncnnOnly=true", workflow)
+        self.assertIn("-PdevBuild=true", workflow)
+        self.assertIn("APPLICATION_ID=com.potara.facefission.dev.debug", workflow)
+        self.assertIn("potara-face-fission-ncnn-vulkan-arm64-parallel-device-debug", workflow)
         self.assertIn("FF_NCNN_VULKAN:BOOL=ON", workflow)
         self.assertIn("FFNN_NCNN_HAVE_VULKAN", workflow)
 

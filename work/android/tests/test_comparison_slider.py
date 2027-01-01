@@ -3,8 +3,8 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPONENTS = ROOT / "app/src/main/java/com/facefusion/mobile/ui/Components.kt"
-SCREEN = ROOT / "app/src/main/java/com/facefusion/mobile/ui/SwapScreen.kt"
+COMPONENTS = ROOT / "app/src/main/java/com/potara/facefission/ui/Components.kt"
+SCREEN = ROOT / "app/src/main/java/com/potara/facefission/ui/SwapScreen.kt"
 
 
 class ComparisonSliderTests(unittest.TestCase):

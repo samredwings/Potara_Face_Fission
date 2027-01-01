@@ -3,13 +3,15 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app/src/main"
-JAVA = APP / "java/com/facefusion/mobile"
+JAVA = APP / "java/com/potara/facefission"
 
 
 class PotaraBrandingTests(unittest.TestCase):
     def test_launcher_labels_use_potara_name_for_stable_and_dev_builds(self):
         gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('"Potara Face Fission Dev" else "Potara Face Fission"', gradle)
+        self.assertIn('namespace = "com.potara.facefission"', gradle)
+        self.assertIn('applicationId = "com.potara.facefission$idSuffix"', gradle)
         self.assertRegex(gradle, r'(?m)^\s*versionCode\s*=\s*\d+\s*$')
         self.assertRegex(gradle, r'(?m)^\s*versionName\s*=\s*"\d+\.\d+\.\d+\$variantTag"')
         self.assertIn('archivesBaseName", "potara-face-fission-$versionName', gradle)
@@ -63,7 +65,7 @@ class PotaraBrandingTests(unittest.TestCase):
 
     def test_upstream_facefusion_attribution_remains_explicit(self):
         strings = (APP / "res/values/strings.xml").read_text(encoding="utf-8")
-        self.assertIn("Potara Face Fission is an offline port of FaceFusion", strings)
+        self.assertIn("Potara Face Fission is a CPU-first Android app based on FaceFusion", strings)
         self.assertIn("FaceFusion (original) on GitHub", strings)
 
 

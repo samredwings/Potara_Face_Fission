@@ -13,12 +13,8 @@ whose likeness is processed. See [UPSTREAM_SOURCE.md](UPSTREAM_SOURCE.md).
 
 ### Kotlin compatibility
 
-- `ContentGate.kt` is now an inert compatibility shim.
-- `inspectStill` and `inspectClip` return ALLOW without reading image pixels, decoding
-  video, sampling frames, or loading a model.
-- `THRESHOLD` and `QUANTISED_BIAS` remain as compatibility constants for existing callers.
-- `message`, `messageEnglish`, `analyze`, `lastScore`, `isAllowed`, `warmup`, and
-  `release` remain harmless compatibility methods.
+- No `ContentGate.kt` source file or `ContentGate` caller is present in the current
+  application tree.
 - The duplicate Dropbox `ContentGate_1.kt` was not added to the source set.
 
 ### Native pipeline and JNI
@@ -28,9 +24,8 @@ whose likeness is processed. See [UPSTREAM_SOURCE.md](UPSTREAM_SOURCE.md).
 - Removed the content-classifier model from native model execution probes.
 - Removed the classifier preprocessing and inference implementation.
 - Removed native swap/enhance/edit/animate guards that required a previous classifier verdict.
-- `Pipeline::checkContent` remains as a compatibility seam and returns ALLOW with score 0.
-- `contentGateIsQuantised()` remains ABI-compatible and returns false.
-- JNI compatibility endpoints remain so Kotlin declarations do not need to change in lockstep.
+- Native `Pipeline::checkContent` and JNI compatibility declarations are absent from the
+  current call graph; do not report them as an active classifier path.
 
 ### Model management and UI
 
@@ -46,7 +41,7 @@ whose likeness is processed. See [UPSTREAM_SOURCE.md](UPSTREAM_SOURCE.md).
 
 ### Processing call sites
 
-- `MainActivity` no longer calls `ContentGate.inspectStill`, `inspectClip`, or message helpers.
+- `MainActivity` no longer calls a `ContentGate` source or message helper.
   This covers source registration, preview frames, player warm-up, video runs, portrait/photo
   processing, batch setup/items, and the native self-test path.
 - `PreviewEngine.ensureReady` no longer accepts a classifier callback. Prepared source bitmaps
@@ -54,9 +49,8 @@ whose likeness is processed. See [UPSTREAM_SOURCE.md](UPSTREAM_SOURCE.md).
 - `ApiServer` no longer runs classifier checks or emits classifier-specific HTTP 403 responses
   for source, still, or video uploads. Image decoding, native face detection, no-face errors,
   model checks, and pipeline serialization remain in place.
-- The `ContentGate.kt` file remains as an inert source/JNI compatibility shim. Stable app
-  identity is now the default Gradle configuration; `-PdevBuild=true` explicitly selects the
-  developer package identity and is no longer inferred from this file's presence.
+- Stable app identity is the default Gradle configuration; `-PdevBuild=true` explicitly
+  selects the developer package identity.
 
 ### Compatibility seams retained
 

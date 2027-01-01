@@ -5,7 +5,7 @@
 **Upstream reference:** https://github.com/AbrahamPaulJ/facefusion-mobile  
 **Additional source snapshot:** Dropbox `/faceswap`  
 **Platform:** Android | **Stack:** Kotlin, JNI, C++, Gradle, Android NDK  
-**Status (2026-12-19):** This file is retained as historical project and source-recovery context; its older status statements and commit references are not authoritative for current main. Use [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) as the active execution plan. Last CI-verified main is `582482d38ba1fa42bcd898161a444e7bfc86a8a3`; Android CPU/JVM checks and CPU/Vulkan ARM64 NCNN APK workflows passed. The main branch now includes centralized M1 face-assignment session state, identity validation before Save, hosted-token host scoping, production test-key seam removal, dead ContentGate cleanup, exact hosted-processor consent and the API `specialUse` foreground-service declaration. Fresh CPU/Vulkan debug APKs from that exact commit are recorded in the active plan. Physical RMX5303 acceptance, hardware codec cancellation, Android service lifecycle validation, real memory/thermal/performance measurements and release signing remain open.
+**Status (2027-01-01):** This file is retained as historical project and source-recovery context. It is not the active status source. Use [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) for current work; source snapshot `9b1b700398a1dfb0434bdf2711d6aa6f823813ce`, app `0.10.0` / versionCode `139`. Current code includes source reassignment, per-person assignment precedence, segmented single-video jobs, Library Jobs and the Vulkan parallel-install signer policy. Physical RMX5303 acceptance, quality, Live/batch QA, licensing and signed release remain open.
 
 ## 1. Project objective
 

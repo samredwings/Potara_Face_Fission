@@ -1,11 +1,21 @@
 # Changelog
 
+## 0.10.1 (versionCode 140) — 2027-01-01
+
+- Added an explicit `-PofflineOnly=true` build mode; CPU builds remain hybrid-online-capable by default.
+- CPU-only APK builds default NCNN to CPU; hybrid CPU builds keep hosted BFS available unless explicitly built offline-only.
+- Offline-only builds force loopback instead of LAN binding and hide hosted processing.
+- Model downloads remain a separate first-use setup step; once the model files are downloaded and verified, local still/video/batch processing is designed to work without hosted services.
+- Migrated Android namespace and install identity to `com.potara.facefission`; this is a new application identity and does not inherit private app data from `com.facefusion.mobile`.
+- Added a 422 `Unprocessable Content` result from the local video API when no face is detected across the clip.
+
 ## 0.10.0 (versionCode 139) — 2027-01-01
 
 - Medium fix release: per-person assignment mode now overrides the global Largest face only selector across swap, enhancement, lip-sync and face-edit passes.
 - Changing the source chip while a person is highlighted now reassigns that selected person; the compact accessible X exits recognition mode.
 - Added a CI-enforced MAJOR.MINOR.PATCH policy and a one-step versionCode increment check for every new APK build.
 - Developer CPU APK identity: `0.10.0-dev-mic-debug`, versionCode `139`, package `com.facefusion.mobile.dev.debug`.
+- Documentation and workflows now distinguish an isolated developer identity from the 0.9.56 update-compatible identity. The Vulkan workflow remains source-tested for its parallel-install policy; no Vulkan artifact is claimed from this documentation patch.
 
 ## 2027-01-01 — selected source reassignment and recognition skip
 

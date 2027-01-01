@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-PREVIEW = ROOT / "app/src/main/java/com/facefusion/mobile/PreviewEngine.kt"
+PREVIEW = ROOT / "app/src/main/java/com/potara/facefission/PreviewEngine.kt"
 
 
 class Preview720pCapTests(unittest.TestCase):

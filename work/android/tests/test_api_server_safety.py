@@ -2,7 +2,7 @@ from pathlib import Path
 import unittest
 
 ANDROID = Path(__file__).resolve().parents[1]
-API = ANDROID / "app/src/main/java/com/facefusion/mobile/ApiServer.kt"
+API = ANDROID / "app/src/main/java/com/potara/facefission/ApiServer.kt"
 MANIFEST = ANDROID / "app/src/main/AndroidManifest.xml"
 STRINGS = ANDROID / "app/src/main/res/values/strings.xml"
 
@@ -21,7 +21,7 @@ class ApiServerSafetyTests(unittest.TestCase):
         self.assertNotIn('nothing else here talks to the network', manifest)
 
     def test_activity_documents_loopback_and_lan_token_security(self):
-        activity = (ANDROID / "app/src/main/java/com/facefusion/mobile/MainActivity.kt").read_text()
+        activity = (ANDROID / "app/src/main/java/com/potara/facefission/MainActivity.kt").read_text()
         self.assertIn("loopback needs no token", activity)
         self.assertIn("per-start session token", activity)
 
@@ -59,6 +59,16 @@ class ApiServerSafetyTests(unittest.TestCase):
         self.assertIn('File(ctx.filesDir, "tmp")', source)
         self.assertNotIn('File(ctx.cacheDir, "api_in.mp4")', source)
         self.assertNotIn('File(ctx.cacheDir, "api_out.mp4")', source)
+
+    def test_video_swap_returns_422_when_no_face_is_detected(self):
+        source = API.read_text()
+        swap_video = source.split("private fun swapVideo(", 1)[1].split(
+            "// ------------------------------------------------------------------ pipeline", 1
+        )[0]
+        self.assertIn("onFacesDetected = { detectedFaces += it }", swap_video)
+        self.assertIn("if (detectedFaces == 0)", swap_video)
+        self.assertIn("respond(out, 422", swap_video)
+        self.assertIn("no face detected in the video", swap_video)
 
     def test_video_request_files_are_deleted_and_stale_files_are_swept(self):
         source = API.read_text()
@@ -126,7 +136,7 @@ class ApiServerSafetyTests(unittest.TestCase):
         self.assertIn("internal var availableSpaceBytes: (File) -> Long = { it.usableSpace }", source)
 
     def test_dead_content_gate_compatibility_surface_is_removed(self):
-        gate = ANDROID / "app/src/main/java/com/facefusion/mobile/ContentGate.kt"
+        gate = ANDROID / "app/src/main/java/com/potara/facefission/ContentGate.kt"
         self.assertFalse(gate.exists())
 
     def test_lan_warning_explains_session_token_and_cleartext_scope(self):

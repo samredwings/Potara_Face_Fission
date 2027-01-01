@@ -10,7 +10,9 @@ Open the in-app Model Manager and check the expected backend, manifest filename 
 
 ## API works on the phone but not from another device
 
-The API binds to 127.0.0.1 by default. Use adb forward for development, or explicitly enable LAN access in Settings. LAN mode is unauthenticated and exposes endpoints to reachable peers; enable it only on a trusted network. Android exported=false does not protect the TCP socket.
+The API binds to 127.0.0.1 by default. Use adb forward for development, or explicitly enable LAN access in Settings. LAN mode is token-authenticated for protected routes: it generates a fresh per-start token, allow-lists accepted Host authorities and requires matching POST Origin headers. Loopback/USB clients remain on the loopback/host contract and do not receive a LAN security bypass.
+
+LAN mode still uses cleartext HTTP without TLS. The token and Origin/Host checks do not encrypt traffic or create a trust boundary against an observer on the network. Enable LAN mode only on a trusted network and stop the service when finished. Android `exported=false` does not protect the TCP socket.
 
 ## Hosted BFS reports an incompatible revision
 

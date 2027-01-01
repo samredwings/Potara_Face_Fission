@@ -113,7 +113,7 @@
     <string name="swap_share">分享</string>
 
     <string name="swap_advanced">進階</string>
-    <string name="swap_defaults">FaceFusion 預設值</string>
+    <string name="swap_defaults">Potara 預設值</string>
     <string name="swap_advanced_summary">強度 %1$s   %2$s   模糊 %3$s</string>
     <string name="swap_reset_defaults">回復預設值</string>
 
@@ -273,7 +273,7 @@
     <string name="set_api_failed">無法啟動：%1$s</string>
 
     <string name="set_about">關於</string>
-    <string name="set_about_body">Potara Face Fission 是 FaceFusion 預設換臉流程在高通 Hexagon NPU 上的離線移植版。處理流程、模型，以及各選項的名稱、預設值與範圍都來自 FaceFusion。</string>
+    <string name="set_about_body">Potara Face Fission 是一款以 CPU 處理為優先、基於 FaceFusion 換臉流程的 Android 應用程式。本機處理在裝置上完成；選用託管服務需要網路連線和明確授權。處理須遵循上游模型條款。</string>
     <string name="set_about_author">由 Henry Ruhs 建立。</string>
     <string name="set_link_project">本專案的 GitHub 頁面</string>
     <string name="set_link_upstream">FaceFusion（原專案）的 GitHub 頁面</string>

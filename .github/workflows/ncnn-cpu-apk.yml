@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       parallel_install:
-        description: "Use isolated com.facefusion.mobile.dev.debug identity; keep the existing app and model data installed."
+        description: "Use isolated com.potara.facefission.dev.debug identity; keep the existing app and model data installed."
         required: false
         type: boolean
         default: true
@@ -132,9 +132,9 @@ jobs:
           PARALLEL_INSTALL: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.parallel_install) }}
         run: |
           set -euo pipefail
-          EXPECTED_APP_ID=com.facefusion.mobile.debug
+          EXPECTED_APP_ID=com.potara.facefission.debug
           if [ "$PARALLEL_INSTALL" = "true" ]; then
-            EXPECTED_APP_ID=com.facefusion.mobile.dev.debug
+            EXPECTED_APP_ID=com.potara.facefission.dev.debug
           fi
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
           test -n "$APK"

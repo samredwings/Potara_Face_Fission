@@ -12,8 +12,12 @@ Potara Face Fission is an Android on-device face-swapping application based on
   of the core face-processing pipeline. See
   [content-classification removal](docs/CONTENT_GATE_REMOVAL.md).
 - Kotlin/JNI compatibility seams remain so existing app paths keep their interfaces.
-- As of 2026-12-16, Part 2's durable single-video job engine is on `main`; its follow-up Kotlin recovery fixes are in `652510efc9fcae8940da6beda4804d4a31b76c76`. The Android CPU/JVM checks and NCNN Vulkan Debug APK workflow passed on that commit. The NCNN CPU APK workflow failed in Robolectric dependency resolution with an external HTTP/DNS `IOException`; it is not recorded as a clean build.
-- Part 3 integration is underway on `main`: the supporting Library, selectable Potara Emerald launcher icon, launcher aliases and About promotional-link removal have been committed. The Library reads saved media from the app's MediaStore folders, reuses the existing Saved Faces state and reads durable single-video job manifests. The Jobs list includes both durable single-video manifests and the persisted batch queue snapshot.
+- The last committed `main` snapshot is `9b1b700398a1dfb0434bdf2711d6aa6f823813ce` (`0.10.0`, versionCode `139`). The current worktree targets `0.10.1` / 140; it has not yet passed CI.
+- The NCNN CPU APK workflow is CPU-only and hybrid-online-capable. `-PofflineOnly=true` explicitly disables hosted processing and LAN access; CPU inference does not imply the network features are closed.
+- The Android application ID and source namespace are now `com.potara.facefission`; this identity will install separately from legacy `com.facefusion.mobile` apps, whose private data does not transfer automatically.
+- The [local workflow automation plan](docs/WORKFLOW_AUTOMATION_PLAN.md) records the current VideoJobAgent/batch gaps, the intended file-driven CPU/hosted coordinator, and the Hugging Face video integration gate.
+- Automated host checks and source/UI regressions are in CI scope. Physical RMX5303 still/video, Live, batch, memory/thermal and image-quality acceptance remain open.
+- Vulkan builds now use the isolated `.dev.debug` package identity rather than attempting to replace the 0.9.56 stable debug install. Native Vulkan assembly is not physical-driver acceptance.
 - The existing processor chips continue to use `ModelPaths` model-presence checks and native runtime checks; no speculative filename-based processor gate was added. Full processor/backend availability validation remains open.
 - Physical-device inference, background/recovery acceptance, launcher refresh/upgrade behavior, memory/thermal measurements, the full QA matrix, QNN/HTP validation and a signed release build remain unverified. Do not infer release readiness from CI. See [Part 3 handoff](docs/AGENT_3_HANDOFF_REPORT.md), [testing strategy](docs/TESTING_STRATEGY.md), and [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
